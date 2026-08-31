@@ -1,0 +1,185 @@
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+using Microsoft.Xna.Framework.Input;
+using System;
+
+namespace SpaceMercsVibed
+{
+    public class OverviewScreen : IScreen
+    {
+        private readonly Game1 _game;
+        private readonly SpriteFont _font;
+
+        private int _focusedIndex = 0; // 0 = Game Menu, 1 = Advance Day, 2-7 = bottom buttons
+        private KeyboardState _prevKeyboard;
+
+        private readonly string[] _bottomButtons =
+        {
+            "Office",
+            "Ready Room",
+            "Bridge",
+            "Hangar",
+            "Missions",
+            "Operations",
+            "Engineering"
+        };
+
+        public OverviewScreen(Game1 game, SpriteFont font)
+        {
+            _game = game;
+            _font = font;
+        }
+
+        public void Load()
+        {
+            _prevKeyboard = Keyboard.GetState();
+        }
+
+        public void Unload() { }
+
+        public void Update(GameTime gameTime)
+        {
+            var kb = Keyboard.GetState();
+
+            // Navigation
+            if (IsPressed(kb, Keys.Left) || IsPressed(kb, Keys.A))
+                _focusedIndex = Math.Max(0, _focusedIndex - 1);
+
+            if (IsPressed(kb, Keys.Right) || IsPressed(kb, Keys.D))
+                _focusedIndex = Math.Min(8, _focusedIndex + 1);
+
+            // Also allow Up/Down for top vs bottom
+            if (IsPressed(kb, Keys.Up) || IsPressed(kb, Keys.W))
+            {
+                if (_focusedIndex >= 2)
+                    _focusedIndex = 0; // jump to top bar
+            }
+            if (IsPressed(kb, Keys.Down) || IsPressed(kb, Keys.S))
+            {
+                if (_focusedIndex < 2)
+                    _focusedIndex = 2; // jump to bottom bar
+            }
+
+            // Confirm
+            if (IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space))
+            {
+                SelectCurrent();
+            }
+
+            // Quick Escape opens Game Menu
+            if (IsPressed(kb, Keys.Escape))
+            {
+                _game.ChangeScreen(new InGameMenuScreen(_game, _font));
+            }
+
+            _prevKeyboard = kb;
+        }
+
+        private void SelectCurrent()
+        {
+            switch (_focusedIndex)
+            {
+                case 0: // Game Menu
+                    _game.ChangeScreen(new InGameMenuScreen(_game, _font));
+                    break;
+
+                case 1: // Advance Day
+                    if (_game.Company.AdvanceDay())
+                    {
+                        
+                    }
+                    // Later we will trigger daily events here
+                    break;
+
+                case 2: // Office
+                    _game.ChangeScreen(new OfficeScreen(_game, _font));
+                    break;
+                case 3: // Ready Room
+                    _game.ChangeScreen(new ReadyRoomScreen(_game, _font));
+                    break;
+                case 4: // Bridge
+                    _game.ChangeScreen(new BridgeScreen(_game, _font));
+                    break;
+                case 5: // Hangar
+                    _game.ChangeScreen(new HangarScreen(_game, _font));
+                    break;
+                case 6: // Missions
+                    _game.ChangeScreen(new MissionsScreen(_game, _font));
+                    break;
+                case 7: // Operations
+                    if (_game.Company.ActiveMission != null)
+                        _game.ChangeScreen(new PlaceholderScreen(_game, _font, "Operations", this));
+                    break;
+                case 8: // Engineering
+                    _game.ChangeScreen(new PlaceholderScreen(_game, _font, "Engineering", this));
+                    break;
+            }
+        }
+
+        private bool IsPressed(KeyboardState current, Keys key)
+            => current.IsKeyDown(key) && _prevKeyboard.IsKeyUp(key);
+
+        public void Draw(SpriteBatch spriteBatch)
+        {
+            var viewport = _game.GraphicsDevice.Viewport;
+            int width = viewport.Width;
+            int height = viewport.Height;
+
+            // ========== TOP BAR ==========
+            // Game Menu (top-left)
+            DrawButton(spriteBatch, "Game Menu", 40, 25, _focusedIndex == 0);
+
+            // Day counter + Advance Day (top-right)
+            string dayText = $"Day {_game.Company.CurrentDay}";
+            Vector2 daySize = _font.MeasureString(dayText);
+            spriteBatch.DrawString(_font, dayText, new Vector2(width - 280, 25), Color.LightGray);
+
+            DrawButton(spriteBatch, "Advance Day", width - 180, 25, _focusedIndex == 1);
+
+            // ========== CENTER (intentionally empty) ==========
+            // Future: ship status, galaxy map, etc. will go here
+
+            // ========== BOTTOM NAVIGATION BAR ==========
+            float bottomY = height - 70;
+            float spacing = width / 7f;
+            float startX = spacing * 0.6f;
+
+            for (int i = 0; i < _bottomButtons.Length; i++)
+            {
+                bool isMissions = (i == 4);
+                bool isOperations = (i == 5);
+
+                bool enabled = true;
+                if (isOperations && _game.Company.ActiveMission==null) enabled = false;
+                bool focused = (_focusedIndex == i + 2);
+
+                Color color;
+                if (!enabled)
+                    color = Color.DarkGray;
+                else if (focused)
+                    color = Color.Yellow;
+                else
+                    color = Color.LightGray;
+
+                string text = _bottomButtons[i];
+                if (focused && enabled)
+                    text = $"> {text} <";
+
+                Vector2 size = _font.MeasureString(text);
+                Vector2 pos = new Vector2(startX + i * spacing - size.X / 2, bottomY);
+
+                spriteBatch.DrawString(_font, text, pos, color);
+            }
+
+            // Hint
+            spriteBatch.DrawString(_font, "L/R Navigate   |   Enter Select   |   Esc = Game Menu",
+                new Vector2(40, height - 30), Color.DarkGray, 0f, Vector2.Zero, 0.8f, SpriteEffects.None, 0f);
+        }
+
+        private void DrawButton(SpriteBatch sb, string text, float x, float y, bool focused)
+        {
+            string display = focused ? $"[ {text} ]" : $"  {text}  ";
+            sb.DrawString(_font, display, new Vector2(x, y), focused ? Color.Yellow : Color.White);
+        }
+    }
+}

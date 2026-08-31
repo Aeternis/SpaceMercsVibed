@@ -1,0 +1,44 @@
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+using Microsoft.Xna.Framework.Input;
+
+namespace SpaceMercsVibed
+{
+    public class SettingsScreen : IScreen
+    {
+        private readonly Game1 _game;
+        private readonly SpriteFont _font;
+        private KeyboardState _previousKeyboard;
+        private readonly IScreen _returnTo;
+
+        public SettingsScreen(Game1 game, SpriteFont font, IScreen returnTo = null)
+        {
+            _game = game;
+            _font = font;
+            _returnTo = returnTo ?? new MainMenuScreen(game, font);
+        }
+
+        public void Load() { }
+        public void Unload() { }
+
+        public void Update(GameTime gameTime)
+        {
+            var kb = Keyboard.GetState();
+            if (IsKeyPressed(kb, Keys.Escape) || IsKeyPressed(kb, Keys.Back))
+            {
+                _game.ChangeScreen(_returnTo);
+            }
+            _previousKeyboard = kb;
+        }
+
+        private bool IsKeyPressed(KeyboardState current, Keys key)
+            => current.IsKeyDown(key) && _previousKeyboard.IsKeyUp(key);
+
+        public void Draw(SpriteBatch spriteBatch)
+        {
+            spriteBatch.DrawString(_font, "SETTINGS", new Vector2(100, 100), Color.White);
+            spriteBatch.DrawString(_font, "Audio, Graphics, Controls, etc. will go here.", new Vector2(100, 160), Color.LightGray);
+            spriteBatch.DrawString(_font, "Press Escape to return to Main Menu", new Vector2(100, 220), Color.Gray);
+        }
+    }
+}

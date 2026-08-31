@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+This file contains an XML description of a font, and will be read by the XNA
+Framework Content Pipeline. Follow the comments to customize the appearance
+of the font in your game, and to change the characters which are available to draw
+with.
+-->
+<XnaContent xmlns:Graphics="Microsoft.Xna.Framework.Content.Pipeline.Graphics">
+  <Asset Type="Graphics:FontDescription">
+
+    <!--
+    Modify this string to change the font that will be imported.
+    
+    Since we placed the TTF file in the same folder as this .spritefont,
+    we reference it with the full filename (including .ttf).
+    -->
+    <FontName>Ubuntu-Regular.ttf</FontName>
+
+    <!-- Size of the font in points. -->
+    <Size>18</Size>
+
+    <!-- Spacing characters in the font. -->
+    <Spacing>0</Spacing>
+
+    <!-- Whether to use kerning information when rendering the font. -->
+    <UseKerning>true</UseKerning>
+
+    <!-- Font style (Regular, Bold, Italic, or BoldItalic). -->
+    <Style>Regular</Style>
+
+    <!--
+    Character regions control which characters are available.
+    The default range covers most common English characters (space to ~).
+    -->
+    <CharacterRegions>
+      <CharacterRegion>
+        <Start>&#32;</Start>  
+        <End>&#256;</End>    
+      </CharacterRegion>
+    </CharacterRegions>
+
+  </Asset>
+</XnaContent>
