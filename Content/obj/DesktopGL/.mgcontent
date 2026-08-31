@@ -4,9 +4,11 @@
   <Platform>DesktopGL</Platform>
   <Config />
   <SourceFiles>
-    <File>c:/Users/micha/OneDrive/Documents/VSCodeProjects/SpaceMercsVibed/Content/Ubuntu.spritefont</File>
+    <File>c:/Users/micha/OneDrive/Documents/VSCodeProjects/SpaceMercsVibedGit/SpaceMercsVibed/Content/Ubuntu_Paragraph.spritefont</File>
+    <File>c:/Users/micha/OneDrive/Documents/VSCodeProjects/SpaceMercsVibedGit/SpaceMercsVibed/Content/Ubuntu.spritefont</File>
   </SourceFiles>
   <DestFiles>
+    <File xsi:nil="true" />
     <File xsi:nil="true" />
   </DestFiles>
 </SourceFileCollection>

@@ -17,7 +17,7 @@ with.
     <FontName>Ubuntu-Regular.ttf</FontName>
 
     <!-- Size of the font in points. -->
-    <Size>18</Size>
+    <Size>24</Size>
 
     <!-- Spacing characters in the font. -->
     <Spacing>0</Spacing>

@@ -8,7 +8,7 @@ namespace SpaceMercsVibed
     public class NewGameSetupScreen : IScreen
     {
         private readonly Game1 _game;
-        private readonly SpriteFont _font;
+        private readonly SpriteFont[] _fonts;
 
         // === Form Data ===
         private int _difficulty = 1; // 0=Easy, 1=Normal, 2=Hard
@@ -26,10 +26,10 @@ namespace SpaceMercsVibed
         private readonly string[] _mothershipTypes = { "Junkyard Hulk", "Heavy Constructor", "Freighter Technical" };
         private readonly string[] _factions = { "Freelancer", "Cardonan", "Brigand" };
 
-        public NewGameSetupScreen(Game1 game, SpriteFont font)
+        public NewGameSetupScreen(Game1 game, SpriteFont[] fonts)
         {
             _game = game;
-            _font = font;
+            _fonts = fonts;
         }
 
         public void Load()
@@ -46,7 +46,7 @@ namespace SpaceMercsVibed
             // Escape always goes back to main menu
             if (IsPressed(kb, Keys.Escape))
             {
-                _game.ChangeScreen(new MainMenuScreen(_game, _font));
+                _game.ChangeScreen(new MainMenuScreen(_game, _fonts));
                 return;
             }
 
@@ -88,7 +88,7 @@ namespace SpaceMercsVibed
 
                 case 5: // Back
                     if (IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space))
-                        _game.ChangeScreen(new MainMenuScreen(_game, _font));
+                        _game.ChangeScreen(new MainMenuScreen(_game, _fonts));
                     break;
 
                 case 6: // Start Game
@@ -117,7 +117,7 @@ namespace SpaceMercsVibed
             _game.Company.GenerateStartingLoadout();
 
             // Go to the main game interface
-            _game.ChangeScreen(new OverviewScreen(_game, _font));
+            _game.ChangeScreen(new OverviewScreen(_game, _fonts));
         }
 
         private void HandleTextInput(KeyboardState kb, ref string target)
@@ -185,7 +185,7 @@ namespace SpaceMercsVibed
             int lineHeight = 48;
 
             // Title
-            spriteBatch.DrawString(_font, "NEW GAME SETUP", new Vector2(leftCol, 30), Color.White);
+            spriteBatch.DrawString(_fonts[0], "NEW GAME SETUP", new Vector2(leftCol, 30), Color.White);
 
             // ===== Difficulty =====
             DrawLabel(spriteBatch, "Difficulty:", leftCol, startY, _focusedField == 0);
@@ -195,7 +195,7 @@ namespace SpaceMercsVibed
                 string marker = (i == _difficulty) ? "(*)" : "( )";
                 diffText += $"{marker} {_difficulties[i]}   ";
             }
-            spriteBatch.DrawString(_font, diffText, new Vector2(leftCol + 180, startY), Color.LightGray);
+            spriteBatch.DrawString(_fonts[1], diffText, new Vector2(leftCol + 180, startY), Color.LightGray);
             DrawDescription(spriteBatch, GetDifficultyDescription(_difficulty), rightCol, startY);
 
             // ===== Commander Name =====
@@ -216,7 +216,7 @@ namespace SpaceMercsVibed
             string typeDisplay = _dropdownOpen && _focusedField == 3
                 ? $"[ {_mothershipTypes[_mothershipType]} ]"
                 : $"  {_mothershipTypes[_mothershipType]}  ";
-            spriteBatch.DrawString(_font, typeDisplay, new Vector2(leftCol + 220, startY),
+            spriteBatch.DrawString(_fonts[1], typeDisplay, new Vector2(leftCol + 220, startY),
                 _focusedField == 3 ? Color.Yellow : Color.LightGray);
             DrawDescription(spriteBatch, GetMothershipDescription(_mothershipType), rightCol, startY);
 
@@ -225,7 +225,7 @@ namespace SpaceMercsVibed
                 for (int i = 0; i < _mothershipTypes.Length; i++)
                 {
                     Color c = (i == _mothershipType) ? Color.Yellow : Color.Gray;
-                    spriteBatch.DrawString(_font, (i == _mothershipType ? "> " : "  ") + _mothershipTypes[i],
+                    spriteBatch.DrawString(_fonts[1], (i == _mothershipType ? "> " : "  ") + _mothershipTypes[i],
                         new Vector2(leftCol + 240, startY + 30 + i * 28), c);
                 }
             }
@@ -236,7 +236,7 @@ namespace SpaceMercsVibed
             string factionDisplay = _dropdownOpen && _focusedField == 4
                 ? $"[ {_factions[_faction]} ]"
                 : $"  {_factions[_faction]}  ";
-            spriteBatch.DrawString(_font, factionDisplay, new Vector2(leftCol + 220, startY),
+            spriteBatch.DrawString(_fonts[1], factionDisplay, new Vector2(leftCol + 220, startY),
                 _focusedField == 4 ? Color.Yellow : Color.LightGray);
             DrawDescription(spriteBatch, GetFactionDescription(_faction), rightCol, startY);
 
@@ -245,7 +245,7 @@ namespace SpaceMercsVibed
                 for (int i = 0; i < _factions.Length; i++)
                 {
                     Color c = (i == _faction) ? Color.Yellow : Color.Gray;
-                    spriteBatch.DrawString(_font, (i == _faction ? "> " : "  ") + _factions[i],
+                    spriteBatch.DrawString(_fonts[1], (i == _faction ? "> " : "  ") + _factions[i],
                         new Vector2(leftCol + 240, startY + 30 + i * 28), c);
                 }
             }
@@ -256,33 +256,33 @@ namespace SpaceMercsVibed
             // Back button
             Color backColor = (_focusedField == 5) ? Color.Yellow : Color.Gray;
             string backText = (_focusedField == 5) ? "> Back <" : "  Back  ";
-            spriteBatch.DrawString(_font, backText, new Vector2(60, buttonY), backColor);
+            spriteBatch.DrawString(_fonts[1], backText, new Vector2(60, buttonY), backColor);
 
             // Start Game button
             Color startColor = (_focusedField == 6) ? Color.Yellow : Color.LightGreen;
             string startText = (_focusedField == 6) ? "> Start Game <" : "  Start Game  ";
-            spriteBatch.DrawString(_font, startText, new Vector2(280, buttonY), startColor);
+            spriteBatch.DrawString(_fonts[1], startText, new Vector2(280, buttonY), startColor);
 
             // Hint
-            spriteBatch.DrawString(_font, "U/D Navigate  |  L/R Change  |  Enter Select  |  Esc Cancel",
+            spriteBatch.DrawString(_fonts[1], "U/D Navigate  |  L/R Change  |  Enter Select  |  Esc Cancel",
                 new Vector2(60, buttonY + 35), Color.DarkGray);
         }
 
         private void DrawLabel(SpriteBatch sb, string text, float x, float y, bool focused)
         {
-            sb.DrawString(_font, text, new Vector2(x, y), focused ? Color.Yellow : Color.White);
+            sb.DrawString(_fonts[1], text, new Vector2(x, y), focused ? Color.Yellow : Color.White);
         }
 
         private void DrawTextBox(SpriteBatch sb, string text, float x, float y, bool focused)
         {
             string display = focused ? text + "_" : text;
-            sb.DrawString(_font, "[" + display.PadRight(18) + "]", new Vector2(x, y),
+            sb.DrawString(_fonts[1], "[" + display.PadRight(18) + "]", new Vector2(x, y),
                 focused ? Color.Yellow : Color.LightGray);
         }
 
         private void DrawDescription(SpriteBatch sb, string text, float x, float y)
         {
-            sb.DrawString(_font, text, new Vector2(x, y), Color.CornflowerBlue, 0f, Vector2.Zero, 0.85f, SpriteEffects.None, 0f);
+            sb.DrawString(_fonts[1], text, new Vector2(x, y), Color.CornflowerBlue, 0f, Vector2.Zero, 0.85f, SpriteEffects.None, 0f);
         }
 
         private string GetDifficultyDescription(int d) => d switch

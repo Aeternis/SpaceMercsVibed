@@ -8,7 +8,7 @@ namespace SpaceMercsVibed
     public class OverviewScreen : IScreen
     {
         private readonly Game1 _game;
-        private readonly SpriteFont _font;
+        private readonly SpriteFont[] _fonts;
 
         private int _focusedIndex = 0; // 0 = Game Menu, 1 = Advance Day, 2-7 = bottom buttons
         private KeyboardState _prevKeyboard;
@@ -24,10 +24,10 @@ namespace SpaceMercsVibed
             "Engineering"
         };
 
-        public OverviewScreen(Game1 game, SpriteFont font)
+        public OverviewScreen(Game1 game, SpriteFont[] fonts)
         {
             _game = game;
-            _font = font;
+            _fonts = fonts;
         }
 
         public void Load()
@@ -69,7 +69,7 @@ namespace SpaceMercsVibed
             // Quick Escape opens Game Menu
             if (IsPressed(kb, Keys.Escape))
             {
-                _game.ChangeScreen(new InGameMenuScreen(_game, _font));
+                _game.ChangeScreen(new InGameMenuScreen(_game, _fonts));
             }
 
             _prevKeyboard = kb;
@@ -80,7 +80,7 @@ namespace SpaceMercsVibed
             switch (_focusedIndex)
             {
                 case 0: // Game Menu
-                    _game.ChangeScreen(new InGameMenuScreen(_game, _font));
+                    _game.ChangeScreen(new InGameMenuScreen(_game, _fonts));
                     break;
 
                 case 1: // Advance Day
@@ -92,26 +92,26 @@ namespace SpaceMercsVibed
                     break;
 
                 case 2: // Office
-                    _game.ChangeScreen(new OfficeScreen(_game, _font));
+                    _game.ChangeScreen(new OfficeScreen(_game, _fonts));
                     break;
                 case 3: // Ready Room
-                    _game.ChangeScreen(new ReadyRoomScreen(_game, _font));
+                    _game.ChangeScreen(new ReadyRoomScreen(_game, _fonts));
                     break;
                 case 4: // Bridge
-                    _game.ChangeScreen(new BridgeScreen(_game, _font));
+                    _game.ChangeScreen(new BridgeScreen(_game, _fonts));
                     break;
                 case 5: // Hangar
-                    _game.ChangeScreen(new HangarScreen(_game, _font));
+                    _game.ChangeScreen(new HangarScreen(_game, _fonts));
                     break;
                 case 6: // Missions
-                    _game.ChangeScreen(new MissionsScreen(_game, _font));
+                    _game.ChangeScreen(new MissionsScreen(_game, _fonts));
                     break;
                 case 7: // Operations
                     if (_game.Company.ActiveMission != null)
-                        _game.ChangeScreen(new PlaceholderScreen(_game, _font, "Operations", this));
+                        _game.ChangeScreen(new PlaceholderScreen(_game, _fonts, "Operations", this));
                     break;
                 case 8: // Engineering
-                    _game.ChangeScreen(new PlaceholderScreen(_game, _font, "Engineering", this));
+                    _game.ChangeScreen(new PlaceholderScreen(_game, _fonts, "Engineering", this));
                     break;
             }
         }
@@ -131,8 +131,8 @@ namespace SpaceMercsVibed
 
             // Day counter + Advance Day (top-right)
             string dayText = $"Day {_game.Company.CurrentDay}";
-            Vector2 daySize = _font.MeasureString(dayText);
-            spriteBatch.DrawString(_font, dayText, new Vector2(width - 280, 25), Color.LightGray);
+            Vector2 daySize = _fonts[0].MeasureString(dayText);
+            spriteBatch.DrawString(_fonts[0], dayText, new Vector2(width - 280, 25), Color.LightGray);
 
             DrawButton(spriteBatch, "Advance Day", width - 180, 25, _focusedIndex == 1);
 
@@ -165,21 +165,21 @@ namespace SpaceMercsVibed
                 if (focused && enabled)
                     text = $"> {text} <";
 
-                Vector2 size = _font.MeasureString(text);
+                Vector2 size = _fonts[0].MeasureString(text);
                 Vector2 pos = new Vector2(startX + i * spacing - size.X / 2, bottomY);
 
-                spriteBatch.DrawString(_font, text, pos, color);
+                spriteBatch.DrawString(_fonts[0], text, pos, color);
             }
 
             // Hint
-            spriteBatch.DrawString(_font, "L/R Navigate   |   Enter Select   |   Esc = Game Menu",
+            spriteBatch.DrawString(_fonts[1], "L/R Navigate   |   Enter Select   |   Esc = Game Menu",
                 new Vector2(40, height - 30), Color.DarkGray, 0f, Vector2.Zero, 0.8f, SpriteEffects.None, 0f);
         }
 
         private void DrawButton(SpriteBatch sb, string text, float x, float y, bool focused)
         {
             string display = focused ? $"[ {text} ]" : $"  {text}  ";
-            sb.DrawString(_font, display, new Vector2(x, y), focused ? Color.Yellow : Color.White);
+            sb.DrawString(_fonts[0], display, new Vector2(x, y), focused ? Color.Yellow : Color.White);
         }
     }
 }

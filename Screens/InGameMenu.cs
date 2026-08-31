@@ -8,7 +8,7 @@ namespace SpaceMercsVibed
     public class InGameMenuScreen : IScreen
     {
         private readonly Game1 _game;
-        private readonly SpriteFont _font;
+        private readonly SpriteFont[] _fonts;
         private int _selected = 0;
         private KeyboardState _prevKeyboard;
         private IScreen _returnScreen;
@@ -23,11 +23,11 @@ namespace SpaceMercsVibed
             "Quit to Main Menu"
         };
 
-        public InGameMenuScreen(Game1 game, SpriteFont font, IScreen returnScreen = null)
+        public InGameMenuScreen(Game1 game, SpriteFont[] fonts, IScreen returnScreen = null)
         {
             _game = game;
-            _font = font;
-            _returnScreen = returnScreen ?? new OverviewScreen(game, font);;
+            _fonts = fonts;
+            _returnScreen = returnScreen ?? new OverviewScreen(game, _fonts);
         }
 
         public void Load() => _prevKeyboard = Keyboard.GetState();
@@ -52,16 +52,16 @@ namespace SpaceMercsVibed
                     case 1: // Save (placeholder)
                         break;
                     case 2: // Load
-                        _game.ChangeScreen(new LoadGameScreen(_game, _font, _returnScreen));
+                        _game.ChangeScreen(new LoadGameScreen(_game, _fonts, _returnScreen));
                         break;
                     case 3: // Datasphere
-                        _game.ChangeScreen(new DatasphereScreen(_game, _font, _returnScreen));
+                        _game.ChangeScreen(new DatasphereScreen(_game, _fonts, _returnScreen));
                         break;
                     case 4: // Settings
-                        _game.ChangeScreen(new SettingsScreen(_game, _font, _returnScreen));
+                        _game.ChangeScreen(new SettingsScreen(_game, _fonts, _returnScreen));
                         break;
                     case 5: // Quit to Main Menu
-                        _game.ChangeScreen(new MainMenuScreen(_game, _font));
+                        _game.ChangeScreen(new MainMenuScreen(_game, _fonts));
                         break;
                 }
             }
@@ -78,13 +78,13 @@ namespace SpaceMercsVibed
         public void Draw(SpriteBatch spriteBatch)
         {
             // Dark overlay effect (simple)
-            spriteBatch.DrawString(_font, "GAME MENU", new Vector2(100, 80), Color.White);
+            spriteBatch.DrawString(_fonts[0], "GAME MENU", new Vector2(100, 80), Color.White);
 
             for (int i = 0; i < _options.Length; i++)
             {
                 Color c = (i == _selected) ? Color.Yellow : Color.Gray;
                 string text = (i == _selected) ? $"> {_options[i]} <" : $"  {_options[i]}";
-                spriteBatch.DrawString(_font, text, new Vector2(120, 160 + i * 40), c);
+                spriteBatch.DrawString(_fonts[0], text, new Vector2(120, 160 + i * 40), c);
             }
         }
     }

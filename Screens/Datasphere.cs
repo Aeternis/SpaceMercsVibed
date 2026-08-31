@@ -7,7 +7,7 @@ namespace SpaceMercsVibed
     public class DatasphereScreen : IScreen
     {
         private readonly Game1 _game;
-        private readonly SpriteFont _font;
+        private readonly SpriteFont[] _fonts;
         private KeyboardState _previousKeyboard;
         private readonly IScreen _returnTo;
 
@@ -21,11 +21,11 @@ namespace SpaceMercsVibed
             "Unit: Titan Core           - Locked"
         };
 
-        public DatasphereScreen(Game1 game, SpriteFont font, IScreen returnTo = null)
+        public DatasphereScreen(Game1 game, SpriteFont[] fonts, IScreen returnTo = null)
         {
             _game = game;
-            _font = font;
-            _returnTo = returnTo ?? new MainMenuScreen(game, font);
+            _fonts = fonts;
+            _returnTo = returnTo ?? new MainMenuScreen(game, fonts);
         }
 
         public void Load()
@@ -50,17 +50,17 @@ namespace SpaceMercsVibed
 
        public void Draw(SpriteBatch spriteBatch)
         {
-            spriteBatch.DrawString(_font, "DATASPHERE - Encountered Units", new Vector2(80, 80), Color.Cyan);
+            spriteBatch.DrawString(_fonts[0], "DATASPHERE - Encountered Units", new Vector2(80, 80), Color.Cyan);
 
             float y = 160;
             foreach (var unit in _units)
             {
                 Color color = unit.Contains("Locked") ? Color.DarkGray : Color.LightGreen;
-                spriteBatch.DrawString(_font, unit, new Vector2(100, y), color);
-                y += _font.LineSpacing + 6;
+                spriteBatch.DrawString(_fonts[1], unit, new Vector2(100, y), color);
+                y += _fonts[1].LineSpacing + 6;
             }
 
-            spriteBatch.DrawString(_font, "Press Escape to return", new Vector2(80, 450), Color.Gray);
+            spriteBatch.DrawString(_fonts[1], "Press Escape to return", new Vector2(80, 450), Color.Gray);
         }
     }
 }

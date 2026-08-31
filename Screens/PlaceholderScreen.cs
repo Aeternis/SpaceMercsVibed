@@ -7,15 +7,15 @@ namespace SpaceMercsVibed
     public class PlaceholderScreen : IScreen
     {
         private readonly Game1 _game;
-        private readonly SpriteFont _font;
+        private readonly SpriteFont[] _fonts;
         private readonly string _roomName;
         private KeyboardState _prevKeyboard;
         private IScreen _returnScreen;
 
-        public PlaceholderScreen(Game1 game, SpriteFont font, string roomName, IScreen returnScreen)
+        public PlaceholderScreen(Game1 game, SpriteFont[] font, string roomName, IScreen returnScreen)
         {
             _game = game;
-            _font = font;
+            _fonts = font;
             _roomName = roomName;
             _returnScreen = returnScreen;
         }
@@ -38,9 +38,9 @@ namespace SpaceMercsVibed
 
         public void Draw(SpriteBatch spriteBatch)
         {
-            spriteBatch.DrawString(_font, _roomName.ToUpper(), new Vector2(80, 80), Color.White);
-            spriteBatch.DrawString(_font, "This location is under construction.", new Vector2(80, 140), Color.LightGray);
-            spriteBatch.DrawString(_font, "Press Escape or Enter to return.", new Vector2(80, 200), Color.Gray);
+            spriteBatch.DrawString(_fonts[0], _roomName.ToUpper(), new Vector2(80, 80), Color.White);
+            spriteBatch.DrawString(_fonts[1], "This location is under construction.", new Vector2(80, 140), Color.LightGray);
+            spriteBatch.DrawString(_fonts[1], "Press Escape or Enter to return.", new Vector2(80, 200), Color.Gray);
         }
     }
 }

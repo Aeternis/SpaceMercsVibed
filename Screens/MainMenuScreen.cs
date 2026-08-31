@@ -9,7 +9,7 @@ namespace SpaceMercsVibed
     public class MainMenuScreen : IScreen
     {
         private readonly Game1 _game;
-        private readonly SpriteFont _font;
+        private readonly SpriteFont[] _fonts;
 
         private readonly string[] _options =
         {
@@ -23,10 +23,10 @@ namespace SpaceMercsVibed
         private int _selectedIndex = 0;
         private KeyboardState _previousKeyboard;
 
-        public MainMenuScreen(Game1 game, SpriteFont font)
+        public MainMenuScreen(Game1 game, SpriteFont[] fonts)
         {
             _game = game;
-            _font = font;
+            _fonts = fonts;
         }
 
         public void Load()
@@ -74,19 +74,19 @@ namespace SpaceMercsVibed
             switch (index)
             {
                 case 0: // New Game
-                    _game.ChangeScreen(new NewGameSetupScreen(_game, _font));
+                    _game.ChangeScreen(new NewGameSetupScreen(_game, _fonts));
                     break;
 
                 case 1: // Load Game
-                    _game.ChangeScreen(new LoadGameScreen(_game, _font));
+                    _game.ChangeScreen(new LoadGameScreen(_game, _fonts));
                     break;
 
                 case 2: // Datasphere
-                    _game.ChangeScreen(new DatasphereScreen(_game, _font));
+                    _game.ChangeScreen(new DatasphereScreen(_game, _fonts));
                     break;
 
                 case 3: // Settings
-                    _game.ChangeScreen(new SettingsScreen(_game, _font));
+                    _game.ChangeScreen(new SettingsScreen(_game, _fonts));
                     break;
 
                 case 4: // Quit
@@ -99,30 +99,30 @@ namespace SpaceMercsVibed
         {
             // Title
             string title = "MAIN MENU";
-            Vector2 titleSize = _font.MeasureString(title);
-            spriteBatch.DrawString(_font, title,
+            Vector2 titleSize = _fonts[0].MeasureString(title);
+            spriteBatch.DrawString(_fonts[0], title,
                 new Vector2((_game.GraphicsDevice.Viewport.Width - titleSize.X) / 2, 80),
                 Color.White);
 
             // Options
             float startY = 200;
-            float lineHeight = _font.LineSpacing + 10;
+            float lineHeight = _fonts[0].LineSpacing + 10;
 
             for (int i = 0; i < _options.Length; i++)
             {
                 Color color = (i == _selectedIndex) ? Color.Yellow : Color.Gray;
                 string text = (i == _selectedIndex) ? $"> {_options[i]} <" : $"  {_options[i]}  ";
 
-                Vector2 size = _font.MeasureString(text);
+                Vector2 size = _fonts[0].MeasureString(text);
                 Vector2 pos = new Vector2(
                     (_game.GraphicsDevice.Viewport.Width - size.X) / 2,
                     startY + i * lineHeight);
 
-                spriteBatch.DrawString(_font, text, pos, color);
+                spriteBatch.DrawString(_fonts[0], text, pos, color);
             }
 
             // Hint
-            spriteBatch.DrawString(_font, "Arrow Keys / WASD to navigate  |  Enter to select",
+            spriteBatch.DrawString(_fonts[1], "Arrow Keys / WASD to navigate  |  Enter to select",
                 new Vector2(40, _game.GraphicsDevice.Viewport.Height - 40), Color.DarkGray);
         }
     }

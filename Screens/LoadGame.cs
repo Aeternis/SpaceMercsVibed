@@ -8,7 +8,7 @@ namespace SpaceMercsVibed
     public class LoadGameScreen : IScreen
     {
         private readonly Game1 _game;
-        private readonly SpriteFont _font;
+        private readonly SpriteFont[] _fonts;
 
         // Dummy save files for now
         private readonly string[] _saveFiles =
@@ -24,11 +24,11 @@ namespace SpaceMercsVibed
         private KeyboardState _previousKeyboard;
         private readonly IScreen _returnTo;          // ← new
 
-        public LoadGameScreen(Game1 game, SpriteFont font, IScreen returnTo = null)
+        public LoadGameScreen(Game1 game, SpriteFont[] fonts, IScreen returnTo = null)
         {
             _game = game;
-            _font = font;
-            _returnTo = returnTo ?? new MainMenuScreen(game, font);   // default to Main Menu
+            _fonts = fonts;
+            _returnTo = returnTo ?? new MainMenuScreen(game, _fonts);   // default to Main Menu
         }
 
         public void Load()
@@ -69,18 +69,18 @@ namespace SpaceMercsVibed
 
         public void Draw(SpriteBatch spriteBatch)
         {
-            spriteBatch.DrawString(_font, "LOAD GAME", new Vector2(100, 80), Color.White);
+            spriteBatch.DrawString(_fonts[0], "LOAD GAME", new Vector2(100, 80), Color.White);
 
             float y = 160;
             for (int i = 0; i < _saveFiles.Length; i++)
             {
                 Color color = (i == _selectedIndex) ? Color.Yellow : Color.Gray;
                 string prefix = (i == _selectedIndex) ? "> " : "  ";
-                spriteBatch.DrawString(_font, prefix + _saveFiles[i], new Vector2(120, y), color);
-                y += _font.LineSpacing + 8;
+                spriteBatch.DrawString(_fonts[1], prefix + _saveFiles[i], new Vector2(120, y), color);
+                y += _fonts[1].LineSpacing + 8;
             }
 
-            spriteBatch.DrawString(_font, "Enter = Load   |   Escape = Back", new Vector2(100, 450), Color.DarkGray);
+            spriteBatch.DrawString(_fonts[1], "Enter = Load   |   Escape = Back", new Vector2(100, 450), Color.DarkGray);
         }
     }
 }

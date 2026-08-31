@@ -10,7 +10,7 @@ namespace SpaceMercsVibed
     public class MissionDeployScreen : IScreen
     {
         private readonly Game1 _game;
-        private readonly SpriteFont _font;
+        private readonly SpriteFont[] _fonts;
         private readonly Mission _mission;
 
         // 0-5 = ships, 6-11 = pilots, 12 = Confirm, 13 = Cancel
@@ -23,10 +23,10 @@ namespace SpaceMercsVibed
 
         private KeyboardState _prevKeyboard;
 
-        public MissionDeployScreen(Game1 game, SpriteFont font, Mission mission)
+        public MissionDeployScreen(Game1 game, SpriteFont[] fonts, Mission mission)
         {
             _game = game;
-            _font = font;
+            _fonts = fonts;
             _mission = mission;
 
             // Initialize all to NONE
@@ -82,12 +82,12 @@ namespace SpaceMercsVibed
                 }
                 else if (_focus == 13)
                 {
-                    _game.ChangeScreen(new MissionsScreen(_game, _font));
+                    _game.ChangeScreen(new MissionsScreen(_game, _fonts));
                 }
             }
 
             if (IsPressed(kb, Keys.Escape))
-                _game.ChangeScreen(new MissionsScreen(_game, _font));
+                _game.ChangeScreen(new MissionsScreen(_game, _fonts));
 
             _prevKeyboard = kb;
         }
@@ -194,7 +194,7 @@ namespace SpaceMercsVibed
             _game.Company.ActiveMission = _mission;
 
             // Go to Overview (Operations is now available)
-            _game.ChangeScreen(new OverviewScreen(_game, _font));
+            _game.ChangeScreen(new OverviewScreen(_game, _fonts));
         }
 
         private bool IsPressed(KeyboardState current, Keys key)
@@ -206,15 +206,15 @@ namespace SpaceMercsVibed
             int width = viewport.Width;
 
             // Darken background slightly by drawing a title
-            spriteBatch.DrawString(_font, "DEPLOY FORCES", new Vector2(width / 2 - 90, 30), Color.White);
-            spriteBatch.DrawString(_font, _mission.Name, new Vector2(width / 2 - 100, 70), Color.CornflowerBlue);
+            spriteBatch.DrawString(_fonts[0], "DEPLOY FORCES", new Vector2(width / 2 - 90, 30), Color.White);
+            spriteBatch.DrawString(_fonts[0], _mission.Name, new Vector2(width / 2 - 100, 70), Color.CornflowerBlue);
 
             int startY = 130;
             int colWidth = 180;
 
             // Headers
-            spriteBatch.DrawString(_font, "Ships", new Vector2(80, startY - 30), Color.LightBlue);
-            spriteBatch.DrawString(_font, "Pilots", new Vector2(80, startY + 160), Color.LightBlue);
+            spriteBatch.DrawString(_fonts[0], "Ships", new Vector2(80, startY - 30), Color.LightBlue);
+            spriteBatch.DrawString(_fonts[0], "Pilots", new Vector2(80, startY + 160), Color.LightBlue);
 
             // Ship dropdowns (top row)
             for (int i = 0; i < 6; i++)
@@ -228,7 +228,7 @@ namespace SpaceMercsVibed
 
                 Color c = focused ? Color.Yellow : Color.LightGray;
                 string text = focused ? $"[ {label} ]" : $"  {label}  ";
-                spriteBatch.DrawString(_font, text, new Vector2(60 + i * colWidth, startY), c, 0f, Vector2.Zero, 0.85f, SpriteEffects.None, 0f);
+                spriteBatch.DrawString(_fonts[0], text, new Vector2(60 + i * colWidth, startY), c, 0f, Vector2.Zero, 0.85f, SpriteEffects.None, 0f);
             }
 
             // Pilot dropdowns (bottom row)
@@ -241,7 +241,7 @@ namespace SpaceMercsVibed
 
                 Color c = focused ? Color.Yellow : Color.LightGray;
                 string text = focused ? $"[ {label} ]" : $"  {label}  ";
-                spriteBatch.DrawString(_font, text, new Vector2(60 + i * colWidth, startY + 190), c, 0f, Vector2.Zero, 0.85f, SpriteEffects.None, 0f);
+                spriteBatch.DrawString(_fonts[0], text, new Vector2(60 + i * colWidth, startY + 190), c, 0f, Vector2.Zero, 0.85f, SpriteEffects.None, 0f);
             }
 
             // Confirm / Cancel
@@ -251,19 +251,19 @@ namespace SpaceMercsVibed
 
             Color confirmColor = !canConfirm ? Color.DarkGray : (confirmFocused ? Color.Yellow : Color.LightGreen);
             string confirmText = confirmFocused ? "> Confirm <" : "  Confirm  ";
-            spriteBatch.DrawString(_font, confirmText, new Vector2(200, 480), confirmColor);
+            spriteBatch.DrawString(_fonts[0], confirmText, new Vector2(200, 480), confirmColor);
 
             Color cancelColor = cancelFocused ? Color.Yellow : Color.LightGray;
             string cancelText = cancelFocused ? "> Cancel <" : "  Cancel  ";
-            spriteBatch.DrawString(_font, cancelText, new Vector2(420, 480), cancelColor);
+            spriteBatch.DrawString(_fonts[0], cancelText, new Vector2(420, 480), cancelColor);
 
             // Hint
-            spriteBatch.DrawString(_font, "L/R Change selection   |   U/D Move   |   Enter = Confirm/Cancel   |   Esc = Back",
+            spriteBatch.DrawString(_fonts[0], "L/R Change selection   |   U/D Move   |   Enter = Confirm/Cancel   |   Esc = Back",
                 new Vector2(60, 540), Color.DarkGray, 0f, Vector2.Zero, 0.8f, SpriteEffects.None, 0f);
 
             if (!canConfirm)
             {
-                spriteBatch.DrawString(_font, "At least one ship + matching pilot required", new Vector2(60, 570), Color.OrangeRed, 0f, Vector2.Zero, 0.8f, SpriteEffects.None, 0f);
+                spriteBatch.DrawString(_fonts[0], "At least one ship + matching pilot required", new Vector2(60, 570), Color.OrangeRed, 0f, Vector2.Zero, 0.8f, SpriteEffects.None, 0f);
             }
         }
     }

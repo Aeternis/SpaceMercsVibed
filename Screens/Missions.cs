@@ -9,16 +9,16 @@ namespace SpaceMercsVibed
     public class MissionsScreen : IScreen
     {
         private readonly Game1 _game;
-        private readonly SpriteFont _font;
+        private readonly SpriteFont[] _fonts;
 
         private int _selectedIndex = 0;
         private int _focusedControl = 0; // 0 = list, 1 = Accept button, 2 = Back
         private KeyboardState _prevKeyboard;
 
-        public MissionsScreen(Game1 game, SpriteFont font)
+        public MissionsScreen(Game1 game, SpriteFont[] fonts)
         {
             _game = game;
-            _font = font;
+            _fonts = fonts;
         }
 
         public void Load()
@@ -67,19 +67,19 @@ namespace SpaceMercsVibed
                 if (_focusedControl == 1 && missions.Count > 0 && _selectedIndex >= 0)
                 {
                     // Open deployment dialog
-                    _game.ChangeScreen(new MissionDeployScreen(_game, _font, missions[_selectedIndex]));
+                    _game.ChangeScreen(new MissionDeployScreen(_game, _fonts, missions[_selectedIndex]));
                 }
                 else if (_focusedControl == 2)
                 {
-                    _game.ChangeScreen(new OverviewScreen(_game, _font));
+                    _game.ChangeScreen(new OverviewScreen(_game, _fonts));
                 }
             }
 
             if (IsPressed(kb, Keys.Escape) || IsPressed(kb, Keys.Back))
-                _game.ChangeScreen(new OverviewScreen(_game, _font));
+                _game.ChangeScreen(new OverviewScreen(_game, _fonts));
 
             if (IsPressed(kb, Keys.M))
-                _game.ChangeScreen(new InGameMenuScreen(_game, _font, this));
+                _game.ChangeScreen(new InGameMenuScreen(_game, _fonts, this));
 
             _prevKeyboard = kb;
         }
@@ -93,20 +93,20 @@ namespace SpaceMercsVibed
             int width = viewport.Width;
             int height = viewport.Height;
 
-            spriteBatch.DrawString(_font, "Game Menu (M)", new Vector2(40, 25), Color.Gray);
-            spriteBatch.DrawString(_font, "MISSIONS", new Vector2(width / 2 - 60, 25), Color.White);
+            spriteBatch.DrawString(_fonts[0], "Game Menu (M)", new Vector2(40, 25), Color.Gray);
+            spriteBatch.DrawString(_fonts[0], "MISSIONS", new Vector2(width / 2 - 60, 25), Color.White);
 
             // Left – Mission list
             int leftX = 50;
             int listY = 90;
 
-            spriteBatch.DrawString(_font, "Available Missions", new Vector2(leftX, listY - 35), Color.CornflowerBlue);
+            spriteBatch.DrawString(_fonts[0], "Available Missions", new Vector2(leftX, listY - 35), Color.CornflowerBlue);
 
             var missions = AvailableMissions();
 
             if (missions.Count == 0)
             {
-                spriteBatch.DrawString(_font, "(No missions available)", new Vector2(leftX, listY), Color.Gray);
+                spriteBatch.DrawString(_fonts[1], "(No missions available)", new Vector2(leftX, listY), Color.Gray);
             }
             else
             {
@@ -117,10 +117,10 @@ namespace SpaceMercsVibed
                     string prefix = selected ? "> " : "  ";
 
                     var m = missions[i];
-                    spriteBatch.DrawString(_font, prefix + m.Name, new Vector2(leftX, listY + i * 48), color);
+                    spriteBatch.DrawString(_fonts[1], prefix + m.Name, new Vector2(leftX, listY + i * 48), color);
 
                     string sub = $"    Diff {m.Difficulty}  |  {m.Duration} days  |  Pay {m.Pay}";
-                    spriteBatch.DrawString(_font, sub, new Vector2(leftX, listY + i * 48 + 22),
+                    spriteBatch.DrawString(_fonts[1], sub, new Vector2(leftX, listY + i * 48 + 22),
                         selected ? Color.Yellow : Color.DarkGray, 0f, Vector2.Zero, 0.8f, SpriteEffects.None, 0f);
                 }
             }
@@ -129,22 +129,22 @@ namespace SpaceMercsVibed
             int rightX = width / 2 + 20;
             int detailY = 90;
 
-            spriteBatch.DrawString(_font, "Mission Details", new Vector2(rightX, detailY - 35), Color.CornflowerBlue);
+            spriteBatch.DrawString(_fonts[0], "Mission Details", new Vector2(rightX, detailY - 35), Color.CornflowerBlue);
 
             if (missions.Count > 0 && _selectedIndex >= 0)
             {
                 var m = missions[_selectedIndex];
-                spriteBatch.DrawString(_font, m.Name, new Vector2(rightX, detailY), Color.White);
+                spriteBatch.DrawString(_fonts[1], m.Name, new Vector2(rightX, detailY), Color.White);
                 detailY += 40;
-                spriteBatch.DrawString(_font, m.Description, new Vector2(rightX, detailY), Color.LightGray, 0f, Vector2.Zero, 0.9f, SpriteEffects.None, 0f);
+                spriteBatch.DrawString(_fonts[1], m.Description, new Vector2(rightX, detailY), Color.LightGray, 0f, Vector2.Zero, 0.9f, SpriteEffects.None, 0f);
                 detailY += 80;
-                spriteBatch.DrawString(_font, $"Pay: {m.Pay}", new Vector2(rightX, detailY), Color.LightGreen);
+                spriteBatch.DrawString(_fonts[1], $"Pay: {m.Pay}", new Vector2(rightX, detailY), Color.LightGreen);
                 detailY += 32;
-                spriteBatch.DrawString(_font, $"Difficulty: {m.Difficulty}", new Vector2(rightX, detailY), Color.Orange);
+                spriteBatch.DrawString(_fonts[1], $"Difficulty: {m.Difficulty}", new Vector2(rightX, detailY), Color.Orange);
                 detailY += 32;
-                spriteBatch.DrawString(_font, $"Duration: {m.Duration} days", new Vector2(rightX, detailY), Color.LightBlue);
+                spriteBatch.DrawString(_fonts[1], $"Duration: {m.Duration} days", new Vector2(rightX, detailY), Color.LightBlue);
                 detailY += 32;
-                spriteBatch.DrawString(_font, $"Max Ships: {m.MaxShips}", new Vector2(rightX, detailY), Color.Gray);
+                spriteBatch.DrawString(_fonts[1], $"Max Ships: {m.MaxShips}", new Vector2(rightX, detailY), Color.Gray);
             }
 
             // Bottom buttons
@@ -154,14 +154,14 @@ namespace SpaceMercsVibed
             bool acceptEnabled = missions.Count > 0 && _selectedIndex >= 0;
             Color acceptColor = !acceptEnabled ? Color.DarkGray : (acceptFocused ? Color.Yellow : Color.LightGreen);
             string acceptText = acceptFocused ? "> Accept Mission <" : "  Accept Mission  ";
-            spriteBatch.DrawString(_font, acceptText, new Vector2(50, buttonY), acceptColor);
+            spriteBatch.DrawString(_fonts[1], acceptText, new Vector2(50, buttonY), acceptColor);
 
             bool backFocused = _focusedControl == 2;
             Color backColor = backFocused ? Color.Yellow : Color.LightGray;
             string backText = backFocused ? "> Back <" : "  Back  ";
-            spriteBatch.DrawString(_font, backText, new Vector2(320, buttonY), backColor);
+            spriteBatch.DrawString(_fonts[1], backText, new Vector2(320, buttonY), backColor);
 
-            spriteBatch.DrawString(_font, "U/D Select   |   Tab = Switch   |   Enter = Accept   |   Esc = Overview   |   M = Game Menu",
+            spriteBatch.DrawString(_fonts[1], "U/D Select   |   Tab = Switch   |   Enter = Accept   |   Esc = Overview   |   M = Game Menu",
                 new Vector2(50, height - 30), Color.DarkGray, 0f, Vector2.Zero, 0.75f, SpriteEffects.None, 0f);
         }
     }

@@ -10,15 +10,15 @@ namespace SpaceMercsVibed
     public class ReadyRoomScreen : IScreen
     {
         private readonly Game1 _game;
-        private readonly SpriteFont _font;
+        private readonly SpriteFont[] _fonts;
 
         private int _selectedIndex = 0;
         private KeyboardState _prevKeyboard;
 
-        public ReadyRoomScreen(Game1 game, SpriteFont font)
+        public ReadyRoomScreen(Game1 game, SpriteFont[] fonts)
         {
             _game = game;
-            _font = font;
+            _fonts = fonts;
         }
 
         public void Load()
@@ -51,7 +51,7 @@ namespace SpaceMercsVibed
             // Back to Overview
             if (IsPressed(kb, Keys.Escape) || IsPressed(kb, Keys.Back))
             {
-                _game.ChangeScreen(new OverviewScreen(_game, _font));
+                _game.ChangeScreen(new OverviewScreen(_game, _fonts));
             }
 
             // Open In-Game Menu
@@ -65,7 +65,7 @@ namespace SpaceMercsVibed
             // For now: pressing "M" opens the game menu
             if (IsPressed(kb, Keys.M))
             {
-                _game.ChangeScreen(new InGameMenuScreen(_game, _font, this)); // return to Ready Room
+                _game.ChangeScreen(new InGameMenuScreen(_game, _fonts, this)); // return to Ready Room
             }
 
             _prevKeyboard = kb;
@@ -82,19 +82,19 @@ namespace SpaceMercsVibed
 
             // ===== Top Bar =====
             DrawButton(spriteBatch, "Game Menu", 40, 25, false); // visual only for now
-            spriteBatch.DrawString(_font, "READY ROOM", new Vector2(width / 2 - 80, 25), Color.White);
+            spriteBatch.DrawString(_fonts[0], "READY ROOM", new Vector2(width / 2 - 80, 25), Color.White);
 
             // ===== Left Panel – Pilot List =====
             int leftX = 50;
             int listStartY = 90;
 
-            spriteBatch.DrawString(_font, "Pilots", new Vector2(leftX, listStartY - 35), Color.CornflowerBlue);
+            spriteBatch.DrawString(_fonts[0], "Pilots", new Vector2(leftX, listStartY - 35), Color.CornflowerBlue);
 
             var pilots = _game.Company.Pilots;
 
             if (pilots.Count == 0)
             {
-                spriteBatch.DrawString(_font, "(No pilots assigned)", new Vector2(leftX, listStartY), Color.Gray);
+                spriteBatch.DrawString(_fonts[1], "(No pilots assigned)", new Vector2(leftX, listStartY), Color.Gray);
             }
             else
             {
@@ -104,7 +104,7 @@ namespace SpaceMercsVibed
                     Color color = selected ? Color.Yellow : Color.LightGray;
                     string prefix = selected ? "> " : "  ";
 
-                    spriteBatch.DrawString(_font, prefix + pilots[i].PilotCallsign,
+                    spriteBatch.DrawString(_fonts[0], prefix + pilots[i].PilotCallsign,
                         new Vector2(leftX, listStartY + i * 32), color);
                 }
             }
@@ -113,24 +113,24 @@ namespace SpaceMercsVibed
             int rightX = width / 2 + 40;
             int detailY = 90;
 
-            spriteBatch.DrawString(_font, "Pilot Details", new Vector2(rightX, detailY - 35), Color.CornflowerBlue);
+            spriteBatch.DrawString(_fonts[0], "Pilot Details", new Vector2(rightX, detailY - 35), Color.CornflowerBlue);
 
             if (pilots.Count > 0 && _selectedIndex >= 0 && _selectedIndex < pilots.Count)
             {
                 var pilot = pilots[_selectedIndex];
 
-                spriteBatch.DrawString(_font, "Name:", new Vector2(rightX, detailY), Color.Gray);
-                spriteBatch.DrawString(_font, pilot.PilotCallsign, new Vector2(rightX + 120, detailY), Color.White);
+                spriteBatch.DrawString(_fonts[1], "Name:", new Vector2(rightX, detailY), Color.Gray);
+                spriteBatch.DrawString(_fonts[1], pilot.PilotCallsign, new Vector2(rightX + 120, detailY), Color.White);
 
                 detailY += 40;
-                spriteBatch.DrawString(_font, "Experience:", new Vector2(rightX, detailY), Color.Gray);
-                spriteBatch.DrawString(_font, pilot.Experience.ToString("N0"), new Vector2(rightX + 120, detailY), Color.White);
+                spriteBatch.DrawString(_fonts[1], "Experience:", new Vector2(rightX, detailY), Color.Gray);
+                spriteBatch.DrawString(_fonts[1], pilot.Experience.ToString("N0"), new Vector2(rightX + 120, detailY), Color.White);
 
                 // Future stats can be added here easily
             }
             else
             {
-                spriteBatch.DrawString(_font, "Select a pilot to view details.", new Vector2(rightX, detailY), Color.Gray);
+                spriteBatch.DrawString(_fonts[1], "Select a pilot to view details.", new Vector2(rightX, detailY), Color.Gray);
             }
 
             // ===== Bottom Bar =====
@@ -138,14 +138,14 @@ namespace SpaceMercsVibed
             DrawButton(spriteBatch, "Back", 50, bottomY, true); // always show as available
 
             // Hint
-            spriteBatch.DrawString(_font, "U/D Select Pilot   |   Esc / Back = Overview   |   M = Game Menu",
+            spriteBatch.DrawString(_fonts[1], "U/D Select Pilot   |   Esc / Back = Overview   |   M = Game Menu",
                 new Vector2(50, height - 30), Color.DarkGray, 0f, Vector2.Zero, 0.8f, SpriteEffects.None, 0f);
         }
 
         private void DrawButton(SpriteBatch sb, string text, float x, float y, bool focused)
         {
             string display = focused ? $"[ {text} ]" : $"  {text}  ";
-            sb.DrawString(_font, display, new Vector2(x, y), focused ? Color.Yellow : Color.White);
+            sb.DrawString(_fonts[1], display, new Vector2(x, y), focused ? Color.Yellow : Color.White);
         }
     }
 }

@@ -7,15 +7,15 @@ namespace SpaceMercsVibed
     public class SettingsScreen : IScreen
     {
         private readonly Game1 _game;
-        private readonly SpriteFont _font;
+        private readonly SpriteFont[] _fonts;
         private KeyboardState _previousKeyboard;
         private readonly IScreen _returnTo;
 
-        public SettingsScreen(Game1 game, SpriteFont font, IScreen returnTo = null)
+        public SettingsScreen(Game1 game, SpriteFont[] fonts, IScreen returnTo = null)
         {
             _game = game;
-            _font = font;
-            _returnTo = returnTo ?? new MainMenuScreen(game, font);
+            _fonts = fonts;
+            _returnTo = returnTo ?? new MainMenuScreen(game, _fonts);
         }
 
         public void Load() { }
@@ -36,9 +36,9 @@ namespace SpaceMercsVibed
 
         public void Draw(SpriteBatch spriteBatch)
         {
-            spriteBatch.DrawString(_font, "SETTINGS", new Vector2(100, 100), Color.White);
-            spriteBatch.DrawString(_font, "Audio, Graphics, Controls, etc. will go here.", new Vector2(100, 160), Color.LightGray);
-            spriteBatch.DrawString(_font, "Press Escape to return to Main Menu", new Vector2(100, 220), Color.Gray);
+            spriteBatch.DrawString(_fonts[0], "SETTINGS", new Vector2(100, 100), Color.White);
+            spriteBatch.DrawString(_fonts[1], "Audio, Graphics, Controls, etc. will go here.", new Vector2(100, 160), Color.LightGray);
+            spriteBatch.DrawString(_fonts[1], "Press Escape to return to Main Menu", new Vector2(100, 220), Color.Gray);
         }
     }
 }

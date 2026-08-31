@@ -8,7 +8,7 @@ namespace SpaceMercsVibed
     public class OfficeScreen : IScreen
     {
         private readonly Game1 _game;
-        private readonly SpriteFont _font;
+        private readonly SpriteFont[] _fonts;
 
         // Tabs
         private readonly string[] _tabs = { "Financial Report", "Spending", "Faction Standing", "Customization" };
@@ -24,10 +24,10 @@ namespace SpaceMercsVibed
 
         private KeyboardState _prevKeyboard;
 
-        public OfficeScreen(Game1 game, SpriteFont font)
+        public OfficeScreen(Game1 game, SpriteFont[] fonts)
         {
             _game = game;
-            _font = font;
+            _fonts = fonts;
         }
 
         public void Load()
@@ -97,13 +97,13 @@ namespace SpaceMercsVibed
             // Escape / Back → Overview
             if (IsPressed(kb, Keys.Escape) || IsPressed(kb, Keys.Back))
             {
-                _game.ChangeScreen(new OverviewScreen(_game, _font));
+                _game.ChangeScreen(new OverviewScreen(_game, _fonts));
             }
 
             // Game Menu
             if (IsPressed(kb, Keys.M))
             {
-                _game.ChangeScreen(new InGameMenuScreen(_game, _font, this));
+                _game.ChangeScreen(new InGameMenuScreen(_game, _fonts, this));
             }
 
             _prevKeyboard = kb;
@@ -149,14 +149,14 @@ namespace SpaceMercsVibed
             int height = viewport.Height;
 
             // ===== Top Bar =====
-            spriteBatch.DrawString(_font, "Game Menu (M)", new Vector2(40, 25), Color.Gray);
-            spriteBatch.DrawString(_font, "OFFICE", new Vector2(width / 2 - 50, 25), Color.White);
+            spriteBatch.DrawString(_fonts[1], "Game Menu (M)", new Vector2(40, 25), Color.Gray);
+            spriteBatch.DrawString(_fonts[0], "OFFICE", new Vector2(width / 2 - 50, 25), Color.White);
 
             // ===== Left side – Tabs =====
             int leftX = 50;
             int tabStartY = 90;
 
-            spriteBatch.DrawString(_font, "Office Sections", new Vector2(leftX, tabStartY - 35), Color.CornflowerBlue);
+            spriteBatch.DrawString(_fonts[0], "Office Sections", new Vector2(leftX, tabStartY - 35), Color.CornflowerBlue);
 
             for (int i = 0; i < _tabs.Length; i++)
             {
@@ -167,7 +167,7 @@ namespace SpaceMercsVibed
                               selected ? Color.White : Color.Gray;
 
                 string prefix = focused ? "> " : (selected ? "* " : "  ");
-                spriteBatch.DrawString(_font, prefix + _tabs[i],
+                spriteBatch.DrawString(_fonts[1], prefix + _tabs[i],
                     new Vector2(leftX, tabStartY + i * 36), color);
             }
 
@@ -175,7 +175,7 @@ namespace SpaceMercsVibed
             int rightX = 380;
             int contentY = 90;
 
-            spriteBatch.DrawString(_font, _tabs[_selectedTab], new Vector2(rightX, contentY - 35), Color.CornflowerBlue);
+            spriteBatch.DrawString(_fonts[1], _tabs[_selectedTab], new Vector2(rightX, contentY - 35), Color.CornflowerBlue);
 
             switch (_selectedTab)
             {
@@ -217,7 +217,7 @@ namespace SpaceMercsVibed
             }
 
             // ===== Bottom hint =====
-            spriteBatch.DrawString(_font, "U/D Navigate   |   Tab = Switch panel   |   Enter = Activate   |   Esc = Overview   |   M = Game Menu",
+            spriteBatch.DrawString(_fonts[1], "U/D Navigate   |   Tab = Switch panel   |   Enter = Activate   |   Esc = Overview   |   M = Game Menu",
                 new Vector2(50, height - 30), Color.DarkGray, 0f, Vector2.Zero, 0.75f, SpriteEffects.None, 0f);
         }
 
@@ -225,7 +225,7 @@ namespace SpaceMercsVibed
         {
             foreach (var line in lines)
             {
-                sb.DrawString(_font, line, new Vector2(x, y), Color.LightGray);
+                sb.DrawString(_fonts[1], line, new Vector2(x, y), Color.LightGray);
                 y += 32;
             }
         }
@@ -234,13 +234,13 @@ namespace SpaceMercsVibed
         {
             // Commander Name
             bool cmdFocused = (_focusArea == 1 && _customFocus == 0);
-            sb.DrawString(_font, "Commander Name:", new Vector2(x, y), Color.Gray);
+            sb.DrawString(_fonts[1], "Commander Name:", new Vector2(x, y), Color.Gray);
             DrawTextBox(sb, _editCommanderName, x + 220, y, cmdFocused);
             y += 50;
 
             // Mothership Name
             bool shipFocused = (_focusArea == 1 && _customFocus == 1);
-            sb.DrawString(_font, "Mothership Name:", new Vector2(x, y), Color.Gray);
+            sb.DrawString(_fonts[1], "Mothership Name:", new Vector2(x, y), Color.Gray);
             DrawTextBox(sb, _editMothershipName, x + 220, y, shipFocused);
             y += 70;
 
@@ -251,15 +251,15 @@ namespace SpaceMercsVibed
             string saveText = saveFocused ? "> Save <" : "  Save  ";
             string revertText = revertFocused ? "> Revert <" : "  Revert  ";
 
-            sb.DrawString(_font, saveText, new Vector2(x, y), saveFocused ? Color.Yellow : Color.LightGreen);
-            sb.DrawString(_font, revertText, new Vector2(x + 160, y), revertFocused ? Color.Yellow : Color.LightGray);
+            sb.DrawString(_fonts[1], saveText, new Vector2(x, y), saveFocused ? Color.Yellow : Color.LightGreen);
+            sb.DrawString(_fonts[1], revertText, new Vector2(x + 160, y), revertFocused ? Color.Yellow : Color.LightGray);
         }
 
         private void DrawTextBox(SpriteBatch sb, string text, float x, float y, bool focused)
         {
             string display = focused ? text + "_" : text;
             Color color = focused ? Color.Yellow : Color.White;
-            sb.DrawString(_font, "[" + display.PadRight(20) + "]", new Vector2(x, y), color);
+            sb.DrawString(_fonts[1], "[" + display.PadRight(20) + "]", new Vector2(x, y), color);
         }
     }
 }

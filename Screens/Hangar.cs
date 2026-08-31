@@ -9,16 +9,16 @@ namespace SpaceMercsVibed
     public class HangarScreen : IScreen
     {
         private readonly Game1 _game;
-        private readonly SpriteFont _font;
+        private readonly SpriteFont[] _fonts;
 
         private int _selectedIndex = 0;
         private int _focusedControl = 0; // 0 = ship list, 1 = Refit button, 2 = Back button
         private KeyboardState _prevKeyboard;
 
-        public HangarScreen(Game1 game, SpriteFont font)
+        public HangarScreen(Game1 game, SpriteFont[] fonts)
         {
             _game = game;
-            _font = font;
+            _fonts = fonts;
         }
 
         public void Load()
@@ -70,24 +70,24 @@ namespace SpaceMercsVibed
                 if (_focusedControl == 1 && ships.Count > 0 && _selectedIndex >= 0)
                 {
                     // Refit button → placeholder for now
-                    _game.ChangeScreen(new PlaceholderScreen(_game, _font, "Refit Ship", this));
+                    _game.ChangeScreen(new PlaceholderScreen(_game, _fonts, "Refit Ship", this));
                 }
                 else if (_focusedControl == 2)
                 {
-                    _game.ChangeScreen(new OverviewScreen(_game, _font));
+                    _game.ChangeScreen(new OverviewScreen(_game, _fonts));
                 }
             }
 
             // Escape always returns to Overview
             if (IsPressed(kb, Keys.Escape) || IsPressed(kb, Keys.Back))
             {
-                _game.ChangeScreen(new OverviewScreen(_game, _font));
+                _game.ChangeScreen(new OverviewScreen(_game, _fonts));
             }
 
             // Game Menu (M key for consistency with Ready Room)
             if (IsPressed(kb, Keys.M))
             {
-                _game.ChangeScreen(new InGameMenuScreen(_game, _font, this));
+                _game.ChangeScreen(new InGameMenuScreen(_game, _fonts, this));
             }
 
             _prevKeyboard = kb;
@@ -103,20 +103,20 @@ namespace SpaceMercsVibed
             int height = viewport.Height;
 
             // ===== Top Bar =====
-            spriteBatch.DrawString(_font, "Game Menu (M)", new Vector2(40, 25), Color.Gray);
-            spriteBatch.DrawString(_font, "HANGAR", new Vector2(width / 2 - 50, 25), Color.White);
+            spriteBatch.DrawString(_fonts[1], "Game Menu (M)", new Vector2(40, 25), Color.Gray);
+            spriteBatch.DrawString(_fonts[0], "HANGAR", new Vector2(width / 2 - 50, 25), Color.White);
 
             // ===== Left Panel – Ship List =====
             int leftX = 50;
             int listStartY = 90;
 
-            spriteBatch.DrawString(_font, "Ships", new Vector2(leftX, listStartY - 35), Color.CornflowerBlue);
+            spriteBatch.DrawString(_fonts[0], "Ships", new Vector2(leftX, listStartY - 35), Color.CornflowerBlue);
 
             var ships = _game.Company.Ships;
 
             if (ships.Count == 0)
             {
-                spriteBatch.DrawString(_font, "(No ships in hangar)", new Vector2(leftX, listStartY), Color.Gray);
+                spriteBatch.DrawString(_fonts[1], "(No ships in hangar)", new Vector2(leftX, listStartY), Color.Gray);
             }
             else
             {
@@ -130,7 +130,7 @@ namespace SpaceMercsVibed
                         ? ships[i].Identifier 
                         : ships[i].Name;
 
-                    spriteBatch.DrawString(_font, prefix + displayName,
+                    spriteBatch.DrawString(_fonts[1], prefix + displayName,
                         new Vector2(leftX, listStartY + i * 32), color);
                 }
             }
@@ -139,7 +139,7 @@ namespace SpaceMercsVibed
             int rightX = width / 2 + 20;
             int detailY = 90;
 
-            spriteBatch.DrawString(_font, "Ship Details", new Vector2(rightX, detailY - 35), Color.CornflowerBlue);
+            spriteBatch.DrawString(_fonts[0], "Ship Details", new Vector2(rightX, detailY - 35), Color.CornflowerBlue);
 
             if (ships.Count > 0 && _selectedIndex >= 0 && _selectedIndex < ships.Count)
             {
@@ -163,7 +163,7 @@ namespace SpaceMercsVibed
             }
             else
             {
-                spriteBatch.DrawString(_font, "Select a ship to view details.", new Vector2(rightX, detailY), Color.Gray);
+                spriteBatch.DrawString(_fonts[1], "Select a ship to view details.", new Vector2(rightX, detailY), Color.Gray);
             }
 
             // ===== Bottom Buttons =====
@@ -175,23 +175,23 @@ namespace SpaceMercsVibed
             Color refitColor = !refitEnabled ? Color.DarkGray :
                                refitFocused ? Color.Yellow : Color.LightGray;
             string refitText = refitFocused ? "> Refit Ship <" : "  Refit Ship  ";
-            spriteBatch.DrawString(_font, refitText, new Vector2(50, buttonY), refitColor);
+            spriteBatch.DrawString(_fonts[1], refitText, new Vector2(50, buttonY), refitColor);
 
             // Back button
             bool backFocused = _focusedControl == 2;
             Color backColor = backFocused ? Color.Yellow : Color.LightGray;
             string backText = backFocused ? "> Back <" : "  Back  ";
-            spriteBatch.DrawString(_font, backText, new Vector2(280, buttonY), backColor);
+            spriteBatch.DrawString(_fonts[1], backText, new Vector2(280, buttonY), backColor);
 
             // Hint
-            spriteBatch.DrawString(_font, "U/D Select Ship   |   Tab = Switch controls   |   Enter = Activate   |   Esc = Overview   |   M = Game Menu",
+            spriteBatch.DrawString(_fonts[1], "U/D Select Ship   |   Tab = Switch controls   |   Enter = Activate   |   Esc = Overview   |   M = Game Menu",
                 new Vector2(50, height - 30), Color.DarkGray, 0f, Vector2.Zero, 0.75f, SpriteEffects.None, 0f);
         }
 
         private void DrawStat(SpriteBatch sb, string label, string value, int x, ref int y)
         {
-            sb.DrawString(_font, label, new Vector2(x, y), Color.Gray);
-            sb.DrawString(_font, value, new Vector2(x + 180, y), Color.White);
+            sb.DrawString(_fonts[1], label, new Vector2(x, y), Color.Gray);
+            sb.DrawString(_fonts[1], value, new Vector2(x + 180, y), Color.White);
             y += 32;
         }
     }

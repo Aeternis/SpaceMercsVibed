@@ -10,7 +10,7 @@ namespace SpaceMercsVibed
         public CompanyRecord Company { get; private set; } = new CompanyRecord();
         private GraphicsDeviceManager _graphics;
         private SpriteBatch _spriteBatch;
-        private SpriteFont _font;
+        private SpriteFont[] _fonts;
 
 
         // Current active screen
@@ -40,10 +40,12 @@ namespace SpaceMercsVibed
         protected override void LoadContent()
         {
             _spriteBatch = new SpriteBatch(GraphicsDevice);
-            _font = Content.Load<SpriteFont>("Ubuntu");
+            _fonts = [Content.Load<SpriteFont>("Ubuntu"),
+                      Content.Load<SpriteFont>("Ubuntu_Paragraph")
+            ];
 
             // Start on the main menu
-            ChangeScreen(new MainMenuScreen(this, _font));
+            ChangeScreen(new MainMenuScreen(this, _fonts));
         }
 
         public void ChangeScreen(IScreen newScreen)

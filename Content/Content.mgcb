@@ -13,6 +13,14 @@
 
 #---------------------------------- Content ---------------------------------#
 
+#begin Ubuntu_Paragraph.spritefont
+/importer:FontDescriptionImporter
+/processor:FontDescriptionProcessor
+/processorParam:PremultiplyAlpha=True
+/processorParam:TextureFormat=Compressed
+/processorParam:Version=3.8.5.1
+/build:Ubuntu_Paragraph.spritefont
+
 #begin Ubuntu.spritefont
 /importer:FontDescriptionImporter
 /processor:FontDescriptionProcessor
