@@ -1,0 +1,242 @@
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+using Microsoft.Xna.Framework.Input;
+using System;
+using System.Collections.Generic;
+
+namespace SpaceMercsVibed
+{
+    public class OperationsScreen : IScreen
+    {
+        private readonly Game1 _game;
+        private readonly SpriteFont[] _fonts;
+
+        private int _selectedChoice = 0;
+        private KeyboardState _prevKeyboard;
+
+        // After the last card is resolved we show a completion panel
+        private bool _showingCompletion = false;
+
+        public OperationsScreen(Game1 game, SpriteFont[] fonts)
+        {
+            _game = game;
+            _fonts = fonts;
+        }
+
+        public void Load()
+        {
+            _prevKeyboard = Keyboard.GetState();
+            _selectedChoice = 0;
+
+            var company = _game.Company;
+
+            // If the mission is finished (no more cards) show completion
+            if (company.ActiveMission != null &&
+                (company.ActiveMission.CardDeck == null ||
+                 company.ActiveMissionCard >= company.ActiveMission.CardDeck.Count))
+            {
+                _showingCompletion = true;
+            }
+        }
+
+        public void Unload() { }
+
+        public void Update(GameTime gameTime)
+        {
+            var kb = Keyboard.GetState();
+            var company = _game.Company;
+
+            if (IsPressed(kb, Keys.Escape) || IsPressed(kb, Keys.Back))
+            {
+                _game.ChangeScreen(new OverviewScreen(_game, _fonts));
+                return;
+            }
+
+            if (IsPressed(kb, Keys.M))
+            {
+                _game.ChangeScreen(new InGameMenuScreen(_game, _fonts, this));
+                return;
+            }
+
+            if (_showingCompletion)
+            {
+                // Only action is to collect reward / close
+                if (IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space))
+                {
+                    CompleteMission();
+                    _game.ChangeScreen(new OverviewScreen(_game, _fonts));
+                }
+            }
+            else if (company.HasActiveCard)
+            {
+                var card = company.ActiveMission.CardDeck[company.ActiveMissionCard];
+                int choiceCount = card.choices?.Count ?? 0;
+
+                if (choiceCount > 0)
+                {
+                    if (IsPressed(kb, Keys.Up) || IsPressed(kb, Keys.W))
+                        _selectedChoice = Math.Max(0, _selectedChoice - 1);
+
+                    if (IsPressed(kb, Keys.Down) || IsPressed(kb, Keys.S))
+                        _selectedChoice = Math.Min(choiceCount - 1, _selectedChoice + 1);
+
+                    if (IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space))
+                    {
+                        var choice = card.choices[_selectedChoice];
+                        if (choice.IsEnabled(company))
+                        {
+                            // Trigger side effects (combat, ship damage/repair, etc.)
+                            choice.ChooseOption(company);
+
+                            // Advance to next card
+                            company.ActiveMissionCard++;
+
+                            // Check if mission is finished
+                            if (company.ActiveMissionCard >= company.ActiveMission.CardDeck.Count)
+                            {
+                                _showingCompletion = true;
+                            }
+                            else
+                            {
+                                _selectedChoice = 0; // reset selection for next card
+                            }
+                        }
+                    }
+                }
+            }
+
+            _prevKeyboard = kb;
+        }
+
+        private void CompleteMission()
+        {
+            var company = _game.Company;
+            if (company.ActiveMission == null) return;
+
+            // Pay the player
+            company.Credits += company.ActiveMission.Pay;
+
+            // Clear deployment
+            company.DeployedShips.Clear();
+            company.DeployedPilots.Clear();
+
+            // Clean up mission state
+            company.ActiveMission = null;
+            company.ActiveMissionCard = -1;
+            // Operations will naturally become unavailable because IsOnMission is now false
+        }
+
+        private bool IsPressed(KeyboardState current, Keys key)
+            => current.IsKeyDown(key) && _prevKeyboard.IsKeyUp(key);
+
+        public void Draw(SpriteBatch spriteBatch)
+        {
+            var viewport = _game.GraphicsDevice.Viewport;
+            int width = viewport.Width;
+            int height = viewport.Height;
+            var company = _game.Company;
+
+            // Top bar
+            spriteBatch.DrawString(_fonts[1], "Game Menu (M)", new Vector2(40, 25), Color.Gray);
+            spriteBatch.DrawString(_fonts[0], "OPERATIONS", new Vector2(width / 2 - 70, 25), Color.White);
+
+            if (company.ActiveMission == null)
+            {
+                spriteBatch.DrawString(_fonts[1], "No active operation.", new Vector2(80, 120), Color.Gray);
+                spriteBatch.DrawString(_fonts[1], "Accept a mission from the Missions board to begin.", new Vector2(80, 160), Color.DarkGray);
+            }
+            else if (_showingCompletion)
+            {
+                DrawCompletion(spriteBatch, width);
+            }
+            else if (company.HasActiveCard)
+            {
+                DrawCurrentCard(spriteBatch, width);
+            }
+            else
+            {
+                // Should not normally reach here
+                spriteBatch.DrawString(_fonts[1], "Mission state error.", new Vector2(80, 120), Color.OrangeRed);
+            }
+
+            // Bottom hint
+            string hint = _showingCompletion
+                ? "Enter = Collect Pay & Return to Overview"
+                : "U/D Select Choice   |   Enter = Confirm   |   Esc = Overview   |   M = Game Menu";
+
+            spriteBatch.DrawString(_fonts[1], hint,
+                new Vector2(40, height - 30), Color.DarkGray, 0f, Vector2.Zero, 0.8f, SpriteEffects.None, 0f);
+        }
+
+        private void DrawCurrentCard(SpriteBatch sb, int width)
+        {
+            var company = _game.Company;
+            var card = company.ActiveMission.CardDeck[company.ActiveMissionCard];
+
+            int left = 60;
+            int y = 90;
+
+            // Card title
+            sb.DrawString(_fonts[0], card.Name ?? "Event", new Vector2(left, y), Color.CornflowerBlue);
+            y += 45;
+
+            // Card body text (simple wrapping would be nicer later)
+            sb.DrawString(_fonts[1], card.Text ?? "", new Vector2(left, y), Color.LightGray, 0f, Vector2.Zero, 0.95f, SpriteEffects.None, 0f);
+            y += 120;
+
+            // Choices
+            sb.DrawString(_fonts[0], "Options:", new Vector2(left, y), Color.White);
+            y += 40;
+
+            if (card.choices == null || card.choices.Count == 0)
+            {
+                sb.DrawString(_fonts[1], "(No choices available)", new Vector2(left, y), Color.Gray);
+                return;
+            }
+
+            for (int i = 0; i < card.choices.Count; i++)
+            {
+                var choice = card.choices[i];
+                bool enabled = choice.IsEnabled(company);
+                bool selected = (i == _selectedChoice);
+
+                Color color;
+                if (!enabled)
+                    color = Color.DarkGray;
+                else if (selected)
+                    color = Color.Yellow;
+                else
+                    color = Color.LightGray;
+
+                string prefix = (selected && enabled) ? "> " : "  ";
+                string label = prefix + (choice.Text ?? "Option");
+
+                sb.DrawString(_fonts[1], label, new Vector2(left + 20, y), color);
+                y += 36;
+            }
+        }
+
+        private void DrawCompletion(SpriteBatch sb, int width)
+        {
+            var company = _game.Company;
+            var mission = company.ActiveMission;
+
+            int left = 60;
+            int y = 120;
+
+            sb.DrawString(_fonts[0], "MISSION COMPLETE", new Vector2(left, y), Color.LightGreen);
+            y += 50;
+
+            sb.DrawString(_fonts[0], mission?.Name ?? "Operation", new Vector2(left, y), Color.White);
+            y += 40;
+
+            sb.DrawString(_fonts[1], $"Payment received: {mission?.Pay ?? 0} credits", new Vector2(left, y), Color.LightGreen);
+            y += 50;
+
+            sb.DrawString(_fonts[1], "Deployed ships and pilots have returned to base.", new Vector2(left, y), Color.LightGray);
+            y += 60;
+
+            sb.DrawString(_fonts[1], "> Collect Pay & Return <", new Vector2(left, y), Color.Yellow);
+        }
+    }
+}

@@ -13,8 +13,17 @@ namespace SpaceMercsVibed
         public int CurrentDay { get; set; } = 1;
         public int RunScore {get; set;} = 0;
         public Mission ActiveMission { get; set; } = null;
+
+        public int Credits = 0;
         
         public GameEvent ActiveEvent {get; set;} = null;
+        public bool IsOnMission => ActiveMission != null;
+        public int ActiveMissionCard = -1;
+        public bool HasActiveCard =>
+            ActiveMission != null &&
+            ActiveMission.CardDeck != null &&
+            ActiveMissionCard < ActiveMission.CardDeck.Count &&
+            ActiveMissionCard > 0;
 
         public Boolean CanNavigate = false;
         public Boolean CanTrade = false;

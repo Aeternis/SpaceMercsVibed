@@ -84,13 +84,13 @@ namespace SpaceMercsVibed
                     break;
 
                 case 1: // Advance Day
-                    if (_game.Company.AdvanceDay())
+                    // Block advancing while a mission card is waiting for a decision
+                    if (!_game.Company.HasActiveCard)
                     {
-                        
+                        _game.Company.CurrentDay++;
+                        // Later: daily events, mission expiry checks, etc.
                     }
-                    // Later we will trigger daily events here
                     break;
-
                 case 2: // Office
                     _game.ChangeScreen(new OfficeScreen(_game, _fonts));
                     break;
@@ -108,7 +108,7 @@ namespace SpaceMercsVibed
                     break;
                 case 7: // Operations
                     if (_game.Company.ActiveMission != null)
-                        _game.ChangeScreen(new PlaceholderScreen(_game, _fonts, "Operations", this));
+                        _game.ChangeScreen(new OperationsScreen(_game, _fonts));
                     break;
                 case 8: // Engineering
                     _game.ChangeScreen(new PlaceholderScreen(_game, _fonts, "Engineering", this));
@@ -135,6 +135,12 @@ namespace SpaceMercsVibed
             spriteBatch.DrawString(_fonts[0], dayText, new Vector2(width - 280, 25), Color.LightGray);
 
             DrawButton(spriteBatch, "Advance Day", width - 180, 25, _focusedIndex == 1);
+            // After drawing the Advance Day button
+            if (_game.Company.HasActiveCard)
+            {
+                spriteBatch.DrawString(_fonts[1], "MISSION EVENT ACTIVE",
+                    new Vector2(width - 280, 55), Color.OrangeRed, 0f, Vector2.Zero, 0.8f, SpriteEffects.None, 0f);
+}
 
             // ========== CENTER (intentionally empty) ==========
             // Future: ship status, galaxy map, etc. will go here
@@ -150,7 +156,8 @@ namespace SpaceMercsVibed
                 bool isOperations = (i == 5);
 
                 bool enabled = true;
-                if (isOperations && _game.Company.ActiveMission==null) enabled = false;
+                if (isMissions && _game.Company.IsOnMission) enabled = false;
+                if (isOperations && !_game.Company.IsOnMission) enabled = false;
                 bool focused = (_focusedIndex == i + 2);
 
                 Color color;

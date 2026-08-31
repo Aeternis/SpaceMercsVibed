@@ -192,7 +192,7 @@ namespace SpaceMercsVibed
             }
 
             _game.Company.ActiveMission = _mission;
-
+            _game.Company.ActiveMissionCard = 0;          // ← important
             // Go to Overview (Operations is now available)
             _game.ChangeScreen(new OverviewScreen(_game, _fonts));
         }
