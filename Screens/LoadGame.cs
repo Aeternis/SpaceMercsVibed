@@ -7,7 +7,7 @@ namespace SpaceMercsVibed
 {
     public class LoadGameScreen : IScreen
     {
-        private readonly Game1 _game;
+        private readonly SpaceMercsGame _game;
         private readonly SpriteFont[] _fonts;
 
         // Dummy save files for now
@@ -24,7 +24,7 @@ namespace SpaceMercsVibed
         private KeyboardState _previousKeyboard;
         private readonly IScreen _returnTo;          // ← new
 
-        public LoadGameScreen(Game1 game, SpriteFont[] fonts, IScreen returnTo = null)
+        public LoadGameScreen(SpaceMercsGame game, SpriteFont[] fonts, IScreen returnTo = null)
         {
             _game = game;
             _fonts = fonts;

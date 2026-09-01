@@ -7,7 +7,7 @@ namespace SpaceMercsVibed
 {
     public class OverviewScreen : IScreen
     {
-        private readonly Game1 _game;
+        private readonly SpaceMercsGame _game;
         private readonly SpriteFont[] _fonts;
 
         private int _focusedIndex = 0; // 0 = Game Menu, 1 = Advance Day, 2-7 = bottom buttons
@@ -24,7 +24,7 @@ namespace SpaceMercsVibed
             "Engineering"
         };
 
-        public OverviewScreen(Game1 game, SpriteFont[] fonts)
+        public OverviewScreen(SpaceMercsGame game, SpriteFont[] fonts)
         {
             _game = game;
             _fonts = fonts;
@@ -87,7 +87,7 @@ namespace SpaceMercsVibed
                     // Block advancing while a mission card is waiting for a decision
                     if (!_game.Company.HasActiveCard)
                     {
-                        _game.Company.CurrentDay++;
+                        _game.Company.AdvanceDay(_game, _fonts);
                         // Later: daily events, mission expiry checks, etc.
                     }
                     break;

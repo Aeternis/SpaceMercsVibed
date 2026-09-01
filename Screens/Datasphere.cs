@@ -6,7 +6,7 @@ namespace SpaceMercsVibed
 {
     public class DatasphereScreen : IScreen
     {
-        private readonly Game1 _game;
+        private readonly SpaceMercsGame _game;
         private readonly SpriteFont[] _fonts;
         private KeyboardState _previousKeyboard;
         private readonly IScreen _returnTo;
@@ -21,7 +21,7 @@ namespace SpaceMercsVibed
             "Unit: Titan Core           - Locked"
         };
 
-        public DatasphereScreen(Game1 game, SpriteFont[] fonts, IScreen returnTo = null)
+        public DatasphereScreen(SpaceMercsGame game, SpriteFont[] fonts, IScreen returnTo = null)
         {
             _game = game;
             _fonts = fonts;

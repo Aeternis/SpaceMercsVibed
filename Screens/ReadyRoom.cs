@@ -9,13 +9,13 @@ namespace SpaceMercsVibed
 {
     public class ReadyRoomScreen : IScreen
     {
-        private readonly Game1 _game;
+        private readonly SpaceMercsGame _game;
         private readonly SpriteFont[] _fonts;
 
         private int _selectedIndex = 0;
         private KeyboardState _prevKeyboard;
 
-        public ReadyRoomScreen(Game1 game, SpriteFont[] fonts)
+        public ReadyRoomScreen(SpaceMercsGame game, SpriteFont[] fonts)
         {
             _game = game;
             _fonts = fonts;

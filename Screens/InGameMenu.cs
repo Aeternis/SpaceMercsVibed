@@ -7,7 +7,7 @@ namespace SpaceMercsVibed
 {
     public class InGameMenuScreen : IScreen
     {
-        private readonly Game1 _game;
+        private readonly SpaceMercsGame _game;
         private readonly SpriteFont[] _fonts;
         private int _selected = 0;
         private KeyboardState _prevKeyboard;
@@ -23,7 +23,7 @@ namespace SpaceMercsVibed
             "Quit to Main Menu"
         };
 
-        public InGameMenuScreen(Game1 game, SpriteFont[] fonts, IScreen returnScreen = null)
+        public InGameMenuScreen(SpaceMercsGame game, SpriteFont[] fonts, IScreen returnScreen = null)
         {
             _game = game;
             _fonts = fonts;

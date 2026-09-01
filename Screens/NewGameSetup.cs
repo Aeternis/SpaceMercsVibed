@@ -7,7 +7,7 @@ namespace SpaceMercsVibed
 {
     public class NewGameSetupScreen : IScreen
     {
-        private readonly Game1 _game;
+        private readonly SpaceMercsGame _game;
         private readonly SpriteFont[] _fonts;
 
         // === Form Data ===
@@ -23,10 +23,9 @@ namespace SpaceMercsVibed
         private KeyboardState _prevKeyboard;
 
         private readonly string[] _difficulties = { "Easy", "Normal", "Hard" };
-        private readonly string[] _mothershipTypes = { "Junkyard Hulk", "Heavy Constructor", "Freighter Technical" };
         private readonly string[] _factions = { "Freelancer", "Cardonan", "Brigand" };
 
-        public NewGameSetupScreen(Game1 game, SpriteFont[] fonts)
+        public NewGameSetupScreen(SpaceMercsGame game, SpriteFont[] fonts)
         {
             _game = game;
             _fonts = fonts;
@@ -79,7 +78,7 @@ namespace SpaceMercsVibed
                     break;
 
                 case 3: // Mothership Type
-                    HandleDropdown(kb, ref _mothershipType, _mothershipTypes.Length);
+                    HandleDropdown(kb, ref _mothershipType, Mothership.MOTHERSHIP_TYPES.Length);
                     break;
 
                 case 4: // Faction
@@ -104,8 +103,7 @@ namespace SpaceMercsVibed
         {
             // Copy setup data into the persistent GameState
             _game.Company.CommanderName = _commanderName;
-            _game.Company.MothershipName = _mothershipName;
-            _game.Company.MothershipType = _mothershipTypes[_mothershipType];
+            _game.Company.Mothership = new Mothership(_mothershipName, Mothership.MOTHERSHIP_TYPES[_mothershipType]);
             _game.Company.Faction = _factions[_faction];
             _game.Company.Difficulty = _difficulty;
             _game.Company.CurrentDay = 1;
@@ -208,24 +206,24 @@ namespace SpaceMercsVibed
             startY += lineHeight;
             DrawLabel(spriteBatch, "Mothership Name:", leftCol, startY, _focusedField == 2);
             DrawTextBox(spriteBatch, _mothershipName, leftCol + 220, startY, _focusedField == 2);
-            DrawDescription(spriteBatch, "Name of your flagship.", rightCol, startY);
+            DrawDescription(spriteBatch, "Name of your carrier.", rightCol, startY);
 
             // ===== Mothership Type =====
             startY += lineHeight;
             DrawLabel(spriteBatch, "Mothership Type:", leftCol, startY, _focusedField == 3);
             string typeDisplay = _dropdownOpen && _focusedField == 3
-                ? $"[ {_mothershipTypes[_mothershipType]} ]"
-                : $"  {_mothershipTypes[_mothershipType]}  ";
+                ? $"[ {Mothership.MOTHERSHIP_TYPES[_mothershipType]} ]"
+                : $"  {Mothership.MOTHERSHIP_TYPES[_mothershipType]}  ";
             spriteBatch.DrawString(_fonts[1], typeDisplay, new Vector2(leftCol + 220, startY),
                 _focusedField == 3 ? Color.Yellow : Color.LightGray);
             DrawDescription(spriteBatch, GetMothershipDescription(_mothershipType), rightCol, startY);
 
             if (_dropdownOpen && _focusedField == 3)
             {
-                for (int i = 0; i < _mothershipTypes.Length; i++)
+                for (int i = 0; i < Mothership.MOTHERSHIP_TYPES.Length; i++)
                 {
                     Color c = (i == _mothershipType) ? Color.Yellow : Color.Gray;
-                    spriteBatch.DrawString(_fonts[1], (i == _mothershipType ? "> " : "  ") + _mothershipTypes[i],
+                    spriteBatch.DrawString(_fonts[1], (i == _mothershipType ? "> " : "  ") + Mothership.MOTHERSHIP_TYPES[i],
                         new Vector2(leftCol + 240, startY + 30 + i * 28), c);
                 }
             }
@@ -292,14 +290,10 @@ namespace SpaceMercsVibed
             2 => "Brutal. Resources are scarce and enemies hit hard.",
             _ => ""
         };
-
-        private string GetMothershipDescription(int t) => t switch
+        private string GetMothershipDescription(int m)
         {
-            0 => "A battered but reliable hull recovered from a scrapyard. Cheap and sturdy.",
-            1 => "Specialized in construction and logistics. Excellent for base building.",
-            2 => "A converted freighter packed with experimental systems and hidden compartments.",
-            _ => ""
-        };
+            return Mothership.MOTHERSHIP_DESCRIPTIONS[m];
+        }
 
         private string GetFactionDescription(int f) => f switch
         {

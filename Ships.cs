@@ -99,11 +99,12 @@ namespace SpaceMercsVibed
         public int MaxWeaponPower = 0;
         public int MaxComputerPower = 0;
         public int MaxEnginePower = 0;
+        public int Upkeep = 0;
 
         public Dictionary<String, Component> components;
         public ShipClass ShipClass = null;
 
-        public Ship(string identifier, string name, int armor, int structure, ShipClass shipclass, int cpu, int eng, int wep)
+        public Ship(string identifier, string name, int armor, int structure, ShipClass shipclass, int cpu, int eng, int wep, int upkeep)
         {
             Identifier = identifier;
             Name = name;
@@ -116,6 +117,7 @@ namespace SpaceMercsVibed
             MaxWeaponPower = wep;
             MaxComputerPower = cpu;
             MaxEnginePower = eng;
+            Upkeep = upkeep;
             components = new Dictionary<String, Component>();
             foreach(string i in shipclass.componentConfig)
             {

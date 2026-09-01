@@ -6,12 +6,12 @@ namespace SpaceMercsVibed
 {
     public class SettingsScreen : IScreen
     {
-        private readonly Game1 _game;
+        private readonly SpaceMercsGame _game;
         private readonly SpriteFont[] _fonts;
         private KeyboardState _previousKeyboard;
         private readonly IScreen _returnTo;
 
-        public SettingsScreen(Game1 game, SpriteFont[] fonts, IScreen returnTo = null)
+        public SettingsScreen(SpaceMercsGame game, SpriteFont[] fonts, IScreen returnTo = null)
         {
             _game = game;
             _fonts = fonts;

@@ -6,13 +6,13 @@ namespace SpaceMercsVibed
 {
     public class PlaceholderScreen : IScreen
     {
-        private readonly Game1 _game;
+        private readonly SpaceMercsGame _game;
         private readonly SpriteFont[] _fonts;
         private readonly string _roomName;
         private KeyboardState _prevKeyboard;
         private IScreen _returnScreen;
 
-        public PlaceholderScreen(Game1 game, SpriteFont[] font, string roomName, IScreen returnScreen)
+        public PlaceholderScreen(SpaceMercsGame game, SpriteFont[] font, string roomName, IScreen returnScreen)
         {
             _game = game;
             _fonts = font;

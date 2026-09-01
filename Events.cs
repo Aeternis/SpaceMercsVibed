@@ -42,6 +42,7 @@ namespace SpaceMercsVibed
 
         public string Name;
         public string Text;
+        public Boolean advancesDay = false;
 
         public List<CardChoice> choices;
 
@@ -66,7 +67,8 @@ namespace SpaceMercsVibed
                 CardDictionary.Add(this.Name, this);
             }
         }
-    }    public class MissionTemplate
+    }    
+    public class MissionTemplate
     {
         public string Name = "";
         public string Description = "";
@@ -118,7 +120,7 @@ namespace SpaceMercsVibed
         public int MaxShips = 6;
         public int DayPosted = 0;
         public int DayExpires = 0;
-        public int numCards = 0;
+        public int NumCards = 0;
         public List<MissionCard> CardDeck;
 
         public Mission(string name, string description, int days, int cards, int pay, int difficulty, int maxships, int dayposted, int dayexpires, CardPool pool)
@@ -131,13 +133,24 @@ namespace SpaceMercsVibed
             DayPosted = dayposted;
             DayExpires = dayexpires;
             Description = description;
-            numCards = cards;
+            NumCards = cards;
             CardDeck = new List<MissionCard>();
-
-            
-            for(int i=0; i<numCards; ++i)
+            if(NumCards > Duration) NumCards = Duration;
+            Boolean[] cardsAdvanceDays = new Boolean[NumCards];
+            for(int i=0;i<Duration;++i)
             {
-                CardDeck.Add(pool.Draw());
+                int index = (2 * i + 1) * NumCards / (2 * Duration);
+                cardsAdvanceDays[index] = true;
+            }
+            
+            for(int i=0; i<NumCards; ++i)
+            {
+                MissionCard newCard = pool.Draw();
+                if(cardsAdvanceDays[i])
+                {
+                    newCard.advancesDay = true;
+                }
+                CardDeck.Add(newCard);
             }
         }
     }

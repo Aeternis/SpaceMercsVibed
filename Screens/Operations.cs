@@ -8,7 +8,7 @@ namespace SpaceMercsVibed
 {
     public class OperationsScreen : IScreen
     {
-        private readonly Game1 _game;
+        private readonly SpaceMercsGame _game;
         private readonly SpriteFont[] _fonts;
 
         private int _selectedChoice = 0;
@@ -17,7 +17,7 @@ namespace SpaceMercsVibed
         // After the last card is resolved we show a completion panel
         private bool _showingCompletion = false;
 
-        public OperationsScreen(Game1 game, SpriteFont[] fonts)
+        public OperationsScreen(SpaceMercsGame game, SpriteFont[] fonts)
         {
             _game = game;
             _fonts = fonts;
@@ -88,6 +88,8 @@ namespace SpaceMercsVibed
                             // Trigger side effects (combat, ship damage/repair, etc.)
                             choice.ChooseOption(company);
 
+                            if(card.advancesDay) company.AdvanceDay(_game, _fonts);
+
                             // Advance to next card
                             company.ActiveMissionCard++;
 
@@ -142,7 +144,7 @@ namespace SpaceMercsVibed
 
             if (company.ActiveMission == null)
             {
-                spriteBatch.DrawString(_fonts[1], "No active operation.", new Vector2(80, 120), Color.Gray);
+                spriteBatch.DrawString(_fonts[1], "The tactical plot is idle.", new Vector2(80, 120), Color.Gray);
                 spriteBatch.DrawString(_fonts[1], "Accept a mission from the Missions board to begin.", new Vector2(80, 160), Color.DarkGray);
             }
             else if (_showingCompletion)

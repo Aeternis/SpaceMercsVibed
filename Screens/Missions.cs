@@ -8,14 +8,14 @@ namespace SpaceMercsVibed
 {
     public class MissionsScreen : IScreen
     {
-        private readonly Game1 _game;
+        private readonly SpaceMercsGame _game;
         private readonly SpriteFont[] _fonts;
 
         private int _selectedIndex = 0;
         private int _focusedControl = 0; // 0 = list, 1 = Accept button, 2 = Back
         private KeyboardState _prevKeyboard;
 
-        public MissionsScreen(Game1 game, SpriteFont[] fonts)
+        public MissionsScreen(SpaceMercsGame game, SpriteFont[] fonts)
         {
             _game = game;
             _fonts = fonts;

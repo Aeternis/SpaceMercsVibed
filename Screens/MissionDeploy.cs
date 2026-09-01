@@ -9,7 +9,7 @@ namespace SpaceMercsVibed
 {
     public class MissionDeployScreen : IScreen
     {
-        private readonly Game1 _game;
+        private readonly SpaceMercsGame _game;
         private readonly SpriteFont[] _fonts;
         private readonly Mission _mission;
 
@@ -23,7 +23,7 @@ namespace SpaceMercsVibed
 
         private KeyboardState _prevKeyboard;
 
-        public MissionDeployScreen(Game1 game, SpriteFont[] fonts, Mission mission)
+        public MissionDeployScreen(SpaceMercsGame game, SpriteFont[] fonts, Mission mission)
         {
             _game = game;
             _fonts = fonts;

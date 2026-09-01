@@ -1,2 +1,2 @@
-﻿using var game = new SpaceMercsVibed.Game1();
+﻿using var game = new SpaceMercsVibed.SpaceMercsGame();
 game.Run();

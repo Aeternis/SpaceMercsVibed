@@ -14,9 +14,10 @@ namespace SpaceMercsVibed
         public static void PopulateGenerator(Random seed)
         {
             Generator.seed = seed;
-            ShipType _franken_1 = new ShipType("FKN-A-5", "FrankenShip A-5", ShipClass.EXPLORER, 15, 25, 1, 0, 1, 3);
-            ShipType _franken_2 = new ShipType("FKN-A-9", "FrankenShip A-9", ShipClass.EXPLORER, 10, 25, 1, 3, 0, 1);
-            ShipType _franken_3 = new ShipType("FKN-A-0", "FrankenShip A-0", ShipClass.EXPLORER, 10, 25, 1, 1, 1, 1);
+            ShipType _franken_1 = new ShipType("FKN-A-5", "FrankenShip A-5", ShipClass.EXPLORER, 15, 25, 1, 0, 1, 3, 150);
+            ShipType _franken_2 = new ShipType("FKN-A-9", "FrankenShip A-9", ShipClass.EXPLORER, 10, 25, 1, 3, 0, 3, 150);
+            ShipType _franken_3 = new ShipType("FKN-A-0", "FrankenShip A-0", ShipClass.EXPLORER, 10, 25, 1, 1, 1, 3, 100);
+            ShipType albatross = new ShipType("ABT-A1", "Albatross Mk. I", ShipClass.EXPLORER, 10, 25, 1, 2, 3, 0, 200);
             MissionTemplate _mission_1 = new MissionTemplate("Patrol", 3, 15000, 0, 6, 14, 1, "Support local customs enforcement by sweeping an area of space for suspicious activity.");
             MissionTemplate _mission_2 = new MissionTemplate("Intercept", 1, 25000, 2, 6, 14, 1, "Intercept a known enemy force and engage it before it can continue its mission.");
             MissionTemplate _mission_3 = new MissionTemplate("Guard", 5, 25000, 2, 6, 14, 1, "Defend employer's assets against trouble for a set duration.");
@@ -27,21 +28,10 @@ namespace SpaceMercsVibed
             for(int i=0;i<company.RollNDice(2, 3); ++i)
             {
                 MissionTemplate chosenType = null;
-                int totalseeds = 0;
-                foreach(String key in MissionTemplate.MissionTemplates.Keys)
-                {
-                    totalseeds += MissionTemplate.MissionTemplates[key].Rarity;
-                }
-                int selection = seed.Next() % totalseeds;
-                
-                foreach(String key in MissionTemplate.MissionTemplates.Keys)
-                {
-                    selection -= MissionTemplate.MissionTemplates[key].Rarity;
-                    if(selection < 0)
-                    {
-                        chosenType = MissionTemplate.MissionTemplates[key];
-                    }
-                }
+                int selection = seed.Next() %  MissionTemplate.MissionTemplates.Keys.Count;
+
+                chosenType = MissionTemplate.MissionTemplates[MissionTemplate.MissionTemplates.Keys.ToList()[selection]];
+
                 Mission m = chosenType.GenerateMission(company);
                 company.Missions.Add(m);
             }
@@ -57,6 +47,7 @@ namespace SpaceMercsVibed
             startingXp = company.RollNDice(10-company.Difficulty, 100);
             numQuirks = company.RollNDice(5-company.Difficulty, 2);
             callsign = callsign + numQuirks.ToString();
+            
             return new Pilot(callsign, firstname, lastname, startingXp, numQuirks);
         }
         public static Ship StartingShip(CompanyRecord company)
@@ -64,24 +55,20 @@ namespace SpaceMercsVibed
 
             int totalseeds = 0;
             ShipType chosenType = null;
+            List<ShipType> allShipsByWeight = new List<ShipType>();
             foreach(String key in ShipType.ShipTypes.Keys)
             {
-                totalseeds += ShipType.ShipTypes[key].rarity;
-            }
-            int selection = company.seed.Next() % totalseeds;
-            
-            foreach(String key in ShipType.ShipTypes.Keys)
-            {
-                selection -= ShipType.ShipTypes[key].rarity;
-                if(selection < 0)
+                ShipType option = ShipType.ShipTypes[key];
+                for(int i=0;i<option.rarity;++i) 
                 {
-                    chosenType = ShipType.ShipTypes[key];
+                    allShipsByWeight.Add(ShipType.ShipTypes[key]);
                 }
             }
+            int selection = company.seed.Next() % allShipsByWeight.Count;
             
-
-            return new Ship(chosenType.identifier, chosenType.name, chosenType.armor, chosenType.structure, chosenType.shipclass, chosenType.modCpu + chosenType.shipclass.baseCpu,  chosenType.modEng + chosenType.shipclass.baseEng,  chosenType.modWep + chosenType.shipclass.baseWep);
-        }
+            chosenType = allShipsByWeight[selection];
+            
+            return new Ship(chosenType.identifier, chosenType.name, chosenType.armor, chosenType.structure, chosenType.shipclass, chosenType.modCpu + chosenType.shipclass.baseCpu,  chosenType.modEng + chosenType.shipclass.baseEng,  chosenType.modWep + chosenType.shipclass.baseWep, chosenType.Upkeep);        }
 
         public class ShipType
         {
@@ -93,11 +80,12 @@ namespace SpaceMercsVibed
             public int modCpu = 0;
             public int modWep = 0;
             public int modEng = 0;
+            public int Upkeep = 0;
             public ShipClass shipclass = null;
 
             public static Dictionary<String, ShipType> ShipTypes = new Dictionary<String, ShipType>();
 
-            public ShipType(String i, String n, ShipClass sc, int a, int s, int r, int mc, int me, int mw)
+            public ShipType(String i, String n, ShipClass sc, int a, int s, int r, int mc, int me, int mw, int upk)
             {
                 rarity = r;
                 armor = a;
@@ -108,6 +96,7 @@ namespace SpaceMercsVibed
                 modCpu = mc;
                 modWep = mw;
                 modEng = me;
+                Upkeep = upk;
                 if (ShipTypes.GetValueOrDefault(this.identifier, null) == null)
                 {
                     ShipTypes.Add(this.identifier, this);
@@ -129,9 +118,9 @@ namespace SpaceMercsVibed
             CardsRemaining = new Dictionary<string, string[]>();
             if(poolId == 1)
             {
-                CardTemplates.Add("Nothing1", ["Nothing", "Your pilots detect an inbound ship. When hailed, it changes course to avoid the squadron.", MissionCard.CARD_OPTION_ACCEPT]);
-                CardTemplates.Add("Nothing2", ["Nothing", "Your pilots chatter idly about their romantic conquests at the last port on what's supposed to be a recorded operations channel.", MissionCard.CARD_OPTION_ACCEPT]);
-                CardTemplates.Add("Nothing3", ["Nothing", "Your employer sends a message demanding your status. You divert your attention from the tactical plot to draft a diplomatic response.", MissionCard.CARD_OPTION_ACCEPT]);
+                CardTemplates.Add("Nothing1", ["Close Call", "Your pilots detect an inbound ship. When hailed, it changes course to avoid the squadron.", MissionCard.CARD_OPTION_OK]);
+                CardTemplates.Add("Nothing2", ["Nothing", "Your pilots chatter idly about their romantic conquests at the last port on what's supposed to be a recorded operations channel.", MissionCard.CARD_OPTION_OK]);
+                CardTemplates.Add("Nothing3", ["Status Report", "Your employer sends a message demanding your status. You divert your attention from the tactical plot to draft a diplomatic response.", MissionCard.CARD_OPTION_OK]);
             }
             foreach(string key in CardTemplates.Keys)
             {

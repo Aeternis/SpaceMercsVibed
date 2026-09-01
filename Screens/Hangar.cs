@@ -8,14 +8,14 @@ namespace SpaceMercsVibed
 {
     public class HangarScreen : IScreen
     {
-        private readonly Game1 _game;
+        private readonly SpaceMercsGame _game;
         private readonly SpriteFont[] _fonts;
 
         private int _selectedIndex = 0;
         private int _focusedControl = 0; // 0 = ship list, 1 = Refit button, 2 = Back button
         private KeyboardState _prevKeyboard;
 
-        public HangarScreen(Game1 game, SpriteFont[] fonts)
+        public HangarScreen(SpaceMercsGame game, SpriteFont[] fonts)
         {
             _game = game;
             _fonts = fonts;

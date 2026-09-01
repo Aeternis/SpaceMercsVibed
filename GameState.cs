@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Microsoft.Xna.Framework.Graphics;
 using System.ComponentModel;
 using System.Numerics;
 using System.Reflection;
@@ -15,6 +16,8 @@ namespace SpaceMercsVibed
         public Mission ActiveMission { get; set; } = null;
 
         public int Credits = 0;
+        public Boolean BillsDue = false;
+        public int MothershipUpkeep = 0;
         
         public GameEvent ActiveEvent {get; set;} = null;
         public bool IsOnMission => ActiveMission != null;
@@ -23,7 +26,7 @@ namespace SpaceMercsVibed
             ActiveMission != null &&
             ActiveMission.CardDeck != null &&
             ActiveMissionCard < ActiveMission.CardDeck.Count &&
-            ActiveMissionCard > 0;
+            ActiveMissionCard >= 0;
 
         public Boolean CanNavigate = false;
         public Boolean CanTrade = false;
@@ -32,7 +35,7 @@ namespace SpaceMercsVibed
         // We will expand this later (resources, ships, crew, etc.)
         public string CommanderName { get; set; } = "Commander";
         public string MothershipName { get; set; } = "Starseeker";
-        public string MothershipType { get; set; } = "Junkyard Hulk";
+        public Mothership Mothership = null;
         public string Faction { get; set; } = "Freelancer";
         public int Difficulty { get; set; } = 1;
 
@@ -44,16 +47,30 @@ namespace SpaceMercsVibed
         public List<Ship> DeployedShips = new List<Ship>();
         public List<Mission> Missions = new List<Mission>();
 
-        public bool AdvanceDay()
+        public bool AdvanceDay(SpaceMercsGame _game, SpriteFont[] _fonts)
         {
             this.CurrentDay ++;
 
             if(this.CurrentDay % 30 == 0)
             {
                 // Trigger finances
+                BillsDue = true;
+                _game.ChangeScreen(new OfficeScreen(_game, _fonts));
                 return true;
             }
             return false;
+        }
+        public bool PayBill(int cost)
+        {
+            if (cost <= Credits)
+            {
+                Credits -= cost;
+                RunScore += (cost / 100);
+                return true;   
+            } else
+            {
+                return false;
+            }
         }
         public void GenerateStartingLoadout()
         {
@@ -95,6 +112,30 @@ namespace SpaceMercsVibed
         }
 
     }
+    public class Mothership
+    {
+        public static string MT_HULK="Junkyard Hulk";
+        public static string MT_CONSTRUCTOR="Heavy Constructor";
+        public static string MT_TECHNICAL= "Freighter Technical";
+        public static string[] MOTHERSHIP_TYPES = [MT_HULK,MT_CONSTRUCTOR,MT_TECHNICAL];
+        public static string[] MOTHERSHIP_DESCRIPTIONS = 
+                ["Battered but reliable hull recovered from a scrapyard. Cheap and sturdy.",
+                 "Specialized in construction and logistics. Excellent for base building.",
+                 "A freighter refitted with military-grade hardware into a semblance of a warship.",
+                 ""
+                ];
+
+
+
+        public string Name = "";
+        public int upkeep = 0;
+        public string MothershipType = "";
+
+        public Mothership(string name, string m_type)
+        {
+            
+        }
+    }
     public class PilotQuirk
     {
         
@@ -106,6 +147,8 @@ namespace SpaceMercsVibed
         public string FirstName {get; set;} = "Tracer";
         public string LastName {get; set;} = "Bullet";
 
+        public int Salary = 0;
+
         public int Experience {get;set;} = 0;
 
         public List<PilotQuirk> Quirks {get;} = new List<PilotQuirk>();
@@ -116,6 +159,7 @@ namespace SpaceMercsVibed
             FirstName = firstname;
             LastName = lastname;
             Experience = experience;
+            Salary = 200 + 10 * numQuirks;
             for(int i=0;i<numQuirks;++i)
             {
                 this.Quirks.Add(new PilotQuirk());

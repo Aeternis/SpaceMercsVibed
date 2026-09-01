@@ -8,7 +8,7 @@ namespace SpaceMercsVibed
 {
     public class BridgeScreen : IScreen
     {
-        private readonly Game1 _game;
+        private readonly SpaceMercsGame _game;
         private readonly SpriteFont[] _fonts;
 
         private readonly string[] _tabs = { "Navigation", "Communications", "Event", "Trade" };
@@ -24,7 +24,7 @@ namespace SpaceMercsVibed
 
         private KeyboardState _prevKeyboard;
 
-        public BridgeScreen(Game1 game, SpriteFont[] fonts)
+        public BridgeScreen(SpaceMercsGame game, SpriteFont[] fonts)
         {
             _game = game;
             _fonts = fonts;

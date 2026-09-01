@@ -4,7 +4,7 @@ using Microsoft.Xna.Framework.Input;
 
 namespace SpaceMercsVibed
 {
-    public class Game1 : Game
+    public class SpaceMercsGame : Game
     {
 
         public CompanyRecord Company { get; private set; } = new CompanyRecord();
@@ -16,7 +16,7 @@ namespace SpaceMercsVibed
         // Current active screen
         private IScreen _currentScreen;
 
-        public Game1()
+        public SpaceMercsGame()
         {
             _graphics = new GraphicsDeviceManager(this);
             
