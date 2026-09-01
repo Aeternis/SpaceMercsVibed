@@ -13,10 +13,45 @@ namespace SpaceMercsVibed
 {
     public class GameEvent
     {
-        
+        public string Title;
+        public string Description;
+
+        public List<CardChoice> Choices;
+        public GameEvent(string title, string description, string cardoption, string[] custom_choices)
+        {
+            Title=title;
+            Description=description;
+            if(!cardoption.Equals(CardChoice.CARD_OPTION_NONE))
+            {
+                string[] options = cardoption.Split("/");
+                foreach(string opt in options)
+                {
+                    Choices.Add(new CardChoice(opt));
+                }
+            }
+            
+            if(custom_choices.Count() > 0)
+            {
+                foreach(string opt in custom_choices)
+                {
+                    Choices.Add(new CardChoice(opt));
+                }
+            }
+        }
+        public void Resolve(CardChoice selection, CompanyRecord c)
+        {
+            
+            c.ActiveEvent = null;
+        }
     }
     public class CardChoice
     {
+        public static string CARD_OPTION_NONE = "";
+        public static string CARD_OPTION_OK = "Continue";
+        public static string CARD_OPTION_FIGHT = "Fight!";
+        public static string CARD_OPTION_FIGHT_OR_FLIGHT = "Fight!/Escape!";
+        public static string CARD_OPTION_INVESTIGATE = "Ignore/Investigate";
+        public static string CARD_OPTION_ACCEPT = "Accept/Decline";
         public string Text;
         public Boolean IsEnabled(CompanyRecord c)
         {
@@ -33,12 +68,7 @@ namespace SpaceMercsVibed
     }
     public class MissionCard
     {
-        public static string CARD_OPTION_NONE = "";
-        public static string CARD_OPTION_OK = "Continue";
-        public static string CARD_OPTION_FIGHT = "Fight!";
-        public static string CARD_OPTION_FIGHT_OR_FLIGHT = "Fight!/Escape!";
-        public static string CARD_OPTION_INVESTIGATE = "Ignore/Investigate";
-        public static string CARD_OPTION_ACCEPT = "Accept/Decline";
+
 
         public string Name;
         public string Text;
@@ -53,7 +83,7 @@ namespace SpaceMercsVibed
             Name=name;
             Text=text;
             choices = new List<CardChoice>();
-            if(!cardoption.Equals(CARD_OPTION_NONE))
+            if(!cardoption.Equals(CardChoice.CARD_OPTION_NONE))
             {
                 string[] options = cardoption.Split("/");
                 foreach(string opt in options)
@@ -66,6 +96,10 @@ namespace SpaceMercsVibed
             {
                 CardDictionary.Add(this.Name, this);
             }
+        }
+        public void Resolve(CardChoice selection, CompanyRecord c)
+        {
+            
         }
     }    
     public class MissionTemplate

@@ -133,32 +133,35 @@ namespace SpaceMercsVibed
                                 }
                             }
                         }
-                    }
-                    // Navigate fields/buttons
-                    if (IsPressed(kb, Keys.Up) || IsPressed(kb, Keys.W))
-                        _customFocus = Math.Max(0, _customFocus - 1);
-
-                    if (IsPressed(kb, Keys.Down) || IsPressed(kb, Keys.S))
-                        _customFocus = Math.Min(3, _customFocus + 1);
-
-                    // Text input
-                    if (_customFocus == 0)
-                        HandleTextInput(kb, ref _editCommanderName);
-                    else if (_customFocus == 1)
-                        HandleTextInput(kb, ref _editMothershipName);
-
-                    // Buttons
-                    if (IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space))
+                    } 
+                    else
                     {
-                        if (_customFocus == 2) // Save
+                        // Navigate fields/buttons
+                        if (IsPressed(kb, Keys.Up) || IsPressed(kb, Keys.W))
+                            _customFocus = Math.Max(0, _customFocus - 1);
+
+                        if (IsPressed(kb, Keys.Down) || IsPressed(kb, Keys.S))
+                            _customFocus = Math.Min(3, _customFocus + 1);
+
+                        // Text input
+                        if (_customFocus == 0)
+                            HandleTextInput(kb, ref _editCommanderName);
+                        else if (_customFocus == 1)
+                            HandleTextInput(kb, ref _editMothershipName);
+
+                        // Buttons
+                        if (IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space))
                         {
-                            _game.Company.CommanderName = _editCommanderName;
-                            _game.Company.MothershipName = _editMothershipName;
-                        }
-                        else if (_customFocus == 3) // Revert
-                        {
-                            _editCommanderName = _game.Company.CommanderName;
-                            _editMothershipName = _game.Company.MothershipName;
+                            if (_customFocus == 2) // Save
+                            {
+                                _game.Company.CommanderName = _editCommanderName;
+                                _game.Company.MothershipName = _editMothershipName;
+                            }
+                            else if (_customFocus == 3) // Revert
+                            {
+                                _editCommanderName = _game.Company.CommanderName;
+                                _editMothershipName = _game.Company.MothershipName;
+                            }
                         }
                     }
                 }

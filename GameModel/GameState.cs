@@ -20,6 +20,7 @@ namespace SpaceMercsVibed
         public int MothershipUpkeep = 0;
         
         public GameEvent ActiveEvent {get; set;} = null;
+        public bool HasActiveEvent => ActiveEvent != null;
         public bool IsOnMission => ActiveMission != null;
         public int ActiveMissionCard = -1;
         public bool HasActiveCard =>
@@ -51,11 +52,30 @@ namespace SpaceMercsVibed
         {
             this.CurrentDay ++;
 
+            if(this.CheckEvents())
+            {
+                _game.ChangeScreen(new BridgeScreen(_game, _fonts));
+            }
+
             if(this.CurrentDay % 30 == 0)
             {
                 // Trigger finances
                 BillsDue = true;
+                Generator.GenerateNewMissions(this);
                 _game.ChangeScreen(new OfficeScreen(_game, _fonts));
+                return true;
+            } else if(this.CurrentDay % 15 == 0 && this.Missions.Count < 3)
+            {
+                Generator.GenerateNewMissions(this);
+            }
+            return false;
+        }
+
+        public bool CheckEvents()
+        {
+            if(ActiveEvent==null && RollDie(40-Difficulty) == 1)
+            {
+                ActiveEvent = Generator.TriggerNewEvent(this);
                 return true;
             }
             return false;

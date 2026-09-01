@@ -85,9 +85,9 @@ namespace SpaceMercsVibed
 
                 case 1: // Advance Day
                     // Block advancing while a mission card is waiting for a decision
-                    if (!_game.Company.HasActiveCard)
+                    if (!_game.Company.HasActiveCard && !_game.Company.HasActiveEvent)
                     {
-                        _game.Company.AdvanceDay(_game, _fonts);
+                        _game.Company.AdvanceDay(_game, _fonts))
                         // Later: daily events, mission expiry checks, etc.
                     }
                     break;
@@ -136,11 +136,17 @@ namespace SpaceMercsVibed
 
             DrawButton(spriteBatch, "Advance Day", width - 180, 25, _focusedIndex == 1);
             // After drawing the Advance Day button
-            if (_game.Company.HasActiveCard)
+            
+            if (_game.Company.HasActiveEvent)
             {
-                spriteBatch.DrawString(_fonts[1], "MISSION EVENT ACTIVE",
+                spriteBatch.DrawString(_fonts[1], "EVENT ACTIVE",
                     new Vector2(width - 280, 55), Color.OrangeRed, 0f, Vector2.Zero, 0.8f, SpriteEffects.None, 0f);
-}
+            } 
+            else if (_game.Company.HasActiveCard)
+            {
+                spriteBatch.DrawString(_fonts[1], "MISSION ACTIVE",
+                    new Vector2(width - 280, 55), Color.OrangeRed, 0f, Vector2.Zero, 0.8f, SpriteEffects.None, 0f);
+            }
 
             // ========== CENTER (intentionally empty) ==========
             // Future: ship status, galaxy map, etc. will go here

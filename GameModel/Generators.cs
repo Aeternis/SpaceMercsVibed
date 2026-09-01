@@ -36,6 +36,10 @@ namespace SpaceMercsVibed
                 company.Missions.Add(m);
             }
         }
+        public static GameEvent TriggerNewEvent(CompanyRecord c)
+        {
+            return new GameEvent("False Alarm", "The alert klaxon sounds, but by the time you get to the bridge, it has ceased.", CardChoice.CARD_OPTION_OK, []);
+        }
         public static Pilot StartingPilot(CompanyRecord company)
         {
             string callsign = "Spiff";
@@ -53,7 +57,6 @@ namespace SpaceMercsVibed
         public static Ship StartingShip(CompanyRecord company)
         {
 
-            int totalseeds = 0;
             ShipType chosenType = null;
             List<ShipType> allShipsByWeight = new List<ShipType>();
             foreach(String key in ShipType.ShipTypes.Keys)
@@ -118,9 +121,9 @@ namespace SpaceMercsVibed
             CardsRemaining = new Dictionary<string, string[]>();
             if(poolId == 1)
             {
-                CardTemplates.Add("Nothing1", ["Close Call", "Your pilots detect an inbound ship. When hailed, it changes course to avoid the squadron.", MissionCard.CARD_OPTION_OK]);
-                CardTemplates.Add("Nothing2", ["Nothing", "Your pilots chatter idly about their romantic conquests at the last port on what's supposed to be a recorded operations channel.", MissionCard.CARD_OPTION_OK]);
-                CardTemplates.Add("Nothing3", ["Status Report", "Your employer sends a message demanding your status. You divert your attention from the tactical plot to draft a diplomatic response.", MissionCard.CARD_OPTION_OK]);
+                CardTemplates.Add("Nothing1", ["Close Call", "Your pilots detect an inbound ship. When hailed, it changes course to avoid the squadron.", CardChoice.CARD_OPTION_OK]);
+                CardTemplates.Add("Nothing2", ["Nothing", "Your pilots chatter idly about their romantic conquests at the last port on what's supposed to be a recorded operations channel.", CardChoice.CARD_OPTION_OK]);
+                CardTemplates.Add("Nothing3", ["Status Report", "Your employer sends a message demanding your status. You divert your attention from the tactical plot to draft a diplomatic response.", CardChoice.CARD_OPTION_OK]);
             }
             foreach(string key in CardTemplates.Keys)
             {
