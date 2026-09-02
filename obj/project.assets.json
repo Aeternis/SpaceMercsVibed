@@ -315,11 +315,11 @@
   "project": {
     "version": "1.0.0",
     "restore": {
-      "projectUniqueName": "C:\\Users\\micha\\Documents\\SpaceMercsVibed\\SpaceMercsVibed.csproj",
+      "projectUniqueName": "c:\\Users\\micha\\OneDrive\\Documents\\VSCodeProjects\\SpaceMercsVibedGit\\SpaceMercsVibed\\SpaceMercsVibed.csproj",
       "projectName": "SpaceMercsVibed",
-      "projectPath": "C:\\Users\\micha\\Documents\\SpaceMercsVibed\\SpaceMercsVibed.csproj",
+      "projectPath": "c:\\Users\\micha\\OneDrive\\Documents\\VSCodeProjects\\SpaceMercsVibedGit\\SpaceMercsVibed\\SpaceMercsVibed.csproj",
       "packagesPath": "C:\\Users\\micha\\.nuget\\packages\\",
-      "outputPath": "C:\\Users\\micha\\Documents\\SpaceMercsVibed\\obj\\",
+      "outputPath": "c:\\Users\\micha\\OneDrive\\Documents\\VSCodeProjects\\SpaceMercsVibedGit\\SpaceMercsVibed\\obj\\",
       "projectStyle": "PackageReference",
       "configFilePaths": [
         "C:\\Users\\micha\\AppData\\Roaming\\NuGet\\NuGet.Config"
@@ -377,7 +377,7 @@
             "privateAssets": "all"
           }
         },
-        "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\9.0.304/PortableRuntimeIdentifierGraph.json"
+        "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\9.0.317/PortableRuntimeIdentifierGraph.json"
       }
     }
   }

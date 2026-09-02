@@ -87,7 +87,7 @@ namespace SpaceMercsVibed
                     // Block advancing while a mission card is waiting for a decision
                     if (!_game.Company.HasActiveCard && !_game.Company.HasActiveEvent)
                     {
-                        _game.Company.AdvanceDay(_game, _fonts))
+                        _game.Company.AdvanceDay(_game, _fonts);
                         // Later: daily events, mission expiry checks, etc.
                     }
                     break;

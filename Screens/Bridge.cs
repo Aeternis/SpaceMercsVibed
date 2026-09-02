@@ -21,6 +21,8 @@ namespace SpaceMercsVibed
         private List<CommMessage> _currentMessages = new List<CommMessage>();
         private int _selectedMessage = 0;
         private int _lastGeneratedDay = -1;
+        // Add near the top of BridgeScreen
+        private int _eventChoiceIndex = 0;
 
         private KeyboardState _prevKeyboard;
 
@@ -32,8 +34,12 @@ namespace SpaceMercsVibed
 
         public void Load()
         {
-            _prevKeyboard = Keyboard.GetState();
-            GenerateCommsIfNeeded();
+           _prevKeyboard = Keyboard.GetState();
+
+            if (_game.Company.HasActiveEvent)
+                _selectedTab = 2;   // jump straight to Events
+            else if (!IsTabUnlocked(_selectedTab))
+                _selectedTab = 1;   // fallback to Communications
         }
 
         public void Unload() { }
@@ -97,7 +103,10 @@ namespace SpaceMercsVibed
 
             if (IsPressed(kb, Keys.Down) || IsPressed(kb, Keys.S))
             MoveTab(1);
-        }
+                    // When moving onto the Event tab
+            if (_selectedTab == 2)
+                _eventChoiceIndex = 0;
+            }
         else // Content area
         {
             if (_selectedTab == 1) // Communications
@@ -116,6 +125,34 @@ namespace SpaceMercsVibed
                     {
                         // For now go to a placeholder event screen
                         _game.ChangeScreen(new PlaceholderScreen(_game, _fonts, "Comms Event", this));
+                    }
+                }
+                else if (_selectedTab == 2) // Events
+                {
+                    var ev = _game.Company.ActiveEvent;
+                    if (ev?.Choices == null || ev.Choices.Count == 0)
+                        return;
+
+                    if (IsPressed(kb, Keys.Up) || IsPressed(kb, Keys.W))
+                        _eventChoiceIndex = Math.Max(0, _eventChoiceIndex - 1);
+
+                    if (IsPressed(kb, Keys.Down) || IsPressed(kb, Keys.S))
+                        _eventChoiceIndex = Math.Min(ev.Choices.Count - 1, _eventChoiceIndex + 1);
+
+                    if (IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space))
+                    {
+                        var choice = ev.Choices[_eventChoiceIndex];
+                        if (choice.IsEnabled(_game.Company))
+                        {
+                            choice.ChooseOption(_game.Company);
+
+                            // Event resolved
+                            _game.Company.ActiveEvent = null;
+                            _eventChoiceIndex = 0;
+
+                            // Optional: return to Overview after resolving
+                            // _game.ChangeScreen(new OverviewScreen(_game, _font));
+                        }
                     }
                 }
             }
@@ -153,7 +190,7 @@ namespace SpaceMercsVibed
         {
             0 => _game.Company.CanNavigate,
             1 => _game.Company.CanTransmit,
-            2 => _game.Company.ActiveEvent != null,
+            2 => _game.Company.HasActiveEvent,
             3 => _game.Company.CanNavigate,
             _ => false
         };
@@ -223,9 +260,62 @@ namespace SpaceMercsVibed
                 DrawCommunications(spriteBatch, rightX, contentY);
                 break;
 
-                case 2: // Event
-                spriteBatch.DrawString(_fonts[1], "No active events.", new Vector2(rightX, contentY), Color.LightGray);
-                break;
+                case 2: // Events
+                {
+                    var ev = _game.Company.ActiveEvent;
+
+                    if (ev == null)
+                    {
+                        spriteBatch.DrawString(_fonts[1], "No active events.", new Vector2(rightX, contentY), Color.Gray);
+                        break;
+                    }
+
+                    int y = contentY;
+
+                    // Title
+                    spriteBatch.DrawString(_fonts[0], ev.Title ?? "Event", new Vector2(rightX, y), Color.CornflowerBlue);
+                    y += 45;
+
+                    // Description
+                    spriteBatch.DrawString(_fonts[1], ev.Description ?? "", new Vector2(rightX, y), Color.LightGray, 0f, Vector2.Zero, 0.95f, SpriteEffects.None, 0f);
+                    y += 110;
+
+                    // Choices
+                    spriteBatch.DrawString(_fonts[1], "Options:", new Vector2(rightX, y), Color.White);
+                    y += 40;
+
+                    if (ev.Choices == null || ev.Choices.Count == 0)
+                    {
+                        spriteBatch.DrawString(_fonts[1], "(No choices)", new Vector2(rightX, y), Color.Gray);
+                        break;
+                    }
+
+                    for (int i = 0; i < ev.Choices.Count; i++)
+                    {
+                        var choice = ev.Choices[i];
+                        bool enabled = choice.IsEnabled(_game.Company);
+                        bool selected = (_focusArea == 1 && i == _eventChoiceIndex);
+
+                        Color color;
+                        if (!enabled)
+                            color = Color.DarkGray;
+                        else if (selected)
+                            color = Color.Yellow;
+                        else
+                            color = Color.LightGray;
+
+                        string prefix = (selected && enabled) ? "> " : "  ";
+                        string label = prefix + (choice.Text ?? "Option");
+
+                        if (!enabled)
+                            label += "  (Unavailable)";
+
+                        spriteBatch.DrawString(_fonts[1], label, new Vector2(rightX + 20, y), color);
+                        y += 36;
+                    }
+
+                    break;
+                }
 
                 case 3: // Trade
                 spriteBatch.DrawString(_fonts[1], "Trade systems offline.", new Vector2(rightX, contentY), Color.LightGray);

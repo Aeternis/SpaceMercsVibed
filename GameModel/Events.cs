@@ -21,6 +21,7 @@ namespace SpaceMercsVibed
         {
             Title=title;
             Description=description;
+            Choices = new List<CardChoice>();
             if(!cardoption.Equals(CardChoice.CARD_OPTION_NONE))
             {
                 string[] options = cardoption.Split("/");

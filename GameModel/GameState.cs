@@ -17,6 +17,7 @@ namespace SpaceMercsVibed
 
         public int Credits = 0;
         public Boolean BillsDue = false;
+        public Boolean BankruptcyProjected => Credits < GetTotalMonthlyCost();
         public int MothershipUpkeep = 0;
         
         public GameEvent ActiveEvent {get; set;} = null;
@@ -48,14 +49,30 @@ namespace SpaceMercsVibed
         public List<Ship> DeployedShips = new List<Ship>();
         public List<Mission> Missions = new List<Mission>();
 
+        public int GetTotalPilotSalary()
+        {
+            int total = 0;
+            foreach (var pilot in Pilots)
+            total += pilot.Salary;
+            return total;
+        }
+
+        public int GetTotalShipUpkeep()
+        {
+            int total = 0;
+            foreach (var ship in Ships)
+                total += ship.Upkeep;
+            return total;
+        }
+
+        public int GetTotalMonthlyCost()
+        {
+            return GetTotalPilotSalary() + GetTotalShipUpkeep() + MothershipUpkeep;
+        }
+
         public bool AdvanceDay(SpaceMercsGame _game, SpriteFont[] _fonts)
         {
             this.CurrentDay ++;
-
-            if(this.CheckEvents())
-            {
-                _game.ChangeScreen(new BridgeScreen(_game, _fonts));
-            }
 
             if(this.CurrentDay % 30 == 0)
             {
@@ -64,9 +81,18 @@ namespace SpaceMercsVibed
                 Generator.GenerateNewMissions(this);
                 _game.ChangeScreen(new OfficeScreen(_game, _fonts));
                 return true;
-            } else if(this.CurrentDay % 15 == 0 && this.Missions.Count < 3)
+            } 
+            else 
             {
-                Generator.GenerateNewMissions(this);
+                
+                if(this.CheckEvents())
+                {
+                    _game.ChangeScreen(new BridgeScreen(_game, _fonts));
+                }
+                if(this.CurrentDay % 15 == 0 && this.Missions.Count < 3)
+                {
+                    Generator.GenerateNewMissions(this);
+                }
             }
             return false;
         }

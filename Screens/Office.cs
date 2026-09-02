@@ -24,27 +24,6 @@ namespace SpaceMercsVibed
         private int _financialFocus = 0; // 0 = nothing special, 1 = Pay the Bills button
 
         // Helper to calculate totals
-        private int GetTotalPilotSalary()
-        {
-            int total = 0;
-            foreach (var pilot in _game.Company.Pilots)
-            total += pilot.Salary;
-            return total;
-        }
-
-        private int GetTotalShipUpkeep()
-        {
-            int total = 0;
-            foreach (var ship in _game.Company.Ships)
-                total += ship.Upkeep;
-            return total;
-        }
-
-        private int GetTotalMonthlyCost()
-        {
-            return GetTotalPilotSalary() + GetTotalShipUpkeep() + _game.Company.MothershipUpkeep;
-        }
-
         private KeyboardState _prevKeyboard;
 
         public OfficeScreen(SpaceMercsGame game, SpriteFont[] fonts)
@@ -60,6 +39,12 @@ namespace SpaceMercsVibed
             // Load current values for editing
             _editCommanderName = _game.Company.CommanderName;
             _editMothershipName = _game.Company.MothershipName;
+            if(_game.Company.BillsDue)
+            {
+                // start selecting the content area, selecting "Authorize Payment"
+                _focusArea = 1;
+                _financialFocus = 1;
+            }
         }
 
         public void Unload() { }
@@ -107,72 +92,63 @@ namespace SpaceMercsVibed
             }
             else // focusArea == 1 (content)
             {
+                if (_selectedTab == 0) // Financial Report
+                {
+                    // Only one interactive control right now
+                    if (IsPressed(kb, Keys.Up) || IsPressed(kb, Keys.W) ||
+                    IsPressed(kb, Keys.Down) || IsPressed(kb, Keys.S))
+                    {
+                        _financialFocus = 1; // focus the Pay button
+                    }
+
+                    if ((IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space)) && _financialFocus == 1)
+                    {
+                        if (_game.Company.BillsDue)
+                        {
+                            int cost = _game.Company.GetTotalMonthlyCost();
+                            if(!_game.Company.PayBill(cost))
+                            {
+                                // couldn't pay the bills - game over.
+                                    _game.ChangeScreen(new GameOverScreen(_game, _fonts));
+                                    return;
+                            } else
+                            {
+                                _game.Company.BillsDue = false;
+                            }
+                        }
+                    }
+                } 
                 if (_selectedTab == 3) // Customization tab
                 {
-                    if (_selectedTab == 0) // Financial Report
+                    // Navigate fields/buttons
+                    if (IsPressed(kb, Keys.Up) || IsPressed(kb, Keys.W))
+                        _customFocus = Math.Max(0, _customFocus - 1);
+
+                    if (IsPressed(kb, Keys.Down) || IsPressed(kb, Keys.S))
+                        _customFocus = Math.Min(3, _customFocus + 1);
+
+                    // Text input
+                    if (_customFocus == 0)
+                        HandleTextInput(kb, ref _editCommanderName);
+                    else if (_customFocus == 1)
+                        HandleTextInput(kb, ref _editMothershipName);
+
+                    // Buttons
+                    if (IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space))
                     {
-                        // Only one interactive control right now
-                        if (IsPressed(kb, Keys.Up) || IsPressed(kb, Keys.W) ||
-                        IsPressed(kb, Keys.Down) || IsPressed(kb, Keys.S))
+                        if (_customFocus == 2) // Save
                         {
-                            _financialFocus = 1; // focus the Pay button
+                            _game.Company.CommanderName = _editCommanderName;
+                            _game.Company.MothershipName = _editMothershipName;
                         }
-
-                        if ((IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space)) && _financialFocus == 1)
+                        else if (_customFocus == 3) // Revert
                         {
-                            if (_game.Company.BillsDue)
-                            {
-                                int cost = GetTotalMonthlyCost();
-                                if(!_game.Company.PayBill(cost))
-                                {
-                                    // couldn't pay the bills - game over.
-                                     _game.ChangeScreen(new GameOverScreen(_game, _fonts));
-                                } else
-                                {
-                                    _game.Company.BillsDue = false;
-                                }
-                            }
-                        }
-                    } 
-                    else
-                    {
-                        // Navigate fields/buttons
-                        if (IsPressed(kb, Keys.Up) || IsPressed(kb, Keys.W))
-                            _customFocus = Math.Max(0, _customFocus - 1);
-
-                        if (IsPressed(kb, Keys.Down) || IsPressed(kb, Keys.S))
-                            _customFocus = Math.Min(3, _customFocus + 1);
-
-                        // Text input
-                        if (_customFocus == 0)
-                            HandleTextInput(kb, ref _editCommanderName);
-                        else if (_customFocus == 1)
-                            HandleTextInput(kb, ref _editMothershipName);
-
-                        // Buttons
-                        if (IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space))
-                        {
-                            if (_customFocus == 2) // Save
-                            {
-                                _game.Company.CommanderName = _editCommanderName;
-                                _game.Company.MothershipName = _editMothershipName;
-                            }
-                            else if (_customFocus == 3) // Revert
-                            {
-                                _editCommanderName = _game.Company.CommanderName;
-                                _editMothershipName = _game.Company.MothershipName;
-                            }
+                            _editCommanderName = _game.Company.CommanderName;
+                            _editMothershipName = _game.Company.MothershipName;
                         }
                     }
                 }
             }
-
-            // Game Menu
-            if (IsPressed(kb, Keys.M))
-            {
-                _game.ChangeScreen(new InGameMenuScreen(_game, _fonts, this));
-            }
-
             _prevKeyboard = kb;
         }
 
@@ -254,8 +230,8 @@ namespace SpaceMercsVibed
             {
                case 0: // Financial Report
 
-                    int totalSalary = GetTotalPilotSalary();
-                    int totalShipUpkeep = GetTotalShipUpkeep();
+                    int totalSalary =  _game.Company.GetTotalPilotSalary();
+                    int totalShipUpkeep =  _game.Company.GetTotalShipUpkeep();
                     int mothershipUpkeep = _game.Company.MothershipUpkeep;
                     int totalCost = totalSalary + totalShipUpkeep + mothershipUpkeep;
                     int credits = _game.Company.Credits;
@@ -310,18 +286,33 @@ namespace SpaceMercsVibed
                     y += 50;
 
                     // Pay the Bills button
-                    bool buttonFocused = (_focusArea == 1 && _financialFocus == 1);
+                    bool buttonFocused = _focusArea == 1 && _financialFocus == 1;
                     bool buttonEnabled = billsDue;
+                    bool bankruptcyProjected = _game.Company.BankruptcyProjected;
+                    string buttonText = "  Authorize Payment  ";
 
                     Color buttonColor;
-                    if (!buttonEnabled)
-                    buttonColor = Color.DarkGray ;
-                    else if (buttonFocused)
-                    buttonColor = Color.Yellow;
+                    if (bankruptcyProjected)
+                    {
+                        buttonText = "  Bankrupt (end run)  ";
+                    }
+                    if (!buttonEnabled) {
+                        buttonColor = Color.DarkGray ;
+                    } 
+                    else if (buttonFocused && bankruptcyProjected)
+                    {
+                        buttonColor = Color.DarkRed;
+                        buttonText = "> Bankrupt (end run) <";
+                    }
+                    else if (buttonFocused){
+                        buttonColor = Color.Yellow;
+                        buttonText = "> Authorize Payment <";
+                    }
                     else
-                    buttonColor = Color.LightGreen;
+                        buttonColor = Color.LightGreen;
 
-                    string buttonText = buttonFocused ? "> Pay the Bills <" : " Pay the Bills ";
+
+                    
                     spriteBatch.DrawString(_fonts[1], buttonText, new Vector2(rightX, y), buttonColor);
 
                     if (!buttonEnabled)

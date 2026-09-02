@@ -67,7 +67,9 @@ namespace SpaceMercsVibed
                     _game.ChangeScreen(new OverviewScreen(_game, _fonts));
                 }
             }
-            else if (company.HasActiveCard)
+            // Near the top of the card-handling block
+
+            else if (company.HasActiveCard && !_game.Company.HasActiveEvent)
             {
                 var card = company.ActiveMission.CardDeck[company.ActiveMissionCard];
                 int choiceCount = card.choices?.Count ?? 0;
@@ -172,8 +174,8 @@ namespace SpaceMercsVibed
 
         private void DrawCurrentCard(SpriteBatch sb, int width)
         {
-            var company = _game.Company;
-            var card = company.ActiveMission.CardDeck[company.ActiveMissionCard];
+            MissionCard card = _game.Company.ActiveMission.CardDeck[_game.Company.ActiveMissionCard];
+            bool buttonsEnabled = true;
 
             int left = 60;
             int y = 90;
@@ -195,11 +197,18 @@ namespace SpaceMercsVibed
                 sb.DrawString(_fonts[1], "(No choices available)", new Vector2(left, y), Color.Gray);
                 return;
             }
-
+            if (_game.Company.HasActiveEvent)
+            {
+                sb.DrawString(_fonts[0], "EVENT PENDING", new Vector2(80, 80), Color.OrangeRed);
+                sb.DrawString(_fonts[1], "Resolve the active event on the Bridge before continuing the mission.",
+                    new Vector2(80, 130), Color.LightGray);
+                // You can still draw the current mission card below in a dimmed style if you want
+                buttonsEnabled = false;
+            }
             for (int i = 0; i < card.choices.Count; i++)
             {
                 var choice = card.choices[i];
-                bool enabled = choice.IsEnabled(company);
+                bool enabled = choice.IsEnabled(_game.Company) && buttonsEnabled;
                 bool selected = (i == _selectedChoice);
 
                 Color color;
