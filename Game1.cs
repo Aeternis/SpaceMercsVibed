@@ -31,7 +31,10 @@ namespace SpaceMercsVibed
             IsMouseVisible = true;
             Window.Title = "Space Mercs";
         }
-
+        public void ResetGameState()
+        {
+            this.Company = new CompanyRecord();
+        }
         protected override void Initialize()
         {
             base.Initialize();

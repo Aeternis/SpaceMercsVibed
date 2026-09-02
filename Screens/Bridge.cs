@@ -127,32 +127,36 @@ namespace SpaceMercsVibed
                         _game.ChangeScreen(new PlaceholderScreen(_game, _fonts, "Comms Event", this));
                     }
                 }
-                else if (_selectedTab == 2) // Events
+            }
+            else if (_selectedTab == 2) // Events
+            {
+                var ev = _game.Company.ActiveEvent;
+                if (ev?.Choices == null || ev.Choices.Count == 0)
+                    return;
+
+                if (IsPressed(kb, Keys.Up) || IsPressed(kb, Keys.W))
+                    _eventChoiceIndex = Math.Max(0, _eventChoiceIndex - 1);
+
+                if (IsPressed(kb, Keys.Down) || IsPressed(kb, Keys.S))
+                    _eventChoiceIndex = Math.Min(ev.Choices.Count - 1, _eventChoiceIndex + 1);
+
+                if (IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space))
                 {
-                    var ev = _game.Company.ActiveEvent;
-                    if (ev?.Choices == null || ev.Choices.Count == 0)
-                        return;
-
-                    if (IsPressed(kb, Keys.Up) || IsPressed(kb, Keys.W))
-                        _eventChoiceIndex = Math.Max(0, _eventChoiceIndex - 1);
-
-                    if (IsPressed(kb, Keys.Down) || IsPressed(kb, Keys.S))
-                        _eventChoiceIndex = Math.Min(ev.Choices.Count - 1, _eventChoiceIndex + 1);
-
-                    if (IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space))
+                    var choice = ev.Choices[_eventChoiceIndex];
+                    if (choice.IsEnabled(_game.Company))
                     {
-                        var choice = ev.Choices[_eventChoiceIndex];
-                        if (choice.IsEnabled(_game.Company))
+                        if(!choice.ChooseOption(_game.Company))
                         {
-                            choice.ChooseOption(_game.Company);
-
-                            // Event resolved
-                            _game.Company.ActiveEvent = null;
-                            _eventChoiceIndex = 0;
-
-                            // Optional: return to Overview after resolving
-                            // _game.ChangeScreen(new OverviewScreen(_game, _font));
+                            // some events directly trigger a game over.
+                            _game.ChangeScreen(new GameOverScreen(_game, _fonts));
                         }
+
+                        // Event resolved
+                        _game.Company.ActiveEvent = null;
+                        _eventChoiceIndex = 0;
+
+                        // Optional: return to Overview after resolving
+                        // _game.ChangeScreen(new OverviewScreen(_game, _font));
                     }
                 }
             }

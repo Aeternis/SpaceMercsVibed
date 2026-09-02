@@ -30,6 +30,7 @@ namespace SpaceMercsVibed
             // Only one action – return to main menu
             if (IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space) || IsPressed(kb, Keys.Escape))
             {
+                _game.ResetGameState();
                 _game.ChangeScreen(new MainMenuScreen(_game, _fonts));
             }
 
