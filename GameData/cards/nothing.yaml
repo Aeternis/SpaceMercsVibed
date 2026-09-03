@@ -1,0 +1,7 @@
+name: Nothing Happens
+text: "Your deployed units report no hostile activity in their vicinity, at least for the moment."
+advancesDay: false
+choices:
+  - text: Continue
+    resolutionText: ""
+    sideEffect: null

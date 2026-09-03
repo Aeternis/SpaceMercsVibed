@@ -1,17 +1,17 @@
 {
   "format": 1,
   "restore": {
-    "C:\\Users\\micha\\Documents\\SpaceMercsVibed\\SpaceMercsVibed.csproj": {}
+    "c:\\Users\\micha\\Documents\\SpaceMercsVibed\\SpaceMercsVibed.csproj": {}
   },
   "projects": {
-    "C:\\Users\\micha\\Documents\\SpaceMercsVibed\\SpaceMercsVibed.csproj": {
+    "c:\\Users\\micha\\Documents\\SpaceMercsVibed\\SpaceMercsVibed.csproj": {
       "version": "1.0.0",
       "restore": {
-        "projectUniqueName": "C:\\Users\\micha\\Documents\\SpaceMercsVibed\\SpaceMercsVibed.csproj",
+        "projectUniqueName": "c:\\Users\\micha\\Documents\\SpaceMercsVibed\\SpaceMercsVibed.csproj",
         "projectName": "SpaceMercsVibed",
-        "projectPath": "C:\\Users\\micha\\Documents\\SpaceMercsVibed\\SpaceMercsVibed.csproj",
+        "projectPath": "c:\\Users\\micha\\Documents\\SpaceMercsVibed\\SpaceMercsVibed.csproj",
         "packagesPath": "C:\\Users\\micha\\.nuget\\packages\\",
-        "outputPath": "C:\\Users\\micha\\Documents\\SpaceMercsVibed\\obj\\",
+        "outputPath": "c:\\Users\\micha\\Documents\\SpaceMercsVibed\\obj\\",
         "projectStyle": "PackageReference",
         "configFilePaths": [
           "C:\\Users\\micha\\AppData\\Roaming\\NuGet\\NuGet.Config"
@@ -51,6 +51,10 @@
             "MonoGame.Framework.DesktopGL": {
               "target": "Package",
               "version": "[3.8.*, )"
+            },
+            "YamlDotNet": {
+              "target": "Package",
+              "version": "[18.1.0, )"
             }
           },
           "imports": [

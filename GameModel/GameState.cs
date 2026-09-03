@@ -16,6 +16,8 @@ namespace SpaceMercsVibed
         public Mission ActiveMission { get; set; } = null;
 
         public int Credits = 0;
+
+        public int Morale = 50;
         public Boolean BillsDue = false;
         public Boolean BankruptcyProjected => Credits < GetTotalMonthlyCost();
         public int MothershipUpkeep = 0;
@@ -41,7 +43,7 @@ namespace SpaceMercsVibed
         public string Faction { get; set; } = "Freelancer";
         public int Difficulty { get; set; } = 1;
 
-        public Random seed {get; set;} = null;
+        public Generator Generator;
 
         public List<Pilot> Pilots = new List<Pilot>();
         public List<Pilot> DeployedPilots = new List<Pilot>();
@@ -49,6 +51,14 @@ namespace SpaceMercsVibed
         public List<Ship> DeployedShips = new List<Ship>();
         public List<Mission> Missions = new List<Mission>();
 
+        public List<GameEvent> pastEvents = new List<GameEvent>();
+
+        public void ChangeCrewMorale(int diff)
+        {
+            Morale += diff;
+            if(Morale < 0) Morale = 0;
+            if(Morale > 100) Morale = 100;
+        }
         public int GetTotalPilotSalary()
         {
             int total = 0;
@@ -80,6 +90,7 @@ namespace SpaceMercsVibed
                 BillsDue = true;
                 Generator.GenerateNewMissions(this);
                 _game.ChangeScreen(new OfficeScreen(_game, _fonts));
+                pastEvents = new List<GameEvent>();
                 return true;
             } 
             else 
@@ -99,7 +110,7 @@ namespace SpaceMercsVibed
 
         public bool CheckEvents()
         {
-            if(ActiveEvent==null && RollDie(40-Difficulty) == 1)
+            if(ActiveEvent==null && Generator.RollDie(40-Difficulty) == 1)
             {
                 ActiveEvent = Generator.TriggerNewEvent(this);
                 return true;
@@ -134,26 +145,9 @@ namespace SpaceMercsVibed
                 this.Ships.Add(ship);
             }
         }
-        public CompanyRecord()
-        {
-            seed = new Random();
-        }
-        public int RollDie(int sides)
-        {
-            return (seed.Next() % sides) + 1;
-        }
-        public int RollNDice(int count, int sides)
-        {
-            int total = 0;
-            for(int i=0; i<count; ++i)
-            {
-                total += RollDie(sides);
-            }
-            return total;
-        }
         public int DifficultyVariance()
         {
-            int variance = RollNDice(Difficulty+1, 3) - 2*(Difficulty+1);
+            int variance = Generator.RollNDice(Difficulty+1, 3) - 2*(Difficulty+1);
             return variance;
         }
 

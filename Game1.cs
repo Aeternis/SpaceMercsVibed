@@ -7,7 +7,7 @@ namespace SpaceMercsVibed
     public class SpaceMercsGame : Game
     {
 
-        public CompanyRecord Company { get; private set; } = new CompanyRecord();
+        public CompanyRecord Company { get; set; } = new CompanyRecord();
         private GraphicsDeviceManager _graphics;
         private SpriteBatch _spriteBatch;
         private SpriteFont[] _fonts;

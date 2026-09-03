@@ -10,37 +10,60 @@ namespace SpaceMercsVibed
 {
     public class Generator
     {
-        public static Random seed;
-        public static void PopulateGenerator(Random seed)
+        public Random seed;
+        public List<MissionTemplate> MissionTemplates;
+        public List<MissionCard> MissionCards;
+        public List<GameEvent> Events;
+        public List<GameEvent> EventsDeck;
+        public Generator(Random r, List<MissionTemplate> missions, List<GameEvent> events, List<MissionCard> cards)
         {
-            Generator.seed = seed;
+            seed = r;
+            MissionTemplates = missions;
+            Events = events;
+            MissionCards = cards;
+
             ShipType _franken_1 = new ShipType("FKN-A-5", "FrankenShip A-5", ShipClass.EXPLORER, 15, 25, 1, 0, 1, 3, 150);
             ShipType _franken_2 = new ShipType("FKN-A-9", "FrankenShip A-9", ShipClass.EXPLORER, 10, 25, 1, 3, 0, 3, 150);
             ShipType _franken_3 = new ShipType("FKN-A-0", "FrankenShip A-0", ShipClass.EXPLORER, 10, 25, 1, 1, 1, 3, 100);
             ShipType albatross = new ShipType("ABT-A1", "Albatross Mk. I", ShipClass.EXPLORER, 10, 25, 1, 2, 3, 0, 200);
-            MissionTemplate _mission_1 = new MissionTemplate("Patrol", 3, 15000, 0, 6, 14, 1, "Support local customs enforcement by sweeping an area of space for suspicious activity.");
-            MissionTemplate _mission_2 = new MissionTemplate("Intercept", 1, 25000, 2, 6, 14, 1, "Intercept a known enemy force and engage it before it can continue its mission.");
-            MissionTemplate _mission_3 = new MissionTemplate("Guard", 5, 25000, 2, 6, 14, 1, "Defend employer's assets against trouble for a set duration.");
         }
-
-        public static void GenerateNewMissions(CompanyRecord company)
+        /*public static void PopulateGenerator(Random seed)
         {
-            for(int i=0;i<company.RollNDice(2, 3); ++i)
+            MissionTemplate _mission_1 = new MissionTemplate("Patrol", 3, 15000, 0, 6, 14, 1, "Support local customs enforcement by sweeping an area of space for suspicious activity.");
+        }*/
+
+        public int RollDie(int sides)
+        {
+            return (seed.Next() % sides) + 1;
+        }
+        public int RollNDice(int count, int sides)
+        {
+            int total = 0;
+            for(int i=0; i<count; ++i)
+            {
+                total += RollDie(sides);
+            }
+            return total;
+        }
+        public void GenerateNewMissions(CompanyRecord company)
+        {
+            for(int i=0;i<RollNDice(2, 3); ++i)
             {
                 MissionTemplate chosenType = null;
                 int selection = seed.Next() %  MissionTemplate.MissionTemplates.Keys.Count;
 
                 chosenType = MissionTemplate.MissionTemplates[MissionTemplate.MissionTemplates.Keys.ToList()[selection]];
 
-                Mission m = chosenType.GenerateMission(company);
+                Mission m = chosenType.GenerateMission(company, this);
                 company.Missions.Add(m);
             }
         }
-        public static GameEvent TriggerNewEvent(CompanyRecord c)
+        public GameEvent TriggerNewEvent(CompanyRecord c)
         {
-            return new GameEvent("False Alarm", "The alert klaxon sounds, but by the time you get to the bridge, it has ceased.", CardChoice.CARD_OPTION_OK, []);
+            return null;
+            // new GameEvent("False Alarm", "The alert klaxon sounds, but by the time you get to the bridge, it has ceased.", CardChoice.CARD_OPTION_OK, []);
         }
-        public static Pilot StartingPilot(CompanyRecord company)
+        public Pilot StartingPilot(CompanyRecord company)
         {
             string callsign = "Spiff";
             string firstname = "Tracer";
@@ -48,13 +71,13 @@ namespace SpaceMercsVibed
             int startingXp = 0;
             int numQuirks = 0;
 
-            startingXp = company.RollNDice(10-company.Difficulty, 100);
-            numQuirks = company.RollNDice(5-company.Difficulty, 2);
+            startingXp = RollNDice(10-company.Difficulty, 100);
+            numQuirks = RollNDice(5-company.Difficulty, 2);
             callsign = callsign + numQuirks.ToString();
             
             return new Pilot(callsign, firstname, lastname, startingXp, numQuirks);
         }
-        public static Ship StartingShip(CompanyRecord company)
+        public Ship StartingShip(CompanyRecord company)
         {
 
             ShipType chosenType = null;
@@ -67,51 +90,51 @@ namespace SpaceMercsVibed
                     allShipsByWeight.Add(ShipType.ShipTypes[key]);
                 }
             }
-            int selection = company.seed.Next() % allShipsByWeight.Count;
+            int selection = seed.Next() % allShipsByWeight.Count;
             
             chosenType = allShipsByWeight[selection];
             
             return new Ship(chosenType.identifier, chosenType.name, chosenType.armor, chosenType.structure, chosenType.shipclass, chosenType.modCpu + chosenType.shipclass.baseCpu,  chosenType.modEng + chosenType.shipclass.baseEng,  chosenType.modWep + chosenType.shipclass.baseWep, chosenType.Upkeep);        }
+    }
+    public class ShipType
+    {
+        public int rarity=1;
+        public string name = "";
+        public string identifier = "";
+        public int armor = 0;
+        public int structure = 0;
+        public int modCpu = 0;
+        public int modWep = 0;
+        public int modEng = 0;
+        public int Upkeep = 0;
+        public ShipClass shipclass = null;
 
-        public class ShipType
+        public static Dictionary<String, ShipType> ShipTypes = new Dictionary<String, ShipType>();
+
+        public ShipType(String i, String n, ShipClass sc, int a, int s, int r, int mc, int me, int mw, int upk)
         {
-            public int rarity=1;
-            public string name = "";
-            public string identifier = "";
-            public int armor = 0;
-            public int structure = 0;
-            public int modCpu = 0;
-            public int modWep = 0;
-            public int modEng = 0;
-            public int Upkeep = 0;
-            public ShipClass shipclass = null;
-
-            public static Dictionary<String, ShipType> ShipTypes = new Dictionary<String, ShipType>();
-
-            public ShipType(String i, String n, ShipClass sc, int a, int s, int r, int mc, int me, int mw, int upk)
+            rarity = r;
+            armor = a;
+            structure = s;
+            identifier = i;
+            name = n;
+            shipclass = sc;
+            modCpu = mc;
+            modWep = mw;
+            modEng = me;
+            Upkeep = upk;
+            if (ShipTypes.GetValueOrDefault(this.identifier, null) == null)
             {
-                rarity = r;
-                armor = a;
-                structure = s;
-                identifier = i;
-                name = n;
-                shipclass = sc;
-                modCpu = mc;
-                modWep = mw;
-                modEng = me;
-                Upkeep = upk;
-                if (ShipTypes.GetValueOrDefault(this.identifier, null) == null)
-                {
-                    ShipTypes.Add(this.identifier, this);
-                }
+                ShipTypes.Add(this.identifier, this);
             }
         }
     }
     public class CardPool
     {
         public Dictionary<string, string[]> CardTemplates;
-        public Dictionary<string, string[]> CardsRemaining;
-        public List<string> CardsInPool;
+        private Dictionary<string, string[]> CardsRemaining;
+
+        public int ShuffleAt = 0;
 
         public static CardPool DEFAULT_POOL = new CardPool(1);
 
@@ -130,22 +153,27 @@ namespace SpaceMercsVibed
                 CardsRemaining.Add(key, CardTemplates[key]);
             }
         }
-        public MissionCard Draw(Boolean replacement=false)
+        public void CheckShuffleCards()
         {
-            int choice = Generator.seed.Next() % CardsRemaining.Keys.Count;
+            if(CardsRemaining.Keys.Count <= ShuffleAt) 
+            {
+                CardsRemaining.Clear();
+                foreach(string key in CardTemplates.Keys)
+                {
+                    CardsRemaining.Add(key, CardTemplates[key]);
+                }
+            }
+        }
+        public MissionCard Draw(Generator g, Boolean replacement=false)
+        {
+            int choice = g.seed.Next() % CardsRemaining.Keys.Count;
             string selection = CardsRemaining.Keys.ToArray()[choice];
 
             string[] template = CardsRemaining[selection];
             if(!replacement)
             {
                 CardsRemaining.Remove(selection);
-                if(CardsRemaining.Keys.Count == 0)
-                {
-                    foreach(string key in CardTemplates.Keys)
-                    {
-                        CardsRemaining.Add(key, CardTemplates[key]);
-                    }
-                }
+                CheckShuffleCards();
             }
             return new MissionCard(template[0], template[1], template[2]);
         } 

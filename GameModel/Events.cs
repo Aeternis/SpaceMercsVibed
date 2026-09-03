@@ -5,6 +5,7 @@ using System.ComponentModel.Design;
 using System.IO;
 using System.Linq;
 using System.Net;
+using System.Reflection;
 using System.Reflection.Metadata;
 using System.Security;
 using System.Security.Cryptography.X509Certificates;
@@ -16,12 +17,15 @@ namespace SpaceMercsVibed
         public string Title;
         public string Description;
 
+        public GameEvent SequentialEvent = null;
         public List<CardChoice> Choices;
-        public GameEvent(string title, string description, string cardoption, string[] custom_choices)
+
+        public GameEvent(string title, string description, string cardoption, string[] choices, string[] resolutiontexts, Action<CompanyRecord>[] sideeffects, GameEvent sequential)
         {
             Title=title;
             Description=description;
             Choices = new List<CardChoice>();
+            SequentialEvent = sequential;
             if(!cardoption.Equals(CardChoice.CARD_OPTION_NONE))
             {
                 string[] options = cardoption.Split("/");
@@ -31,18 +35,32 @@ namespace SpaceMercsVibed
                 }
             }
             
-            if(custom_choices.Count() > 0)
+            if(choices.Count() > 0)
             {
-                foreach(string opt in custom_choices)
+                for(int i=0;i<choices.Count(); ++i)
                 {
-                    Choices.Add(new CardChoice(opt));
+                    Choices.Add(new CardChoice(choices[i], resolutiontexts[i], sideeffects[i]));
                 }
             }
+            else
+            {
+                Choices.Add(new CardChoice(CardChoice.CARD_OPTION_ACCEPT, "", null));
+            }
         }
-        public void Resolve(CardChoice selection, CompanyRecord c)
+        public string Resolve(CardChoice selection, CompanyRecord c)
         {
-            
-            c.ActiveEvent = null;
+            selection.SideEffect?.Invoke(c);
+            if(this.SequentialEvent != null)
+            {
+                c.ActiveEvent = SequentialEvent;
+            }
+            else
+            {
+                c.ActiveEvent = null;
+            }
+            string retval = selection.ResolutionText;
+            if(retval == "") retval = "Event Resolved.";
+            return retval;
         }
     }
     public class CardChoice
@@ -54,17 +72,27 @@ namespace SpaceMercsVibed
         public static string CARD_OPTION_INVESTIGATE = "Ignore/Investigate";
         public static string CARD_OPTION_ACCEPT = "Accept/Decline";
         public string Text;
-        public Boolean IsEnabled(CompanyRecord c)
+        public string ResolutionText;
+        public Action<CompanyRecord> SideEffect;
+        public bool IsEnabled(CompanyRecord c)
         {
             return true;
         }
-        public Boolean ChooseOption(CompanyRecord C)
+        public bool ChooseOption(CompanyRecord C)
         {
             return true;
         }
         public CardChoice(string text)
         {
             Text = text;
+            ResolutionText = "";
+            SideEffect = null;
+        }
+        public CardChoice(string text, string resolution, Action<CompanyRecord> sideeffect)
+        {
+            Text = text;
+            ResolutionText = resolution;
+            SideEffect = sideeffect;
         }
     }
     public class MissionCard
@@ -73,7 +101,7 @@ namespace SpaceMercsVibed
 
         public string Name;
         public string Text;
-        public Boolean advancesDay = false;
+        public bool advancesDay = false;
 
         public List<CardChoice> choices;
 
@@ -114,7 +142,7 @@ namespace SpaceMercsVibed
         public int PostDuration = 0;
         public int Rarity = 0;
 
-        CardPool CardPool;
+        public CardPool CardPool;
 
         public static Dictionary<String, MissionTemplate> MissionTemplates = new Dictionary<String, MissionTemplate>();
 
@@ -134,14 +162,14 @@ namespace SpaceMercsVibed
             }
             CardPool = CardPool.DEFAULT_POOL;
         }
-        public Mission GenerateMission(CompanyRecord c)
+        public Mission GenerateMission(CompanyRecord c, Generator g)
         {
-            int fudged_duration = Duration + c.RollDie(4)-2;
+            int fudged_duration = Duration + g.RollDie(4)-2;
             fudged_duration = (fudged_duration < 1)?1:fudged_duration;
-            int fudged_pay = BasePay + ((BasePay / 100) * (c.RollDie(30)-15));
+            int fudged_pay = BasePay + ((BasePay / 100) * (g.RollDie(30)-15));
             int fudged_difficulty = Difficulty + c.DifficultyVariance();
-            int cards = c.RollNDice(fudged_duration, 4);
-            return new Mission(Name, Description, fudged_duration, cards, fudged_pay, fudged_difficulty, MaxShips, c.CurrentDay, c.CurrentDay+PostDuration, CardPool);
+            int cards = g.RollNDice(fudged_duration, 4);
+            return new Mission(Name, Description, fudged_duration, cards, fudged_pay, fudged_difficulty, MaxShips, c.CurrentDay, c.CurrentDay+PostDuration, CardPool, g);
         }
     }
     
@@ -158,7 +186,7 @@ namespace SpaceMercsVibed
         public int NumCards = 0;
         public List<MissionCard> CardDeck;
 
-        public Mission(string name, string description, int days, int cards, int pay, int difficulty, int maxships, int dayposted, int dayexpires, CardPool pool)
+        public Mission(string name, string description, int days, int cards, int pay, int difficulty, int maxships, int dayposted, int dayexpires, CardPool pool, Generator g)
         {
             Name = name;
             Duration = days;
@@ -180,7 +208,7 @@ namespace SpaceMercsVibed
             
             for(int i=0; i<NumCards; ++i)
             {
-                MissionCard newCard = pool.Draw();
+                MissionCard newCard = pool.Draw(g);
                 if(cardsAdvanceDays[i])
                 {
                     newCard.advancesDay = true;

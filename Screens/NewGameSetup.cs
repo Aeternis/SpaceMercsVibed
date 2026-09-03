@@ -102,6 +102,7 @@ namespace SpaceMercsVibed
         private void StartNewGame()
         {
             // Copy setup data into the persistent GameState
+            _game.Company = new DataLoader().NewRun();
             _game.Company.CommanderName = _commanderName;
             _game.Company.Mothership = new Mothership(_mothershipName, Mothership.MOTHERSHIP_TYPES[_mothershipType]);
             _game.Company.Faction = _factions[_faction];
@@ -109,9 +110,7 @@ namespace SpaceMercsVibed
             _game.Company.CurrentDay = 1;
             _game.Company.ActiveMission = null;
             _game.Company.ActiveEvent = null;
-            _game.Company.seed = new Random();
-            Generator.PopulateGenerator(_game.Company.seed);
-            Generator.GenerateNewMissions(_game.Company);
+            _game.Company.Generator.GenerateNewMissions(_game.Company);
             _game.Company.GenerateStartingLoadout();
 
             // Go to the main game interface
