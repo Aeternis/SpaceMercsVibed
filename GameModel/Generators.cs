@@ -50,9 +50,9 @@ namespace SpaceMercsVibed
             for(int i=0;i<RollNDice(2, 3); ++i)
             {
                 MissionTemplate chosenType = null;
-                int selection = seed.Next() %  MissionTemplate.MissionTemplates.Keys.Count;
+                int selection = seed.Next() %  MissionTemplates.Count;
 
-                chosenType = MissionTemplate.MissionTemplates[MissionTemplate.MissionTemplates.Keys.ToList()[selection]];
+                chosenType = MissionTemplates[selection];
 
                 Mission m = chosenType.GenerateMission(company, this);
                 company.Missions.Add(m);
@@ -129,53 +129,97 @@ namespace SpaceMercsVibed
             }
         }
     }
+    public class CardTemplate
+    {
+        public string Name;
+        public string Title;
+        public string Description;
+        public List<CardChoice> CardChoices;
+
+
+        public CardTemplate()
+        {
+            Name="";
+            Title="";
+            Description="";
+            CardChoices=new List<CardChoice>();
+            CardChoices.Add(CardChoice.CARD_OPTION_OK);
+        }
+        public CardTemplate(string name, string title, string description, string cardoption)
+        {
+            Name=name;
+            Title=title;
+            Description=description;
+            foreach(string key in cardoption.Split(cardoption))
+            {
+                if(CardChoice.AllCardChoices.GetValueOrDefault(key, null) == null)
+                {
+                    CardChoices.Add(new CardChoice(key, key));
+                }
+                else
+                {
+                    CardChoices.Add(CardChoice.AllCardChoices[key]);
+                }
+            }
+            if(CardChoices.Count == 0)
+            {
+                CardChoices.Add(CardChoice.CARD_OPTION_OK);   
+            }
+        }
+    }
     public class CardPool
     {
-        public Dictionary<string, string[]> CardTemplates;
-        private Dictionary<string, string[]> CardsRemaining;
+        public List<CardTemplate> CardTemplates;
+        private List<CardTemplate> CardsRemaining;
 
         public int ShuffleAt = 0;
 
         public static CardPool DEFAULT_POOL = new CardPool(1);
 
+        public CardPool()
+        {
+            CardTemplates = new List<CardTemplate>();
+            CardsRemaining = new List<CardTemplate>();
+        }
         public CardPool(int poolId)
         {
-            CardTemplates = new Dictionary<string, string[]>();
-            CardsRemaining = new Dictionary<string, string[]>();
+            CardTemplates = new List<CardTemplate>();
+            CardsRemaining = new List<CardTemplate>();
             if(poolId == 1)
             {
-                CardTemplates.Add("Nothing1", ["Close Call", "Your pilots detect an inbound ship. When hailed, it changes course to avoid the squadron.", CardChoice.CARD_OPTION_OK]);
-                CardTemplates.Add("Nothing2", ["Nothing", "Your pilots chatter idly about their romantic conquests at the last port on what's supposed to be a recorded operations channel.", CardChoice.CARD_OPTION_OK]);
-                CardTemplates.Add("Nothing3", ["Status Report", "Your employer sends a message demanding your status. You divert your attention from the tactical plot to draft a diplomatic response.", CardChoice.CARD_OPTION_OK]);
+                CardTemplates.Add(new CardTemplate("Nothing1", "Close Call", "Your pilots detect an inbound ship. When hailed, it changes course to avoid the squadron.", ""));
+                CardTemplates.Add(new CardTemplate("Nothing2", "Nothing Happens", "Your pilots chatter idly about their romantic conquests at the last port on what's supposed to be a recorded operations channel.", ""));
+                CardTemplates.Add(new CardTemplate("Nothing3", "Status Report", "Your employer sends a message demanding your status. You divert your attention from the tactical plot to draft a diplomatic response.", ""));
             }
-            foreach(string key in CardTemplates.Keys)
+            foreach(CardTemplate item in CardTemplates)
             {
-                CardsRemaining.Add(key, CardTemplates[key]);
+                CardsRemaining.Add(item);
             }
         }
         public void CheckShuffleCards()
         {
-            if(CardsRemaining.Keys.Count <= ShuffleAt) 
+            if(CardsRemaining.Count <= ShuffleAt) 
             {
                 CardsRemaining.Clear();
-                foreach(string key in CardTemplates.Keys)
+                foreach(CardTemplate card in CardTemplates)
                 {
-                    CardsRemaining.Add(key, CardTemplates[key]);
+                    CardsRemaining.Add(card);
                 }
             }
         }
         public MissionCard Draw(Generator g, Boolean replacement=false)
         {
-            int choice = g.seed.Next() % CardsRemaining.Keys.Count;
-            string selection = CardsRemaining.Keys.ToArray()[choice];
+            // this is easier than fixing dataload to prime the cards remaining
+            CheckShuffleCards();
+            int choice = g.seed.Next() % CardsRemaining.Count;
 
-            string[] template = CardsRemaining[selection];
+            CardTemplate template = CardsRemaining[choice];
             if(!replacement)
             {
-                CardsRemaining.Remove(selection);
+                CardsRemaining.Remove(template);
                 CheckShuffleCards();
             }
-            return new MissionCard(template[0], template[1], template[2]);
+            return new MissionCard(template.Title, template.Description, template.CardChoices);
         } 
     }
 }

@@ -1,0 +1,7 @@
+name: Comms Chatter
+text: Your pilots chatter away on what's supposed to be a secure operations channel about their romantic exploits at a recent port of call.
+advancesDay: false
+choices:
+  - text: Continue
+    resolutionText: ""
+    sideEffect: None

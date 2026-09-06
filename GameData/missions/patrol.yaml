@@ -8,7 +8,7 @@ postDuration: 14
 rarity: 5
 cardPool:
   shuffleAt: 0
-  cardsInPool:
+  CardTemplates:
     - Comms Chatter
     - Close Call
     - Nothing Happens

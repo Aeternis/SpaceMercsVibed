@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <PipelineBuildEvent xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
-  <SourceFile>c:/Users/micha/OneDrive/Documents/VSCodeProjects/SpaceMercsVibedGit/SpaceMercsVibed/Content/Ubuntu.spritefont</SourceFile>
-  <SourceTime>2026-08-30T19:23:22.3948389-05:00</SourceTime>
-  <DestFile>c:/Users/micha/OneDrive/Documents/VSCodeProjects/SpaceMercsVibedGit/SpaceMercsVibed/Content/bin/DesktopGL/Content/Ubuntu.xnb</DestFile>
-  <DestTime>2026-08-30T20:54:40.1727756-05:00</DestTime>
+  <SourceFile>c:/Users/micha/Documents/SpaceMercsVibed/Content/Ubuntu.spritefont</SourceFile>
+  <SourceTime>2026-09-01T07:51:19.2464084-05:00</SourceTime>
+  <DestFile>c:/Users/micha/Documents/SpaceMercsVibed/Content/bin/DesktopGL/Content/Ubuntu.xnb</DestFile>
+  <DestTime>2026-09-02T22:24:48.3490796-05:00</DestTime>
   <Importer>FontDescriptionImporter</Importer>
   <ImporterTime>2026-08-14T16:50:10-05:00</ImporterTime>
   <Processor>FontDescriptionProcessor</Processor>

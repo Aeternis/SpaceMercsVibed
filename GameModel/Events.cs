@@ -20,31 +20,30 @@ namespace SpaceMercsVibed
         public GameEvent SequentialEvent = null;
         public List<CardChoice> Choices;
 
-        public GameEvent(string title, string description, string cardoption, string[] choices, string[] resolutiontexts, Action<CompanyRecord>[] sideeffects, GameEvent sequential)
+        public GameEvent()
+        {
+            Title="";
+            Description="";
+            Choices = new List<CardChoice>();
+            SequentialEvent = null;
+        }
+        public GameEvent(string title, string description, string[] choices, string[] resolutiontexts, Action<CompanyRecord>[] sideeffects, GameEvent sequential)
         {
             Title=title;
             Description=description;
             Choices = new List<CardChoice>();
             SequentialEvent = sequential;
-            if(!cardoption.Equals(CardChoice.CARD_OPTION_NONE))
-            {
-                string[] options = cardoption.Split("/");
-                foreach(string opt in options)
-                {
-                    Choices.Add(new CardChoice(opt));
-                }
-            }
             
             if(choices.Count() > 0)
             {
                 for(int i=0;i<choices.Count(); ++i)
                 {
-                    Choices.Add(new CardChoice(choices[i], resolutiontexts[i], sideeffects[i]));
+                    Choices.Add(new CardChoice(title+"_"+choices[i], choices[i]));
                 }
             }
             else
             {
-                Choices.Add(new CardChoice(CardChoice.CARD_OPTION_ACCEPT, "", null));
+                Choices.Add(CardChoice.CARD_OPTION_OK);
             }
         }
         public string Resolve(CardChoice selection, CompanyRecord c)
@@ -65,15 +64,16 @@ namespace SpaceMercsVibed
     }
     public class CardChoice
     {
-        public static string CARD_OPTION_NONE = "";
-        public static string CARD_OPTION_OK = "Continue";
-        public static string CARD_OPTION_FIGHT = "Fight!";
-        public static string CARD_OPTION_FIGHT_OR_FLIGHT = "Fight!/Escape!";
-        public static string CARD_OPTION_INVESTIGATE = "Ignore/Investigate";
-        public static string CARD_OPTION_ACCEPT = "Accept/Decline";
+        public static CardChoice CARD_OPTION_OK = new CardChoice("Continue", "Continue...");
+        public static CardChoice CARD_OPTION_FIGHT = new CardChoice("Fight", "Fight!");
+        public static CardChoice CARD_OPTION_ESCAPE = new CardChoice("Escape", "Escape!");
+        public static CardChoice CARD_OPTION_INVESTIGATE = new CardChoice("Ignore", "Ignore");
+        public static CardChoice CARD_OPTION_IGNORE = new CardChoice("Investigate", "Investigate");
         public string Text;
         public string ResolutionText;
         public Action<CompanyRecord> SideEffect;
+
+        public static Dictionary<String, CardChoice> AllCardChoices = new Dictionary<String, CardChoice>();
         public bool IsEnabled(CompanyRecord c)
         {
             return true;
@@ -82,23 +82,29 @@ namespace SpaceMercsVibed
         {
             return true;
         }
-        public CardChoice(string text)
+        public CardChoice()
+        {
+            Text = "";
+            ResolutionText = "";
+            SideEffect = null;
+        }
+        public CardChoice(string title, string text)
         {
             Text = text;
             ResolutionText = "";
             SideEffect = null;
+            AllCardChoices.Add(title, this);
         }
-        public CardChoice(string text, string resolution, Action<CompanyRecord> sideeffect)
+        public CardChoice(string title, string text, string resolution, Action<CompanyRecord> sideeffect)
         {
             Text = text;
             ResolutionText = resolution;
             SideEffect = sideeffect;
+            AllCardChoices.Add(title, this);
         }
     }
     public class MissionCard
     {
-
-
         public string Name;
         public string Text;
         public bool advancesDay = false;
@@ -107,17 +113,23 @@ namespace SpaceMercsVibed
 
         public static Dictionary<string, MissionCard> CardDictionary = new Dictionary<String, MissionCard>();
 
+        public MissionCard()
+        {
+            Name="";
+            Text="";
+            choices = new List<CardChoice>();
+        }
         public MissionCard(string name, string text, string cardoption)
         {
             Name=name;
             Text=text;
             choices = new List<CardChoice>();
-            if(!cardoption.Equals(CardChoice.CARD_OPTION_NONE))
+            if(!cardoption.Equals(""))
             {
                 string[] options = cardoption.Split("/");
                 foreach(string opt in options)
                 {
-                    choices.Add(new CardChoice(opt));
+                    choices.Add(new CardChoice(name+"_"+opt, opt));
                 }
             }
             
@@ -126,9 +138,19 @@ namespace SpaceMercsVibed
                 CardDictionary.Add(this.Name, this);
             }
         }
+        
+        public MissionCard(string name, string text, List<CardChoice> cardoptionlist)
+        {
+            Name=name;
+            Text=text;
+            choices = new List<CardChoice>();
+            foreach(CardChoice choice in cardoptionlist)
+            {
+                choices.Add(choice);
+            }
+        }
         public void Resolve(CardChoice selection, CompanyRecord c)
         {
-            
         }
     }    
     public class MissionTemplate
@@ -146,6 +168,18 @@ namespace SpaceMercsVibed
 
         public static Dictionary<String, MissionTemplate> MissionTemplates = new Dictionary<String, MissionTemplate>();
 
+        public MissionTemplate()
+        {
+            Name = "";
+            Duration = 1;
+            BasePay = 5000;
+            Difficulty = 0;
+            MaxShips = 6;
+            PostDuration = 7;
+            Description = "";
+            Rarity = 1; 
+            CardPool = CardPool.DEFAULT_POOL;
+        }
         public MissionTemplate(string name, int days, int basepay, int difficulty, int maxships, int postduration, int rarity, string description)
         {
             Name = name;

@@ -4,4 +4,4 @@ advancesDay: false
 choices:
   - text: Continue
     resolutionText: ""
-    sideEffect: null
+    sideEffect: None

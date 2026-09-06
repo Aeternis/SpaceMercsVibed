@@ -1,4 +1,4 @@
-name: Standard Patrol
+name: Intercept Hostiles
 description: Navigate through a region of space to search for hostile activity.
 basePay: 20000
 difficulty: 1
@@ -8,7 +8,7 @@ postDuration: 3
 rarity: 5
 cardPool:
   shuffleAt: 0
-  cardsInPool:
+  CardTemplates:
     - Comms Chatter
     - Close Call
     - Nothing Happens
