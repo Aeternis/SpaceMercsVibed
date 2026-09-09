@@ -122,3 +122,12 @@ c:\Users\micha\Documents\SpaceMercsVibed\bin\Debug\net9.0\GameData\events\new_en
 c:\Users\micha\Documents\SpaceMercsVibed\bin\Debug\net9.0\GameData\missions\guard.yaml
 c:\Users\micha\Documents\SpaceMercsVibed\bin\Debug\net9.0\GameData\missions\intercept.yaml
 c:\Users\micha\Documents\SpaceMercsVibed\bin\Debug\net9.0\GameData\missions\patrol.yaml
+c:\Users\micha\OneDrive\Documents\VSCodeProjects\SpaceMercsVibedGit\SpaceMercsVibed\bin\Debug\net9.0\GameData\cards\closecall.yaml
+c:\Users\micha\OneDrive\Documents\VSCodeProjects\SpaceMercsVibedGit\SpaceMercsVibed\bin\Debug\net9.0\GameData\cards\nothing.yaml
+c:\Users\micha\OneDrive\Documents\VSCodeProjects\SpaceMercsVibedGit\SpaceMercsVibed\bin\Debug\net9.0\GameData\events\false_alarm.yaml
+c:\Users\micha\OneDrive\Documents\VSCodeProjects\SpaceMercsVibedGit\SpaceMercsVibed\bin\Debug\net9.0\GameData\events\new_entertainment.yaml
+c:\Users\micha\OneDrive\Documents\VSCodeProjects\SpaceMercsVibedGit\SpaceMercsVibed\bin\Debug\net9.0\GameData\missions\guard.yaml
+c:\Users\micha\OneDrive\Documents\VSCodeProjects\SpaceMercsVibedGit\SpaceMercsVibed\bin\Debug\net9.0\GameData\missions\intercept.yaml
+c:\Users\micha\OneDrive\Documents\VSCodeProjects\SpaceMercsVibedGit\SpaceMercsVibed\bin\Debug\net9.0\GameData\missions\patrol.yaml
+c:\Users\micha\OneDrive\Documents\VSCodeProjects\SpaceMercsVibedGit\SpaceMercsVibed\bin\Debug\net9.0\YamlDotNet.dll
+c:\Users\micha\OneDrive\Documents\VSCodeProjects\SpaceMercsVibedGit\SpaceMercsVibed\bin\Debug\net9.0\GameData\cards\empty_cards.yaml

@@ -10,7 +10,6 @@ namespace SpaceMercsVibed
     public static class YamlGameLoader
     {
         private static readonly IDeserializer Deserializer = new DeserializerBuilder()
-            .WithNamingConvention(CamelCaseNamingConvention.Instance) // optional – matches common YAML style
             .WithTypeConverter(new ActionTypeConverter())
             .IgnoreUnmatchedProperties()   // tolerant of extra keys in YAML
             // .IgnoreFields()            // uncomment if you ever want to ignore fields
@@ -78,7 +77,7 @@ namespace SpaceMercsVibed
 
         // Convenience helpers
         public static List<GameEvent>       LoadGameEvents(string dir)       => LoadAllFromDirectory<GameEvent>(dir);
-        public static List<MissionCard>     LoadMissionCards(string dir)     => LoadAllFromDirectory<MissionCard>(dir);
+        public static List<CardTemplate>     LoadMissionCards(string dir)     => LoadAllFromDirectory<CardTemplate>(dir);
         public static List<MissionTemplate> LoadMissionTemplates(string dir) => LoadAllFromDirectory<MissionTemplate>(dir);
     }
 }

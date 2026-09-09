@@ -12,15 +12,32 @@ namespace SpaceMercsVibed
     {
         public Random seed;
         public List<MissionTemplate> MissionTemplates;
-        public List<MissionCard> MissionCards;
+        public List<CardTemplate> CardTemplates;
         public List<GameEvent> Events;
         public List<GameEvent> EventsDeck;
-        public Generator(Random r, List<MissionTemplate> missions, List<GameEvent> events, List<MissionCard> cards)
+        public Generator(Random r, List<MissionTemplate> missions, List<GameEvent> events, List<CardTemplate> cards)
         {
             seed = r;
             MissionTemplates = missions;
             Events = events;
-            MissionCards = cards;
+            CardTemplates = cards;
+
+            foreach(CardTemplate template in CardTemplates)
+            {
+                CardTemplate.AllCardTemplates.Add(template.Name, template);
+                foreach(CardChoice choice in template.CardChoices)
+                {
+                    CardChoice.AllCardChoices.Add(choice.Text, choice);
+                }
+            }
+            foreach(MissionTemplate template in MissionTemplates)
+            {
+                MissionTemplate.AllMissionTemplates.Add(template.Name, template);
+            }
+            foreach(GameEvent gameEvent in Events)
+            {
+                GameEvent.AllGameEvents.Add(gameEvent.Title, gameEvent);
+            }
 
             ShipType _franken_1 = new ShipType("FKN-A-5", "FrankenShip A-5", ShipClass.EXPLORER, 15, 25, 1, 0, 1, 3, 150);
             ShipType _franken_2 = new ShipType("FKN-A-9", "FrankenShip A-9", ShipClass.EXPLORER, 10, 25, 1, 3, 0, 3, 150);
@@ -136,14 +153,13 @@ namespace SpaceMercsVibed
         public string Description;
         public List<CardChoice> CardChoices;
 
-
+        public static Dictionary<string, CardTemplate> AllCardTemplates = new Dictionary<string, CardTemplate>();
         public CardTemplate()
         {
             Name="";
             Title="";
             Description="";
             CardChoices=new List<CardChoice>();
-            CardChoices.Add(CardChoice.CARD_OPTION_OK);
         }
         public CardTemplate(string name, string title, string description, string cardoption)
         {
@@ -174,14 +190,12 @@ namespace SpaceMercsVibed
 
         public int ShuffleAt = 0;
 
-        public static CardPool DEFAULT_POOL = new CardPool(1);
-
         public CardPool()
         {
             CardTemplates = new List<CardTemplate>();
             CardsRemaining = new List<CardTemplate>();
         }
-        public CardPool(int poolId)
+        /*public CardPool(int poolId)
         {
             CardTemplates = new List<CardTemplate>();
             CardsRemaining = new List<CardTemplate>();
@@ -190,6 +204,25 @@ namespace SpaceMercsVibed
                 CardTemplates.Add(new CardTemplate("Nothing1", "Close Call", "Your pilots detect an inbound ship. When hailed, it changes course to avoid the squadron.", ""));
                 CardTemplates.Add(new CardTemplate("Nothing2", "Nothing Happens", "Your pilots chatter idly about their romantic conquests at the last port on what's supposed to be a recorded operations channel.", ""));
                 CardTemplates.Add(new CardTemplate("Nothing3", "Status Report", "Your employer sends a message demanding your status. You divert your attention from the tactical plot to draft a diplomatic response.", ""));
+            }
+            foreach(CardTemplate item in CardTemplates)
+            {
+                CardsRemaining.Add(item);
+            }
+        }*/
+        public CardPool(List<string> cardnames)
+        {
+            CardTemplates = new List<CardTemplate>();
+            CardsRemaining = new List<CardTemplate>();
+            foreach(string name in cardnames)
+            {
+                CardTemplate ct = CardTemplate.AllCardTemplates.GetValueOrDefault(name, null);
+                if(ct != null) 
+                    CardTemplates.Add(ct);
+                else
+                {
+                    throw new ArgumentException("Invalid card name: "+name);
+                }
             }
             foreach(CardTemplate item in CardTemplates)
             {

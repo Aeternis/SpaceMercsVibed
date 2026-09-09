@@ -16,11 +16,11 @@ namespace SpaceMercsVibed
             // Load everything
             
             string baseDir = AppContext.BaseDirectory;          // or AppDomain.CurrentDomain.BaseDirectory
-            string eventsPath = Path.Combine(baseDir, "GameData", "events");
             string cardsPath = Path.Combine(baseDir, "GameData", "cards");
             string missionsPath = Path.Combine(baseDir, "GameData", "missions");
+            string eventsPath = Path.Combine(baseDir, "GameData", "events");
 
-            List<MissionCard> cards     = YamlGameLoader.LoadMissionCards(cardsPath);
+            List<CardTemplate> cards     = YamlGameLoader.LoadMissionCards(cardsPath);
             List<MissionTemplate> missions = YamlGameLoader.LoadMissionTemplates(missionsPath);
             List<GameEvent> events    = YamlGameLoader.LoadGameEvents(eventsPath);
             

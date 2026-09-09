@@ -1,7 +1,0 @@
-name: Close Call
-text: Your pilots report a ship closing in at high speed. Before they can go to battle formation, however, the ship changes course and transmits an apologetic message.
-advancesDay: false
-choices:
-  - text: Continue
-    resolutionText: ""
-    sideEffect: None

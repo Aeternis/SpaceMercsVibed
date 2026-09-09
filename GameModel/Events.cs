@@ -20,6 +20,8 @@ namespace SpaceMercsVibed
         public GameEvent SequentialEvent = null;
         public List<CardChoice> Choices;
 
+        public static Dictionary<string, GameEvent> AllGameEvents = new Dictionary<string, GameEvent>();
+
         public GameEvent()
         {
             Title="";
@@ -64,14 +66,14 @@ namespace SpaceMercsVibed
     }
     public class CardChoice
     {
+        public string Text;
+        public string ResolutionText;
+        public Action<CompanyRecord> SideEffect;
         public static CardChoice CARD_OPTION_OK = new CardChoice("Continue", "Continue...");
         public static CardChoice CARD_OPTION_FIGHT = new CardChoice("Fight", "Fight!");
         public static CardChoice CARD_OPTION_ESCAPE = new CardChoice("Escape", "Escape!");
         public static CardChoice CARD_OPTION_INVESTIGATE = new CardChoice("Ignore", "Ignore");
         public static CardChoice CARD_OPTION_IGNORE = new CardChoice("Investigate", "Investigate");
-        public string Text;
-        public string ResolutionText;
-        public Action<CompanyRecord> SideEffect;
 
         public static Dictionary<String, CardChoice> AllCardChoices = new Dictionary<String, CardChoice>();
         public bool IsEnabled(CompanyRecord c)
@@ -93,49 +95,40 @@ namespace SpaceMercsVibed
             Text = text;
             ResolutionText = "";
             SideEffect = null;
-            AllCardChoices.Add(title, this);
         }
         public CardChoice(string title, string text, string resolution, Action<CompanyRecord> sideeffect)
         {
             Text = text;
             ResolutionText = resolution;
             SideEffect = sideeffect;
-            AllCardChoices.Add(title, this);
         }
     }
     public class MissionCard
     {
         public string Name;
         public string Text;
-        public bool advancesDay = false;
+        public bool AdvancesDay = false;
 
-        public List<CardChoice> choices;
-
-        public static Dictionary<string, MissionCard> CardDictionary = new Dictionary<String, MissionCard>();
+        public List<CardChoice> Choices;
 
         public MissionCard()
         {
             Name="";
             Text="";
-            choices = new List<CardChoice>();
+            Choices = new List<CardChoice>();
         }
         public MissionCard(string name, string text, string cardoption)
         {
             Name=name;
             Text=text;
-            choices = new List<CardChoice>();
+            Choices = new List<CardChoice>();
             if(!cardoption.Equals(""))
             {
                 string[] options = cardoption.Split("/");
                 foreach(string opt in options)
                 {
-                    choices.Add(new CardChoice(name+"_"+opt, opt));
+                    Choices.Add(new CardChoice(name+"_"+opt, opt));
                 }
-            }
-            
-            if (CardDictionary.GetValueOrDefault(this.Name, null) == null)
-            {
-                CardDictionary.Add(this.Name, this);
             }
         }
         
@@ -143,10 +136,10 @@ namespace SpaceMercsVibed
         {
             Name=name;
             Text=text;
-            choices = new List<CardChoice>();
+            Choices = new List<CardChoice>();
             foreach(CardChoice choice in cardoptionlist)
             {
-                choices.Add(choice);
+                Choices.Add(choice);
             }
         }
         public void Resolve(CardChoice selection, CompanyRecord c)
@@ -164,9 +157,10 @@ namespace SpaceMercsVibed
         public int PostDuration = 0;
         public int Rarity = 0;
 
-        public CardPool CardPool;
+        public List<string> CardNames;
+        public CardPool CardPool = null;
 
-        public static Dictionary<String, MissionTemplate> MissionTemplates = new Dictionary<String, MissionTemplate>();
+        public static Dictionary<String, MissionTemplate> AllMissionTemplates = new Dictionary<String, MissionTemplate>();
 
         public MissionTemplate()
         {
@@ -178,7 +172,7 @@ namespace SpaceMercsVibed
             PostDuration = 7;
             Description = "";
             Rarity = 1; 
-            CardPool = CardPool.DEFAULT_POOL;
+            CardNames = [];
         }
         public MissionTemplate(string name, int days, int basepay, int difficulty, int maxships, int postduration, int rarity, string description)
         {
@@ -190,14 +184,18 @@ namespace SpaceMercsVibed
             PostDuration = postduration;
             Description = description;
             Rarity = rarity; 
-            if (MissionTemplates.GetValueOrDefault(this.Name, null) == null)
+            if (AllMissionTemplates.GetValueOrDefault(this.Name, null) == null)
             {
-                MissionTemplates.Add(this.Name, this);
+                AllMissionTemplates.Add(this.Name, this);
             }
-            CardPool = CardPool.DEFAULT_POOL;
+            CardNames = [];
         }
         public Mission GenerateMission(CompanyRecord c, Generator g)
         {
+            if(this.CardPool == null)
+            {
+                this.CardPool = new CardPool(this.CardNames);
+            }
             int fudged_duration = Duration + g.RollDie(4)-2;
             fudged_duration = (fudged_duration < 1)?1:fudged_duration;
             int fudged_pay = BasePay + ((BasePay / 100) * (g.RollDie(30)-15));
@@ -245,7 +243,7 @@ namespace SpaceMercsVibed
                 MissionCard newCard = pool.Draw(g);
                 if(cardsAdvanceDays[i])
                 {
-                    newCard.advancesDay = true;
+                    newCard.AdvancesDay = true;
                 }
                 CardDeck.Add(newCard);
             }

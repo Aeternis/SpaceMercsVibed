@@ -1,0 +1,23 @@
+- Name: Comms Chatter
+  Text: Your pilots chatter away on what's supposed to be a secure operations channel about their romantic exploits at a recent port of call.
+  AdvancesDay: false
+  choices:
+    - Text: Continue
+      ResolutionText: ""
+      SideEffect: None
+
+- Name: Close Call
+  Text: Your pilots report a ship closing in at high speed. Before they can go to battle formation, however, the ship changes course and transmits an apologetic message.
+  AdvancesDay: false
+  Choices:
+    - Text: Continue
+      ResolutionText: ""
+      SideEffect: None
+
+- Name: Nothing Happens
+  Text: "Your deployed units report no hostile activity in their vicinity, at least for the moment."
+  AdvancesDay: false
+  Choices:
+    - Text: Continue
+      ResolutionText: ""
+      SideEffect: None

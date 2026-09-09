@@ -72,7 +72,7 @@ namespace SpaceMercsVibed
             else if (company.HasActiveCard && !_game.Company.HasActiveEvent)
             {
                 var card = company.ActiveMission.CardDeck[company.ActiveMissionCard];
-                int choiceCount = card.choices?.Count ?? 0;
+                int choiceCount = card.Choices?.Count ?? 0;
 
                 if (choiceCount > 0)
                 {
@@ -84,13 +84,13 @@ namespace SpaceMercsVibed
 
                     if (IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space))
                     {
-                        var choice = card.choices[_selectedChoice];
+                        var choice = card.Choices[_selectedChoice];
                         if (choice.IsEnabled(company))
                         {
                             // Trigger side effects (combat, ship damage/repair, etc.)
                             choice.ChooseOption(company);
 
-                            if(card.advancesDay) company.AdvanceDay(_game, _fonts);
+                            if(card.AdvancesDay) company.AdvanceDay(_game, _fonts);
 
                             // Advance to next card
                             company.ActiveMissionCard++;
@@ -192,7 +192,7 @@ namespace SpaceMercsVibed
             sb.DrawString(_fonts[0], "Options:", new Vector2(left, y), Color.White);
             y += 40;
 
-            if (card.choices == null || card.choices.Count == 0)
+            if (card.Choices == null || card.Choices.Count == 0)
             {
                 sb.DrawString(_fonts[1], "(No choices available)", new Vector2(left, y), Color.Gray);
                 return;
@@ -205,9 +205,9 @@ namespace SpaceMercsVibed
                 // You can still draw the current mission card below in a dimmed style if you want
                 buttonsEnabled = false;
             }
-            for (int i = 0; i < card.choices.Count; i++)
+            for (int i = 0; i < card.Choices.Count; i++)
             {
-                var choice = card.choices[i];
+                var choice = card.Choices[i];
                 bool enabled = choice.IsEnabled(_game.Company) && buttonsEnabled;
                 bool selected = (i == _selectedChoice);
 

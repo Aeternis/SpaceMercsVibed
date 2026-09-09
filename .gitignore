@@ -1,2 +1,6 @@
-bin/Debug/*
-obj/Debug/*
+bin/Debug/
+obj/Debug/
+obj/SpaceMercsVibed.csproj.nuget.dgspec.json
+obj/SpaceMercsVibed.csproj.nuget.g.props
+obj/Debug/net9.0/SpaceMercsVibed.assets.cache
+obj/project.nuget.cache
