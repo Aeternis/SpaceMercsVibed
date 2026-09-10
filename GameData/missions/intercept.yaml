@@ -7,6 +7,6 @@ MaxShips: 6
 PostDuration: 14
 Rarity: 5
 CardNames:
-  - "Comms Chatter"
-  - "Close Call"
-  - "Nothing Happens"
+  - CommsChatter1
+  - CloseCall1
+  - NothingHappens1

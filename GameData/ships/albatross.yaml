@@ -1,0 +1,27 @@
+- Identifier: ABT-A1
+  Name: Albatross Mk. I
+  HullTypeStr: Explorer
+  Rarity: 10
+  TotalArmor: 10
+  TotalStructure: 15
+  CpuMod: 2
+  EngMod: 1
+  WepMod: 0
+  Upkeep: 250
+  Modules: []
+  TypeQuirks: []
+  DefaultWeapons: []
+
+- Identifier: ABT-A2
+  Name: Albatross Mk. Identifier
+  HullTypeStr: Explorer
+  Rarity: 2
+  TotalArmor: 15
+  TotalStructure: 15
+  CpuMod: 2
+  EngMod: 3
+  WepMod: 0
+  Upkeep: 350
+  Modules: []
+  TypeQuirks: []
+  DefaultWeapons: []

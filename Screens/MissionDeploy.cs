@@ -2,6 +2,7 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
 using System;
+using System.Buffers;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -192,9 +193,9 @@ namespace SpaceMercsVibed
             }
 
             _game.Company.ActiveMission = _mission;
-            _game.Company.ActiveMissionCard = 0;          // ← important
-            // Go to Overview (Operations is now available)
-            _game.ChangeScreen(new OverviewScreen(_game, _fonts));
+            _game.Company.ActiveMissionCard = 0;
+            // Go to Operations
+            _game.ChangeScreen(new OperationsScreen(_game, _fonts));
         }
 
         private bool IsPressed(KeyboardState current, Keys key)

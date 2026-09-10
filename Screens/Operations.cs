@@ -181,7 +181,7 @@ namespace SpaceMercsVibed
             int y = 90;
 
             // Card title
-            sb.DrawString(_fonts[0], card.Name ?? "Event", new Vector2(left, y), Color.CornflowerBlue);
+            sb.DrawString(_fonts[0], card.Title ?? "Event", new Vector2(left, y), Color.CornflowerBlue);
             y += 45;
 
             // Card body text (simple wrapping would be nicer later)

@@ -79,5 +79,6 @@ namespace SpaceMercsVibed
         public static List<GameEvent>       LoadGameEvents(string dir)       => LoadAllFromDirectory<GameEvent>(dir);
         public static List<CardTemplate>     LoadMissionCards(string dir)     => LoadAllFromDirectory<CardTemplate>(dir);
         public static List<MissionTemplate> LoadMissionTemplates(string dir) => LoadAllFromDirectory<MissionTemplate>(dir);
+        public static List<ShipType> LoadShipTypes(string dir) => LoadAllFromDirectory<ShipType>(dir);
     }
 }

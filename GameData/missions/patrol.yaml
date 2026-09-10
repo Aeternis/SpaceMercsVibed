@@ -8,6 +8,6 @@ PostDuration: 14
 Rarity: 5
 CardPool:
 CardNames:
-  - "Comms Chatter"
-  - "Close Call"
-  - "Nothing Happens"
+  - CommsChatter1
+  - CloseCall1
+  - NothingHappens1

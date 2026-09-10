@@ -158,12 +158,16 @@ namespace SpaceMercsVibed
 
             for (int i = 0; i < _bottomButtons.Length; i++)
             {
+                bool isBridge = (i == 2);
                 bool isMissions = (i == 4);
                 bool isOperations = (i == 5);
 
                 bool enabled = true;
+                bool emphasized = false;
                 if (isMissions && _game.Company.IsOnMission) enabled = false;
                 if (isOperations && !_game.Company.IsOnMission) enabled = false;
+                if (isOperations && _game.Company.IsOnMission) emphasized = true;
+                if (isBridge && _game.Company.HasActiveEvent) emphasized = true;
                 bool focused = (_focusedIndex == i + 2);
 
                 Color color;
@@ -171,6 +175,8 @@ namespace SpaceMercsVibed
                     color = Color.DarkGray;
                 else if (focused)
                     color = Color.Yellow;
+                else if (emphasized)
+                    color = Color.Green;
                 else
                     color = Color.LightGray;
 

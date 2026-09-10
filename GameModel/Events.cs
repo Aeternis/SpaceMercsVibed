@@ -40,12 +40,12 @@ namespace SpaceMercsVibed
             {
                 for(int i=0;i<choices.Count(); ++i)
                 {
-                    Choices.Add(new CardChoice(title+"_"+choices[i], choices[i]));
+                    Choices.Add(new CardChoice(choices[i]));
                 }
             }
             else
             {
-                Choices.Add(CardChoice.CARD_OPTION_OK);
+                throw new ArgumentException("Cannot instantiate a GameEvent with zero choices: "+title);
             }
         }
         public string Resolve(CardChoice selection, CompanyRecord c)
@@ -69,13 +69,8 @@ namespace SpaceMercsVibed
         public string Text;
         public string ResolutionText;
         public Action<CompanyRecord> SideEffect;
-        public static CardChoice CARD_OPTION_OK = new CardChoice("Continue", "Continue...");
-        public static CardChoice CARD_OPTION_FIGHT = new CardChoice("Fight", "Fight!");
-        public static CardChoice CARD_OPTION_ESCAPE = new CardChoice("Escape", "Escape!");
-        public static CardChoice CARD_OPTION_INVESTIGATE = new CardChoice("Ignore", "Ignore");
-        public static CardChoice CARD_OPTION_IGNORE = new CardChoice("Investigate", "Investigate");
 
-        public static Dictionary<String, CardChoice> AllCardChoices = new Dictionary<String, CardChoice>();
+        //public static Dictionary<String, CardChoice> AllCardChoices = new Dictionary<String, CardChoice>();
         public bool IsEnabled(CompanyRecord c)
         {
             return true;
@@ -90,23 +85,24 @@ namespace SpaceMercsVibed
             ResolutionText = "";
             SideEffect = null;
         }
-        public CardChoice(string title, string text)
+        public CardChoice(string text)
         {
             Text = text;
             ResolutionText = "";
             SideEffect = null;
         }
-        public CardChoice(string title, string text, string resolution, Action<CompanyRecord> sideeffect)
+        public CardChoice(string title, string resolution, Action<CompanyRecord> sideeffect)
         {
-            Text = text;
+            Text = title;
             ResolutionText = resolution;
             SideEffect = sideeffect;
         }
     }
     public class MissionCard
     {
-        public string Name;
+        public string Name; // unique name
         public string Text;
+        public string Title; // display title
         public bool AdvancesDay = false;
 
         public List<CardChoice> Choices;
@@ -117,9 +113,9 @@ namespace SpaceMercsVibed
             Text="";
             Choices = new List<CardChoice>();
         }
-        public MissionCard(string name, string text, string cardoption)
+        public MissionCard(string title, string text, string cardoption)
         {
-            Name=name;
+            Title=title;
             Text=text;
             Choices = new List<CardChoice>();
             if(!cardoption.Equals(""))
@@ -127,19 +123,20 @@ namespace SpaceMercsVibed
                 string[] options = cardoption.Split("/");
                 foreach(string opt in options)
                 {
-                    Choices.Add(new CardChoice(name+"_"+opt, opt));
+                    Choices.Add(new CardChoice(opt));
                 }
             }
         }
         
-        public MissionCard(string name, string text, List<CardChoice> cardoptionlist)
+        public MissionCard(string name, string title, string text, List<CardChoice> cardoptionlist)
         {
             Name=name;
+            Title=title;
             Text=text;
-            Choices = new List<CardChoice>();
-            foreach(CardChoice choice in cardoptionlist)
+            Choices = [.. cardoptionlist];
+            if(Choices.Count == 0)
             {
-                Choices.Add(choice);
+                throw new ArgumentException("Can't initialize a mission card with 0 choices: "+name);
             }
         }
         public void Resolve(CardChoice selection, CompanyRecord c)
