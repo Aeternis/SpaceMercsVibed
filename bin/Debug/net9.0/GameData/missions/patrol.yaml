@@ -1,14 +1,13 @@
-name: Standard Patrol
-description: Navigate through a region of space to search for hostile activity.
-basePay: 12000
-difficulty: 0
-duration: 3
-maxShips: 6
-postDuration: 14
-rarity: 5
-cardPool:
-  shuffleAt: 0
-  CardTemplates:
-    - Comms Chatter
-    - Close Call
-    - Nothing Happens
+Name: Standard Patrol
+Description: Navigate through a region of space to search for hostile activity.
+BasePay: 18000
+Difficulty: 0
+Duration: 6
+MaxShips: 6
+PostDuration: 14
+Rarity: 5
+CardPool:
+CardNames:
+  - CommsChatter1
+  - CloseCall1
+  - NothingHappens1

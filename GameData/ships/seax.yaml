@@ -1,0 +1,31 @@
+- Identifier: SX-EM1
+  Name: Seax M.1
+  Manufacturer: Savitri Systems, Ltd.
+  HullTypeStr: Scout
+  Rarity: 10
+  TotalArmor: 4
+  TotalStructure: 12
+  CpuMod: 0
+  EngMod: 1
+  WepMod: 4
+  Upkeep: 207
+  Modules: []
+  TypeQuirks: []
+  DefaultWeapons:
+    - Ion Pulse
+
+- Identifier: SX-EM2
+  Name: Seax M.2
+  Manufacturer: Savitri Systems, Ltd.
+  HullTypeStr: Scout
+  Rarity: 2
+  TotalArmor: 4
+  TotalStructure: 12
+  CpuMod: 0
+  EngMod: 1
+  WepMod: 4
+  Upkeep: 317
+  Modules: []
+  TypeQuirks: []
+  DefaultWeapons:
+    - Ion Pulse

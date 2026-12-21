@@ -114,9 +114,7 @@ c:\Users\micha\Documents\SpaceMercsVibed\obj\Debug\net9.0\refint\SpaceMercsVibed
 c:\Users\micha\Documents\SpaceMercsVibed\obj\Debug\net9.0\SpaceMercsVibed.pdb
 c:\Users\micha\Documents\SpaceMercsVibed\obj\Debug\net9.0\SpaceMercsVibed.genruntimeconfig.cache
 c:\Users\micha\Documents\SpaceMercsVibed\obj\Debug\net9.0\ref\SpaceMercsVibed.dll
-c:\Users\micha\Documents\SpaceMercsVibed\bin\Debug\net9.0\GameData\cards\chatter.yaml
 c:\Users\micha\Documents\SpaceMercsVibed\bin\Debug\net9.0\GameData\cards\closecall.yaml
-c:\Users\micha\Documents\SpaceMercsVibed\bin\Debug\net9.0\GameData\cards\nothing.yaml
 c:\Users\micha\Documents\SpaceMercsVibed\bin\Debug\net9.0\GameData\events\false_alarm.yaml
 c:\Users\micha\Documents\SpaceMercsVibed\bin\Debug\net9.0\GameData\events\new_entertainment.yaml
 c:\Users\micha\Documents\SpaceMercsVibed\bin\Debug\net9.0\GameData\missions\guard.yaml
@@ -131,3 +129,9 @@ c:\Users\micha\OneDrive\Documents\VSCodeProjects\SpaceMercsVibedGit\SpaceMercsVi
 c:\Users\micha\OneDrive\Documents\VSCodeProjects\SpaceMercsVibedGit\SpaceMercsVibed\bin\Debug\net9.0\GameData\missions\patrol.yaml
 c:\Users\micha\OneDrive\Documents\VSCodeProjects\SpaceMercsVibedGit\SpaceMercsVibed\bin\Debug\net9.0\YamlDotNet.dll
 c:\Users\micha\OneDrive\Documents\VSCodeProjects\SpaceMercsVibedGit\SpaceMercsVibed\bin\Debug\net9.0\GameData\cards\empty_cards.yaml
+c:\Users\micha\Documents\SpaceMercsVibed\bin\Debug\net9.0\GameData\cards\empty_cards.yaml
+c:\Users\micha\Documents\SpaceMercsVibed\bin\Debug\net9.0\GameData\ships\albatross.yaml
+c:\Users\micha\Documents\SpaceMercsVibed\bin\Debug\net9.0\GameData\ships\kinfield.yaml
+c:\Users\micha\Documents\SpaceMercsVibed\bin\Debug\net9.0\GameData\ships\seax.yaml
+c:\Users\micha\Documents\SpaceMercsVibed\bin\Debug\net9.0\GameData\weapons\lasers.yaml
+c:\Users\micha\Documents\SpaceMercsVibed\bin\Debug\net9.0\GameData\weapons\plasma.yaml

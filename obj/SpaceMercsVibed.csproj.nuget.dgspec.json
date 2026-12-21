@@ -1,17 +1,17 @@
 {
   "format": 1,
   "restore": {
-    "c:\\Users\\micha\\OneDrive\\Documents\\VSCodeProjects\\SpaceMercsVibedGit\\SpaceMercsVibed\\SpaceMercsVibed.csproj": {}
+    "c:\\Users\\micha\\Documents\\SpaceMercsVibed\\SpaceMercsVibed.csproj": {}
   },
   "projects": {
-    "c:\\Users\\micha\\OneDrive\\Documents\\VSCodeProjects\\SpaceMercsVibedGit\\SpaceMercsVibed\\SpaceMercsVibed.csproj": {
+    "c:\\Users\\micha\\Documents\\SpaceMercsVibed\\SpaceMercsVibed.csproj": {
       "version": "1.0.0",
       "restore": {
-        "projectUniqueName": "c:\\Users\\micha\\OneDrive\\Documents\\VSCodeProjects\\SpaceMercsVibedGit\\SpaceMercsVibed\\SpaceMercsVibed.csproj",
+        "projectUniqueName": "c:\\Users\\micha\\Documents\\SpaceMercsVibed\\SpaceMercsVibed.csproj",
         "projectName": "SpaceMercsVibed",
-        "projectPath": "c:\\Users\\micha\\OneDrive\\Documents\\VSCodeProjects\\SpaceMercsVibedGit\\SpaceMercsVibed\\SpaceMercsVibed.csproj",
+        "projectPath": "c:\\Users\\micha\\Documents\\SpaceMercsVibed\\SpaceMercsVibed.csproj",
         "packagesPath": "C:\\Users\\micha\\.nuget\\packages\\",
-        "outputPath": "c:\\Users\\micha\\OneDrive\\Documents\\VSCodeProjects\\SpaceMercsVibedGit\\SpaceMercsVibed\\obj\\",
+        "outputPath": "c:\\Users\\micha\\Documents\\SpaceMercsVibed\\obj\\",
         "projectStyle": "PackageReference",
         "configFilePaths": [
           "C:\\Users\\micha\\AppData\\Roaming\\NuGet\\NuGet.Config"
@@ -73,7 +73,7 @@
               "privateAssets": "all"
             }
           },
-          "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\9.0.317/PortableRuntimeIdentifierGraph.json"
+          "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\9.0.304/PortableRuntimeIdentifierGraph.json"
         }
       }
     }

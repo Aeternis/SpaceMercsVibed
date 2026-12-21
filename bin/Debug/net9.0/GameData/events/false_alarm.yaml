@@ -1,6 +1,6 @@
-title: False Alarm
-description: An alert klaxon blares throughout the ship. It cuts off just before you reach the bridge, where a sheepish duty officer mutters that it was only a false alarm.
-choices:
-  - text: Continue
-    resolutionText: You hear the crew grumbling about needless alerts all day.\n\n--- Morale reduced by 1 ---
-    sideEffect: Reduce Morale
+Title: False Alarm
+Description: An alert klaxon blares throughout the ship. It cuts off just before you reach the bridge, where a sheepish duty officer mutters that it was only a false alarm.
+Choices:
+  - Text: Continue
+    ResolutionText: You hear the crew grumbling about needless alerts all day.\n\n--- Morale reduced by 1 ---
+    SideEffect: Reduce Morale

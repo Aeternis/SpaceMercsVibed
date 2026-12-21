@@ -37,4 +37,29 @@ namespace SpaceMercsVibed
             c.ChangeCrewMorale(1);
         }
     }
+    public static class WeaponEffectDictionary
+    {
+        public static readonly Dictionary<string, Action<CombatUnit>> WeaponEffects = new();
+        private static Random Seed;
+
+        public static void PopulateWeaponEffects(Random seed)
+        {
+            WeaponEffects.Add("Weak Ion", WeakIonPulse);
+            WeaponEffects.Add("Standard Ion", StandardIonPulse);
+            WeaponEffects.Add("Mark Target", MarkTarget);
+        }
+        private static void WeakIonPulse(CombatUnit s)
+        {
+            
+        }
+        private static void StandardIonPulse(CombatUnit s)
+        {
+            
+        }
+        
+        private static void MarkTarget(CombatUnit s)
+        {
+            
+        }
+    }
 }

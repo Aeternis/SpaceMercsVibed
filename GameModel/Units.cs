@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Diagnostics;
 
 namespace SpaceMercsVibed
 {
@@ -32,16 +33,22 @@ namespace SpaceMercsVibed
     }
     public class Pilot
     {
-        public string PilotCallsign {get; set;} = "Spiff";
-
-        public string FirstName {get; set;} = "Tracer";
-        public string LastName {get; set;} = "Bullet";
-
+        public string PilotCallsign = "Spiff";
+        public string FirstName = "Tracer";
+        public string LastName = "Bullet";
         public int Salary = 0;
-
         public int Experience {get;set;} = 0;
 
         public List<PilotQuirk> Quirks {get;} = new List<PilotQuirk>();
+
+        public Pilot()
+        {
+            FirstName = "Tracer";
+            LastName = "Bullet";
+            PilotCallsign="Spiff";
+            Experience=0;
+            Salary=100;
+        }
 
         public Pilot(string callsign, string firstname, string lastname, int experience = 0, int numQuirks = 0)
         {
@@ -57,37 +64,33 @@ namespace SpaceMercsVibed
 
         }
     }
-    public class ShipType
+    public class CombatUnit
     {
-        public int rarity=1;
-        public string name = "";
-        public string identifier = "";
-        public int armor = 0;
-        public int structure = 0;
-        public int modCpu = 0;
-        public int modWep = 0;
-        public int modEng = 0;
-        public int Upkeep = 0;
-        public ShipClass shipclass = null;
-
-        public static Dictionary<string, ShipType> ShipTypes = new Dictionary<string, ShipType>();
-
-        public ShipType(string i, string n, ShipClass sc, int a, int s, int r, int mc, int me, int mw, int upk)
+        public static readonly int STATUS_INVALID=-1;
+        public static readonly int STATUS_DESTROYED=0;
+        public static readonly int STATUS_DISABLED=1;
+        public static readonly int STATUS_DEGRADED=2;
+        public static readonly int STATUS_EFFECTIVE=3;
+        public Ship Ship;
+        public Pilot Pilot;
+        public int OperationalStatus;
+        public CombatUnit()
         {
-            rarity = r;
-            armor = a;
-            structure = s;
-            identifier = i;
-            name = n;
-            shipclass = sc;
-            modCpu = mc;
-            modWep = mw;
-            modEng = me;
-            Upkeep = upk;
-            if (ShipTypes.GetValueOrDefault(this.identifier, null) == null)
+            Ship=null;
+            Pilot=null;
+            OperationalStatus=STATUS_INVALID;
+        }
+        public int UpdateStatus()
+        {
+            if(Ship == null || Pilot == null)
             {
-                ShipTypes.Add(this.identifier, this);
+                OperationalStatus = STATUS_INVALID;
+            } 
+            else
+            {
+                OperationalStatus = STATUS_EFFECTIVE;
             }
+            return OperationalStatus;
         }
     }
 }

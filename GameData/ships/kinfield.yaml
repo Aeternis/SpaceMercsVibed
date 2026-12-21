@@ -1,0 +1,31 @@
+- Identifier: KNF-EV1
+  Name: Kinfield Ev1
+  Manufacturer: Rahl Hegemony Navy
+  HullTypeStr: Yacht
+  Rarity: 10
+  TotalArmor: 24
+  TotalStructure: 24
+  CpuMod: 2
+  EngMod: 2
+  WepMod: 2
+  Upkeep: 530
+  Modules: []
+  TypeQuirks: []
+  DefaultWeapons:
+    - Target Painter
+
+- Identifier: KNF-EV3
+  Name: Kinfield Ev3
+  Manufacturer: Rahl Hegemony Navy
+  HullTypeStr: Yacht
+  Rarity: 2
+  TotalArmor: 24
+  TotalStructure: 30
+  CpuMod: 2
+  EngMod: 2
+  WepMod: 2
+  Upkeep: 630
+  Modules: []
+  TypeQuirks: []
+  DefaultWeapons: 
+    - Target Painter

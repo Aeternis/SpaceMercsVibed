@@ -15,20 +15,17 @@ namespace SpaceMercsVibed
         public List<CardTemplate> CardTemplates;
         public List<GameEvent> Events;
         public List<GameEvent> EventsDeck;
-        public Generator(Random r, List<MissionTemplate> missions, List<GameEvent> events, List<CardTemplate> cards, List<ShipType> ships)
+        public Generator(Random r, List<MissionTemplate> missions, List<GameEvent> events, List<CardTemplate> cards, List<ShipType> ships, List<ShipWeapon> weapons)
         {
             seed = r;
             MissionTemplates = missions;
             Events = events;
             CardTemplates = cards;
-
+            HullType.PopulateHullTypes();
+            WeaponEffectDictionary.PopulateWeaponEffects(seed);
             foreach(CardTemplate template in CardTemplates)
             {
                 CardTemplate.AllCardTemplates.Add(template.Name, template);
-                //foreach(CardChoice choice in template.CardChoices)
-                //{
-                //    CardChoice.AllCardChoices.Add(choice.Text, choice);
-                //}
             }
             foreach(MissionTemplate template in MissionTemplates)
             {
@@ -38,13 +35,21 @@ namespace SpaceMercsVibed
             {
                 GameEvent.AllGameEvents.Add(gameEvent.Title, gameEvent);
             }
-            foreach(GameEvent gameEvent in Events)
+            foreach(ShipWeapon weapon in weapons)
             {
-                GameEvent.AllGameEvents.Add(gameEvent.Title, gameEvent);
+                foreach(string effectName in weapon.EffectStrings)
+                {
+                    weapon.WeaponEffects.Add(WeaponEffectDictionary.WeaponEffects[effectName]);
+                }
+                ShipWeapon.AllWeapons.Add(weapon.Name, weapon);
             }
             foreach(ShipType shiptype in ships)
             {
                 shiptype.HullType = HullType.AllHullTypes[shiptype.HullTypeStr];
+                foreach(string weaponName in shiptype.DefaultWeapons)
+                {
+                    shiptype.Weapons.Add(ShipWeapon.AllWeapons[weaponName]);
+                }
                 ShipType.AllShipTypes.Add(shiptype.Identifier, shiptype);
             }
 
