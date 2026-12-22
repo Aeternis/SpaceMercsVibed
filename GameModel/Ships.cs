@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Net.Http.Headers;
 using System.Numerics;
 using System.Reflection;
 using System.Runtime.ConstrainedExecution;
@@ -12,16 +13,16 @@ namespace SpaceMercsVibed
     public class ShipComponent
     {
         public String Name;
+        public Ship PartOf;
         public int Slots;
-        public int WeaonHardpoints;
+        public int WeaponHardpoints;
         public int MunitionHardpoints;
         public int Armor;
         public int MaxArmor;
         public int Structure;
         public int MaxStructure;
-        List<Module> Modules;
-        List<ShipWeapon> Weapons;
-
+        public List<ShipModule> Modules;
+        public List<ShipWeapon> Weapons;
         public ShipComponent(string name, int slots)
         {
             Name=name;
@@ -29,12 +30,14 @@ namespace SpaceMercsVibed
             Modules = new();
             Weapons=new();
         }
-        public ShipComponent(ShipComponent template, int armor, int structure, List<Module> modules, List<ShipWeapon> weapons)
+        public ShipComponent(ShipComponent template, int armor, int structure, List<ShipModule> modules, List<ShipWeapon> weapons)
         {
             Name=template.Name;
             Slots=template.Slots;
+            Armor = armor;
+            Structure = structure;
             Modules=new();
-            foreach(Module m in modules)
+            foreach(ShipModule m in modules)
             {
                 Modules.Add(m);
             }
@@ -64,16 +67,24 @@ namespace SpaceMercsVibed
 
         public static void PopulateHullTypes()
         {
+            AllHullTypes.Clear();
             HullType _scout = new HullType("Scout", '△', 4, 10, 9, 11, 6, 1, 1, 1);
             HullType _explorer = new HullType("Explorer", '◇', 5, 9, 10, 8, 8, 2, 2, 1);
             HullType _yacht = new HullType("Yacht", '▯', 6, 8, 10, 10, 6, 1, 1, 2);
         }
 
-        public HullType(string name, char symbol, int components, int slots, int cpu, int eng, int wep, int weaponsize, int weaponslots, int munitionSlots)
+        public HullType(string name, char symbol, int components, int slots, int cpu, int eng, int wep, int weaponsize, int weaponslots, int munitionslots)
         {
             Name=name;
             NumComponents = components;
             componentConfig = new List<ShipComponent>();
+            baseCpu = cpu;
+            baseEng = eng;
+            baseWep = wep;
+            munitionSlots = munitionslots;
+            weaponSlots = weaponslots;
+            weaponSize = weaponsize;
+            Symbol = symbol;
             switch(NumComponents)
             {
                 case 3: 
@@ -99,8 +110,8 @@ namespace SpaceMercsVibed
                     componentConfig.Add(new ShipComponent("Starboard Bow", slots));
                     componentConfig.Add(new ShipComponent("Port Wing", slots));
                     componentConfig.Add(new ShipComponent("Starboard Wing", slots));
-                    componentConfig.Add(new ShipComponent("Port Stern", slots));
-                    componentConfig.Add(new ShipComponent("Starboard Stern", slots));
+                    componentConfig.Add(new ShipComponent("Main Hull", slots));
+                    componentConfig.Add(new ShipComponent("Stern Hull", slots));
                     break;
                 default:
                     componentConfig.Add(new ShipComponent("Hull", slots));
@@ -123,30 +134,82 @@ namespace SpaceMercsVibed
     }    
     public class ShipModule
     {
+        public String Name;
+        public ShipComponent InstalledLocation = null;
+        int CpuCost = 0;
+        int EngCost = 0;
+        int WepCost = 0;
+        int CritPips = 1;
+        int CriticalHits = 0;
+        bool Removable = false;
+        bool Optional = false;
+        bool Broken = false;
+        List<string> Tags = new();
+        List<string> OnInstall = new();
+        List<string> OnRemove = new();
+        List<string> OnCrit = new();
+        List<string> OnDestroy = new();
+
+
+        public static Dictionary<string, ShipModule> AllShipModules = new Dictionary<string, ShipModule>();
         
-        public void Install(Ship s)
+        public ShipModule()
         {
-            
+            this.Name = "Broken Module";
         }
-        public void Remove(Ship s)
+
+        public ShipModule Clone()
         {
-            
+            ShipModule sm = new();
+            sm.Name = this.Name;
+            sm.InstalledLocation = null;
+            sm.Removable = this.Removable;
+            sm.Optional = this.Optional;
+            sm.CritPips = this.CritPips;
+            sm.CriticalHits = 0;
+            sm.Broken = false;
+            sm.CpuCost = this.CpuCost;
+            sm.EngCost = this.EngCost;
+            return sm;
+        }
+
+        public void Install(ShipComponent sc)
+        {
+            this.InstalledLocation = sc;
+        }
+        public void Remove()
+        {
+            this.InstalledLocation = null;
+        }
+        public void Crit()
+        {
+            this.CriticalHits += 1;
+            if(this.CriticalHits >= this.CritPips) {
+                this.Destroy();
+            }
+        }
+        public void Destroy()
+        {
+            this.Broken = true;
+        }
+        public String DisplayName()
+        {
+            if(this.CriticalHits != 0)
+            {
+                return "[!] "+this.Name+" CRIT: "+this.CriticalHits+"/"+this.CritPips;
+            }else {
+                return this.Name;
+            }
         }
     }
     public class ShipWeaponType
     {
-        public string Name;
+        public string Name = "";
 
-        public static ShipWeaponType TYPE_BEAM = new ShipWeaponType("Beam");
-        public static ShipWeaponType TYPE_KINETIC = new ShipWeaponType("Kinetic");
-        public static ShipWeaponType TYPE_PLASMA = new ShipWeaponType("Beam");
-        public static ShipWeaponType TYPE_ROCKET = new ShipWeaponType("Beam");
-
+        public Boolean Ammo = false;
         public static Dictionary<string, ShipWeaponType> AllWeaponTypes = new Dictionary<string, ShipWeaponType>();
-        public ShipWeaponType(string name)
+        public ShipWeaponType()
         {
-            Name=name;
-            AllWeaponTypes.Add(name, this);
         }
     }
     public class ShipWeapon
@@ -157,6 +220,9 @@ namespace SpaceMercsVibed
         public int Range;
         public int Rarity;
         public int Ammunition;
+        public ShipWeaponType WeaponType;
+
+        public string TypeStr = "";
         public List<string> EffectStrings;
         public List<Action<CombatUnit>> WeaponEffects;
         public List<string> Tags;
@@ -168,9 +234,34 @@ namespace SpaceMercsVibed
             Tags = new List<string>();
             EffectStrings = new List<string>();
             WeaponEffects = new List<Action<CombatUnit>>();
+            Damage=1;
             Range=1;
             SizeClass=1;
             Ammunition=-1;
+        }
+        public ShipWeapon Clone()
+        {
+            ShipWeapon cl = new();
+            cl.Name = this.Name;
+            cl.WeaponType = this.WeaponType;
+            cl.Ammunition = this.Ammunition;
+            cl.Damage = this.Damage;
+            cl.Range = this.Range;
+            cl.SizeClass = this.SizeClass;
+            cl.Tags = new List<string>();
+            cl.EffectStrings = new List<string>();
+            cl.WeaponEffects = new List<Action<CombatUnit>>();
+
+            return cl;
+        }
+        public String DisplayName()
+        {
+            String ammoStr = "";
+            if(this.Ammunition != -1)
+            {
+                ammoStr = "["+this.Ammunition+"/"+this.Ammunition+"]";
+            }
+            return this.Name + ammoStr + " - Size " + this.SizeClass;
         }
     }
     public class ShipType
@@ -181,8 +272,8 @@ namespace SpaceMercsVibed
         public int Rarity;   
         public HullType HullType;
         public string HullTypeStr;
-        public int Armor = 0;
-        public int Structure = 0;
+        public int TotalArmor = 0;
+        public int TotalStructure = 0;
         public int CpuMod = 0;
         public int WepMod = 0;
         public int EngMod = 0;
@@ -190,6 +281,7 @@ namespace SpaceMercsVibed
 
         public List<ShipQuirk> TypeQuirks;
         public List<string> DefaultWeapons;
+        public List<string> DefaultModules;
         public List<ShipWeapon> Weapons;
         public List<ShipModule> Modules;
 
@@ -201,12 +293,13 @@ namespace SpaceMercsVibed
             TypeQuirks = new List<ShipQuirk>();
             Modules = new List<ShipModule>();
             DefaultWeapons = new List<string>();
+            DefaultModules = new List<string>();
         }
         public ShipType(string i, string n, HullType sc, int a, int s, int r, int mc, int me, int mw, int upk)
         {
             Rarity = r;
-            Armor = a;
-            Structure = s;
+            TotalArmor = a;
+            TotalStructure = s;
             Identifier = i;
             Name = n;
             HullType = sc;
@@ -214,6 +307,7 @@ namespace SpaceMercsVibed
             WepMod = mw;
             EngMod = me;
             DefaultWeapons = new List<string>();
+            DefaultModules = new List<string>();
             Weapons = new List<ShipWeapon>();
             TypeQuirks = new List<ShipQuirk>();
             Modules = new List<ShipModule>();
@@ -234,17 +328,13 @@ namespace SpaceMercsVibed
             modules = new List<ShipModule>();
         }
     }
-    public class Module 
-    {
-
-    }
 
     public class Ship
     {
-        public string Identifier;
-        public string Name;
-        public int TotalArmor = 0;
-        public int TotalStructure = 0;
+        public string Identifier = "NA-X";
+        public string Name = "NA";
+        public char Symbol = '?';
+        public int Shielding = 0;
         public int WeaponPower = 0;
         public int ComputerPower = 0;
         public int EnginePower = 0;
@@ -253,16 +343,30 @@ namespace SpaceMercsVibed
         public int MaxEnginePower = 0;
         public int Upkeep = 0;
 
-        public Dictionary<String, ShipComponent> components;
+        public Dictionary<ShipWeaponType, double> Resistances = new Dictionary<ShipWeaponType, double>();
+        public List<ShipComponent> components;
         public HullType ShipClass = null;
-
-        public Ship(string identifier, string name, int armor, int structure, HullType shipclass, int cpu, int eng, int wep, int upkeep)
+        public List<ShipWeapon> AvailableWeapons()
+        {
+            List<ShipWeapon> weapons = new();
+            foreach(ShipComponent c in this.components)
+            {
+                foreach(ShipWeapon w in c.Weapons)
+                {
+                    weapons.Add(w);
+                }
+            }
+            return weapons;
+        }
+        public String DisplayName()
+        {
+            return this.Symbol + " " + this.Name + " " + this.Identifier;
+        }
+        public Ship(string identifier, string name, int armor, int structure, ShipType shipclass, int cpu, int eng, int wep, int upkeep)
         {
             Identifier = identifier;
             Name = name;
-            TotalArmor = armor;
-            TotalStructure = structure;
-            ShipClass = shipclass;
+            ShipClass = shipclass.HullType;
             WeaponPower = wep;
             ComputerPower = cpu;
             EnginePower = eng;
@@ -270,11 +374,31 @@ namespace SpaceMercsVibed
             MaxComputerPower = cpu;
             MaxEnginePower = eng;
             Upkeep = upkeep;
-            components = new Dictionary<String, ShipComponent>();
-            foreach(ShipComponent i in shipclass.componentConfig)
+            components = new List<ShipComponent>();
+            Symbol = shipclass.HullType.Symbol;
+            foreach(ShipComponent i in shipclass.HullType.componentConfig)
             {
-                ShipComponent c = new ShipComponent(i, armor/shipclass.NumComponents, structure/shipclass.NumComponents, [], []);
-                components.Add(i.Name, c);
+                ShipComponent c = new ShipComponent(i, armor/shipclass.HullType.NumComponents, structure/shipclass.HullType.NumComponents, [], []);
+                c.PartOf = this;
+                components.Add(c);
+            }
+            foreach(String dw in shipclass.DefaultWeapons)
+            {
+                String[] weaponConfig = dw.Split("|");
+                int componentIndex = 0;
+                componentIndex = Int32.Parse(weaponConfig[1]);
+
+                ShipWeapon w = ShipWeapon.AllWeapons[weaponConfig[0]].Clone();
+                components[componentIndex].Weapons.Add(w);
+            }
+            foreach(String mod in shipclass.DefaultModules)
+            {
+                String[] moduleConfig = mod.Split("|");
+                int componentIndex = 0;
+                componentIndex = Int32.Parse(moduleConfig[1]);
+
+                ShipModule m = ShipModule.AllShipModules[moduleConfig[0]].Clone();
+                components[componentIndex].Modules.Add(m);
             }
 
         }
@@ -282,8 +406,6 @@ namespace SpaceMercsVibed
         {
             Identifier=s.Identifier;
             Name=s.Name;
-            TotalArmor=s.Armor;
-            TotalStructure=s.Structure;
             ShipClass=s.HullType;
             ComputerPower=s.HullType.baseCpu+s.CpuMod;
             EnginePower=s.HullType.baseEng+s.EngMod;
@@ -293,10 +415,31 @@ namespace SpaceMercsVibed
             MaxWeaponPower=WeaponPower;
             Upkeep=s.Upkeep;
             components = new();
+            Resistances = new();
             foreach(ShipComponent i in ShipClass.componentConfig)
             {
-                ShipComponent c = new ShipComponent(i, TotalArmor/ShipClass.NumComponents, TotalStructure/ShipClass.NumComponents, [], []);
-                components.Add(i.Name, c);
+                ShipComponent c = new ShipComponent(i, s.TotalArmor/ShipClass.NumComponents, s.TotalStructure/ShipClass.NumComponents, [], []);
+                c.PartOf = this;
+                components.Add(c);
+            }
+            foreach(String dw in s.DefaultWeapons)
+            {
+                String[] weaponConfig = dw.Split("|");
+                int componentIndex = 0;
+                componentIndex = Int32.Parse(weaponConfig[1]);
+
+                ShipWeapon w = ShipWeapon.AllWeapons[weaponConfig[0]].Clone();
+                components[componentIndex].Weapons.Add(w);
+            }
+            foreach(String mod in s.DefaultModules)
+            {
+                String[] moduleConfig = mod.Split("|");
+                int componentIndex = 0;
+                componentIndex = Int32.Parse(moduleConfig[1]);
+
+                ShipModule m = ShipModule.AllShipModules[moduleConfig[0]].Clone();
+                components[componentIndex].Modules.Add(m);
+                m.Install(components[componentIndex]);
             }
         }
     }

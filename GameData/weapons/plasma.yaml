@@ -2,6 +2,7 @@
   SizeClass: 1
   Damage: 1
   Range: 3
+  TypeStr: Plasma
   Rarity: 30
   Ammunition: -1
   EffectStrings:
@@ -13,9 +14,21 @@
   SizeClass: 2
   Damage: 2
   Range: 3
+  TypeStr: Plasma
   Rarity: 10
   Ammunition: -1
   EffectStrings:
     - Standard Ion
   Tags:
     - ION
+    
+- Name: Pulse Cannon
+  SizeClass: 2
+  Damage: 4
+  Range: 1
+  TypeStr: Plasma
+  Rarity: 10
+  Ammunition: -1
+  EffectStrings:
+    - Variable Damage
+  Tags: []

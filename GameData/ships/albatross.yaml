@@ -12,8 +12,13 @@
   Modules: []
   TypeQuirks: []
   DefaultWeapons:
-    - Combat Laser
-    - Mining Laser
+    - Combat Laser|2
+    - Mining Laser|3
+  DefaultModules:
+    - Advanced Sensors|0
+    - Crew Cabin|1
+    - Compact Gravitic Drive|2
+    - Extended Sensor Suite|1
 
 - Identifier: ABT-A2
   Name: Albatross Mk. II
@@ -29,5 +34,10 @@
   Modules: []
   TypeQuirks: []
   DefaultWeapons: 
-    - Combat Laser
-    - Mining Laser
+    - Combat Laser|2
+    - Mining Laser|3
+  DefaultModules:
+    - Advanced Sensors|0
+    - Crew Cabin|1
+    - Compact Gravitic Drive|2
+    - Extended Sensor Suite|1

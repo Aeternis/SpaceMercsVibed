@@ -126,9 +126,7 @@ namespace SpaceMercsVibed
                     Color color = selected ? Color.Yellow : Color.LightGray;
                     string prefix = selected ? "> " : "  ";
 
-                    string displayName = string.IsNullOrEmpty(ships[i].Name) 
-                        ? ships[i].Identifier 
-                        : ships[i].Name;
+                    string displayName = ships[i].DisplayName();
 
                     spriteBatch.DrawString(_fonts[1], prefix + displayName,
                         new Vector2(leftX, listStartY + i * 32), color);
@@ -145,21 +143,50 @@ namespace SpaceMercsVibed
             {
                 var ship = ships[_selectedIndex];
 
-                DrawStat(spriteBatch, "Name:", ship.Name, rightX, ref detailY);
+                DrawStat(spriteBatch, "Name:", ship.DisplayName(), rightX, ref detailY);
                 DrawStat(spriteBatch, "Identifier:", ship.Identifier, rightX, ref detailY);
 
                 detailY += 10;
+                string ArmorStr = "";
+                string StructureStr = "";
+                foreach(ShipComponent c in ship.components)
+                {
+                    if(ArmorStr.Length > 0) ArmorStr += " | ";
+                    ArmorStr += c.Armor;
+                    if(StructureStr.Length > 0) StructureStr += " | ";
+                    StructureStr += c.Structure;
+                }
 
-                DrawStat(spriteBatch, "Armor:", $"{ship.TotalArmor}", rightX, ref detailY);
-                DrawStat(spriteBatch, "Structure:", $"{ship.TotalStructure}", rightX, ref detailY);
+                DrawStat(spriteBatch, "Armor:", $"{ArmorStr}", rightX, ref detailY);
+                DrawStat(spriteBatch, "Structure:", $"{StructureStr}", rightX, ref detailY);
 
                 detailY += 10;
 
-                DrawStat(spriteBatch, "Weapon Power:", $"{ship.WeaponPower} / {ship.MaxWeaponPower}", rightX, ref detailY);
-                DrawStat(spriteBatch, "Computer Power:", $"{ship.ComputerPower} / {ship.MaxComputerPower}", rightX, ref detailY);
-                DrawStat(spriteBatch, "Engine Power:", $"{ship.EnginePower} / {ship.MaxEnginePower}", rightX, ref detailY);
+                DrawStat(spriteBatch, "POOLS:", $"WEP: {ship.WeaponPower} / {ship.MaxWeaponPower} | ENG: {ship.EnginePower} / {ship.MaxEnginePower} | CPU: {ship.ComputerPower} / {ship.MaxComputerPower}", rightX, ref detailY);
 
-                // Later we can show components, ship class, etc. here
+                detailY += 20;
+
+                DrawSubHeader(spriteBatch, "---- COMPONENTS ---- ", rightX, ref detailY);
+                foreach (ShipComponent c in ship.components)
+                {
+                    DrawStat(spriteBatch, c.Name, "", rightX, ref detailY);
+                    detailY += 10;
+                    if(c.Weapons.Count + c.Modules.Count == 0)
+                    {
+                        DrawStat(spriteBatch, "-", "(NO EQUIPMENT)", rightX+3, ref detailY);
+                    } else
+                    { 
+                        foreach (ShipWeapon w in c.Weapons)
+                        {
+                            DrawStat(spriteBatch, "-", w.DisplayName(), rightX+3, ref detailY);   
+                        }
+                        foreach (ShipModule m in c.Modules)
+                        {
+                            DrawStat(spriteBatch, "-", m.DisplayName(), rightX+3, ref detailY);      
+                        }
+                    }
+                }
+
             }
             else
             {
@@ -192,6 +219,11 @@ namespace SpaceMercsVibed
         {
             sb.DrawString(_fonts[1], label, new Vector2(x, y), Color.Gray);
             sb.DrawString(_fonts[1], value, new Vector2(x + 180, y), Color.White);
+            y += 32;
+        }
+        private void DrawSubHeader(SpriteBatch sb, string label, int x, ref int y)
+        {
+            sb.DrawString(_fonts[1], label, new Vector2(x, y), Color.Gray);
             y += 32;
         }
     }

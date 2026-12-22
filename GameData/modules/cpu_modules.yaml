@@ -1,0 +1,27 @@
+- Name: "Extended Sensor Suite"
+  CpuCost: 2
+  EngCost: 0
+  WepCost: 0
+  CritPips: 2
+  Removable: true
+  Optional: true
+  Tags: 
+    - SENSORS
+  OnInstall: []
+  OnRemove: []
+  OnCrit: []
+  OnDestroy: []
+
+- Name: "IFF Jammer"
+  CpuCost: 1
+  EngCost: 0
+  WepCost: 0
+  CritPips: 2
+  Removable: true
+  Optional: true
+  Tags: 
+    - JAMMER
+  OnInstall: []
+  OnRemove: []
+  OnCrit: []
+  OnDestroy: []

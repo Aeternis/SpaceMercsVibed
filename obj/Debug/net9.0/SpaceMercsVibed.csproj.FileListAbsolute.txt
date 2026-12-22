@@ -135,3 +135,11 @@ c:\Users\micha\Documents\SpaceMercsVibed\bin\Debug\net9.0\GameData\ships\kinfiel
 c:\Users\micha\Documents\SpaceMercsVibed\bin\Debug\net9.0\GameData\ships\seax.yaml
 c:\Users\micha\Documents\SpaceMercsVibed\bin\Debug\net9.0\GameData\weapons\lasers.yaml
 c:\Users\micha\Documents\SpaceMercsVibed\bin\Debug\net9.0\GameData\weapons\plasma.yaml
+c:\Users\micha\Documents\SpaceMercsVibed\bin\Debug\net9.0\GameData\modules\cockpit_modules.yaml
+c:\Users\micha\Documents\SpaceMercsVibed\bin\Debug\net9.0\GameData\modules\engine_modules.yaml
+c:\Users\micha\Documents\SpaceMercsVibed\bin\Debug\net9.0\GameData\modules\sensor_modules.yaml
+c:\Users\micha\Documents\SpaceMercsVibed\bin\Debug\net9.0\GameData\modules\cpu_modules.yaml
+c:\Users\micha\Documents\SpaceMercsVibed\bin\Debug\net9.0\GameData\modules\eng_modules.yaml
+c:\Users\micha\Documents\SpaceMercsVibed\bin\Debug\net9.0\GameData\modules\wep_modules.yaml
+c:\Users\micha\Documents\SpaceMercsVibed\bin\Debug\net9.0\GameData\weapon_types\weapon_types.yaml
+c:\Users\micha\Documents\SpaceMercsVibed\bin\Debug\net9.0\GameData\modules\generic_modules.yaml

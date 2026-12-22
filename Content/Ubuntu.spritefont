@@ -37,6 +37,12 @@ with.
         <Start>&#32;</Start>  
         <End>&#256;</End>    
       </CharacterRegion>
+
+      <!-- Geometric Shapes (U+25A0–U+25FF) -->
+      <CharacterRegion>
+        <Start>&#9632;</Start>
+        <End>&#9727;</End>
+      </CharacterRegion>
     </CharacterRegions>
 
   </Asset>

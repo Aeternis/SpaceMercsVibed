@@ -1,0 +1,11 @@
+- Name: Beam
+  Ammo: False
+
+- Name: Kinetic
+  Ammo: False
+
+- Name: Plasma
+  Ammo: False
+
+- Name: Rocket
+  Ammo: True

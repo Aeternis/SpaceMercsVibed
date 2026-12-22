@@ -15,7 +15,7 @@ namespace SpaceMercsVibed
         public List<CardTemplate> CardTemplates;
         public List<GameEvent> Events;
         public List<GameEvent> EventsDeck;
-        public Generator(Random r, List<MissionTemplate> missions, List<GameEvent> events, List<CardTemplate> cards, List<ShipType> ships, List<ShipWeapon> weapons)
+        public Generator(Random r, List<MissionTemplate> missions, List<GameEvent> events, List<CardTemplate> cards, List<ShipType> ships, List<ShipWeaponType> weapon_types, List<ShipWeapon> weapons, List<ShipModule> modules)
         {
             seed = r;
             MissionTemplates = missions;
@@ -23,6 +23,13 @@ namespace SpaceMercsVibed
             CardTemplates = cards;
             HullType.PopulateHullTypes();
             WeaponEffectDictionary.PopulateWeaponEffects(seed);
+            CardTemplate.AllCardTemplates.Clear();
+            MissionTemplate.AllMissionTemplates.Clear();
+            GameEvent.AllGameEvents.Clear();
+            ShipWeapon.AllWeapons.Clear();
+            ShipModule.AllShipModules.Clear();
+            ShipType.AllShipTypes.Clear();
+            ShipWeaponType.AllWeaponTypes.Clear();
             foreach(CardTemplate template in CardTemplates)
             {
                 CardTemplate.AllCardTemplates.Add(template.Name, template);
@@ -35,20 +42,32 @@ namespace SpaceMercsVibed
             {
                 GameEvent.AllGameEvents.Add(gameEvent.Title, gameEvent);
             }
+            foreach(ShipWeaponType weaponType in weapon_types)
+            {
+                ShipWeaponType.AllWeaponTypes.Add(weaponType.Name, weaponType);
+            }
             foreach(ShipWeapon weapon in weapons)
             {
+                weapon.WeaponType = ShipWeaponType.AllWeaponTypes[weapon.TypeStr];
+                weapon.WeaponEffects.Clear();
                 foreach(string effectName in weapon.EffectStrings)
                 {
                     weapon.WeaponEffects.Add(WeaponEffectDictionary.WeaponEffects[effectName]);
                 }
                 ShipWeapon.AllWeapons.Add(weapon.Name, weapon);
             }
+            foreach(ShipModule module in modules)
+            {
+                ShipModule.AllShipModules.Add(module.Name, module);
+            }
             foreach(ShipType shiptype in ships)
             {
                 shiptype.HullType = HullType.AllHullTypes[shiptype.HullTypeStr];
-                foreach(string weaponName in shiptype.DefaultWeapons)
+                shiptype.Weapons.Clear();
+                foreach(string weaponRecord in shiptype.DefaultWeapons)
                 {
-                    shiptype.Weapons.Add(ShipWeapon.AllWeapons[weaponName]);
+                    string[] weaponRecordSplit = weaponRecord.Split("|");
+                    shiptype.Weapons.Add(ShipWeapon.AllWeapons[weaponRecordSplit[0]]);
                 }
                 ShipType.AllShipTypes.Add(shiptype.Identifier, shiptype);
             }
@@ -126,7 +145,7 @@ namespace SpaceMercsVibed
             
             chosenType = allShipsByWeight[selection];
             
-            return new Ship(chosenType.Identifier, chosenType.Name, chosenType.Armor, chosenType.Structure, chosenType.HullType, chosenType.CpuMod + chosenType.HullType.baseCpu,  chosenType.EngMod + chosenType.HullType.baseEng,  chosenType.WepMod + chosenType.HullType.baseWep, chosenType.Upkeep);        }
+            return new Ship(chosenType.Identifier, chosenType.Name, chosenType.TotalArmor, chosenType.TotalStructure, chosenType, chosenType.CpuMod + chosenType.HullType.baseCpu,  chosenType.EngMod + chosenType.HullType.baseEng,  chosenType.WepMod + chosenType.HullType.baseWep, chosenType.Upkeep);        }
     }
 
     public class CardTemplate

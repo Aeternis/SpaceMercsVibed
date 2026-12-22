@@ -12,7 +12,12 @@
   Modules: []
   TypeQuirks: []
   DefaultWeapons:
-    - Ion Pulse
+    - Ion Pulse|2
+  DefaultModules:
+    - Basic Sensors|0
+    - Small Cockpit|0
+    - Compact Ion Stream Drive|1
+    - Hyperagility Thrusters|1
 
 - Identifier: SX-EM2
   Name: Seax M.2
@@ -28,4 +33,9 @@
   Modules: []
   TypeQuirks: []
   DefaultWeapons:
-    - Ion Pulse
+    - Ion Pulse|2
+  DefaultModules:
+    - Basic Sensors|0
+    - Small Cockpit|0
+    - Compact Ion Stream Drive|1
+    - Hyperagility Thrusters|1

@@ -13,7 +13,7 @@ namespace SpaceMercsVibed
         private SpriteFont[] _fonts;
 
 
-        // Current active screen
+        // Current active screen 
         private IScreen _currentScreen;
 
         public SpaceMercsGame()
@@ -21,8 +21,8 @@ namespace SpaceMercsVibed
             _graphics = new GraphicsDeviceManager(this);
             
             // Set your desired window size here
-            _graphics.PreferredBackBufferWidth = 1280;   // Width
-            _graphics.PreferredBackBufferHeight = 720;   // Height
+            _graphics.PreferredBackBufferWidth = 1400;   // Width
+            _graphics.PreferredBackBufferHeight = 1024;   // Height
             
             // Optional but often needed, especially on DesktopGL
             _graphics.ApplyChanges();

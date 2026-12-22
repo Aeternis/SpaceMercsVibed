@@ -13,6 +13,7 @@ namespace SpaceMercsVibed
         public static void PopulateSideEffects(Random seed)
         {
             Seed = seed;
+            CompanyLevelEffects.Clear();
             CompanyLevelEffects.Add("None", null);
             CompanyLevelEffects.Add("Low Reward", LowCreditReward);
             CompanyLevelEffects.Add("High Reward", HighCreditReward);
@@ -44,9 +45,11 @@ namespace SpaceMercsVibed
 
         public static void PopulateWeaponEffects(Random seed)
         {
+            WeaponEffects.Clear();
             WeaponEffects.Add("Weak Ion", WeakIonPulse);
             WeaponEffects.Add("Standard Ion", StandardIonPulse);
             WeaponEffects.Add("Mark Target", MarkTarget);
+            WeaponEffects.Add("Variable Damage", VariableDamage);
         }
         private static void WeakIonPulse(CombatUnit s)
         {
@@ -58,6 +61,10 @@ namespace SpaceMercsVibed
         }
         
         private static void MarkTarget(CombatUnit s)
+        {
+            
+        }
+        private static void VariableDamage(CombatUnit s)
         {
             
         }

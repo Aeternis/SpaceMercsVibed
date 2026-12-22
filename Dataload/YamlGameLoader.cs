@@ -80,7 +80,10 @@ namespace SpaceMercsVibed
         public static List<CardTemplate>     LoadMissionCards(string dir)     => LoadAllFromDirectory<CardTemplate>(dir);
         public static List<MissionTemplate> LoadMissionTemplates(string dir) => LoadAllFromDirectory<MissionTemplate>(dir);
 
+        public static List<ShipWeaponType> LoadShipWeaponTypes(string dir) => LoadAllFromDirectory<ShipWeaponType>(dir);
         public static List<ShipWeapon> LoadShipWeapons(string dir) => LoadAllFromDirectory<ShipWeapon>(dir);
+        public static List<ShipModule> LoadShipModules(string dir) => LoadAllFromDirectory<ShipModule>(dir);
+
         public static List<ShipType> LoadShipTypes(string dir) => LoadAllFromDirectory<ShipType>(dir);
     }
 }

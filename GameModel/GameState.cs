@@ -49,6 +49,10 @@ namespace SpaceMercsVibed
         public List<Pilot> DeployedPilots = new List<Pilot>();
         public List<Ship> Ships = new List<Ship>();
         public List<Ship> DeployedShips = new List<Ship>();
+
+        public List<ShipWeapon> WeaponInventory = new List<ShipWeapon>();
+        public List<ShipModule> ModuleInventory = new List<ShipModule>();
+
         public List<Mission> Missions = new List<Mission>();
 
         public List<GameEvent> pastEvents = new List<GameEvent>();

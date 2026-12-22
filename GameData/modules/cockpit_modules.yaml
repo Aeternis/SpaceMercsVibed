@@ -1,0 +1,39 @@
+- Name: "Small Cockpit"
+  CpuCost: 0
+  EngCost: 0
+  WepCost: 0
+  CritPips: 1
+  Removable: false
+  Optional: false
+  Tags: []
+  OnInstall: []
+  OnRemove: []
+  OnCrit: []
+  OnDestroy: []
+
+- Name: "Standard Cockpit"
+  CpuCost: 0
+  EngCost: 0
+  WepCost: 0
+  CritPips: 2
+  Removable: false
+  Optional: false
+  Tags: []
+  OnInstall: []
+  OnRemove: []
+  OnCrit: []
+  OnDestroy: []
+
+- Name: "Crew Cabin"
+  CpuCost: 1
+  EngCost: 0
+  WepCost: 0
+  CritPips: 3
+  Removable: false
+  Optional: false
+  Tags: 
+    - EXTENDED_OPS
+  OnInstall: []
+  OnRemove: []
+  OnCrit: []
+  OnDestroy: []

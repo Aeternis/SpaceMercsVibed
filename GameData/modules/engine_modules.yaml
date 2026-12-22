@@ -1,0 +1,40 @@
+- Name: "Compact Gravitic Drive"
+  CpuCost: 0
+  EngCost: 0
+  WepCost: 0
+  CritPips: 2
+  Removable: false
+  Optional: false
+  Tags: []
+  OnInstall: []
+  OnRemove: []
+  OnCrit: []
+  OnDestroy: []
+
+- Name: "Compact Ion Stream Drive"
+  CpuCost: 0
+  EngCost: 2
+  WepCost: 0
+  CritPips: 2
+  Removable: false
+  Optional: false
+  Tags:
+    - STEALTH
+  OnInstall: []
+  OnRemove: []
+  OnCrit: []
+  OnDestroy: []
+
+- Name: "Compact Reaction Drive"
+  CpuCost: 0
+  EngCost: 2
+  WepCost: 0
+  CritPips: 2
+  Removable: false
+  Optional: false
+  Tags:
+    - FUEL
+  OnInstall: []
+  OnRemove: []
+  OnCrit: []
+  OnDestroy: []

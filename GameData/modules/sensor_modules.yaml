@@ -1,0 +1,26 @@
+- Name: "Basic Sensors"
+  CpuCost: 0
+  EngCost: 0
+  WepCost: 0
+  CritPips: 2
+  Removable: false
+  Optional: false
+  Tags: []
+  OnInstall: []
+  OnRemove: []
+  OnCrit: []
+  OnDestroy: []
+
+- Name: "Advanced Sensors"
+  CpuCost: 1
+  EngCost: 0
+  WepCost: 0
+  CritPips: 2
+  Removable: false
+  Optional: false
+  Tags: 
+    - SENSORS
+  OnInstall: []
+  OnRemove: []
+  OnCrit: []
+  OnDestroy: []
