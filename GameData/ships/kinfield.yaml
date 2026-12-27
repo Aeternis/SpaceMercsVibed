@@ -12,12 +12,12 @@
   Modules: []
   TypeQuirks: []
   DefaultWeapons:
-    - Target Painter|0
+    - Target Painter|1
   DefaultModules:
     - Basic Sensors|1
     - Standard Cockpit|0
     - Compact Gravitic Drive|5
-    - IFF Jammer|1
+    - IFF Jammer|0
 
 - Identifier: KNF-EV3
   Name: Kinfield Ev3
@@ -33,9 +33,9 @@
   Modules: []
   TypeQuirks: []
   DefaultWeapons: 
-    - Target Painter|0
+    - Target Painter|1
   DefaultModules:
     - Basic Sensors|1
     - Standard Cockpit|0
     - Compact Gravitic Drive|5
-    - IFF Jammer|1
+    - IFF Jammer|0

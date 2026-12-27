@@ -12,8 +12,8 @@
   Modules: []
   TypeQuirks: []
   DefaultWeapons:
-    - Combat Laser|2
-    - Mining Laser|3
+    - Combat Laser|3
+    - Mining Laser|4
   DefaultModules:
     - Advanced Sensors|0
     - Crew Cabin|1
@@ -34,8 +34,8 @@
   Modules: []
   TypeQuirks: []
   DefaultWeapons: 
-    - Combat Laser|2
-    - Mining Laser|3
+    - Combat Laser|3
+    - Mining Laser|4
   DefaultModules:
     - Advanced Sensors|0
     - Crew Cabin|1

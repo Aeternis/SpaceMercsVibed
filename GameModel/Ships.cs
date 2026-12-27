@@ -141,6 +141,7 @@ namespace SpaceMercsVibed
         int WepCost = 0;
         int CritPips = 1;
         int CriticalHits = 0;
+        public int Rarity = 0;
         bool Removable = false;
         bool Optional = false;
         bool Broken = false;

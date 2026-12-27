@@ -84,15 +84,23 @@ namespace SpaceMercsVibed
 
                     if (IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space))
                     {
-                        var choice = card.Choices[_selectedChoice];
-                        if (choice.IsEnabled(company))
+                        if (card.ResolvedIndex < 0)
                         {
-                            // Trigger side effects (combat, ship damage/repair, etc.)
-                            choice.ChooseOption(company);
+                            var choice = card.Choices[_selectedChoice];
+                            if(choice.IsEnabled(company))
+                            {
+                                // Trigger side effects (combat, ship damage/repair, etc.)
+                                choice.ChooseOption(company);
 
-                            if(card.AdvancesDay) company.AdvanceDay(_game, _fonts);
+                                if(card.AdvancesDay) company.AdvanceDay(_game, _fonts);
 
+                                card.ResolvedIndex = _selectedChoice;
+                            }
+                        } 
+                        else
+                        {
                             // Advance to next card
+                            EffectRegistry.ClearRegistry();
                             company.ActiveMissionCard++;
 
                             // Check if mission is finished
@@ -115,10 +123,18 @@ namespace SpaceMercsVibed
         private void CompleteMission()
         {
             var company = _game.Company;
+            var reward = company.ActiveMission.Reward;
             if (company.ActiveMission == null) return;
 
             // Pay the player
             company.Credits += company.ActiveMission.Pay;
+            if(!reward.rewarded)
+            {
+                company.Credits += reward.credits;
+                company.WeaponInventory.AddRange(reward.weapons);
+                company.ModuleInventory.AddRange(reward.modules);
+                reward.rewarded = true;
+            }
 
             // Clear deployment
             company.DeployedShips.Clear();
@@ -185,45 +201,84 @@ namespace SpaceMercsVibed
             y += 45;
 
             // Card body text (simple wrapping would be nicer later)
-            sb.DrawString(_fonts[1], card.Text ?? "", new Vector2(left, y), Color.LightGray, 0f, Vector2.Zero, 0.95f, SpriteEffects.None, 0f);
-            y += 120;
-
-            // Choices
-            sb.DrawString(_fonts[0], "Options:", new Vector2(left, y), Color.White);
-            y += 40;
-
-            if (card.Choices == null || card.Choices.Count == 0)
+            if(card.ResolvedIndex >= 0)
             {
-                sb.DrawString(_fonts[1], "(No choices available)", new Vector2(left, y), Color.Gray);
-                return;
-            }
-            if (_game.Company.HasActiveEvent)
-            {
-                sb.DrawString(_fonts[0], "EVENT PENDING", new Vector2(80, 80), Color.OrangeRed);
-                sb.DrawString(_fonts[1], "Resolve the active event on the Bridge before continuing the mission.",
-                    new Vector2(80, 130), Color.LightGray);
-                // You can still draw the current mission card below in a dimmed style if you want
-                buttonsEnabled = false;
-            }
-            for (int i = 0; i < card.Choices.Count; i++)
-            {
-                var choice = card.Choices[i];
-                bool enabled = choice.IsEnabled(_game.Company) && buttonsEnabled;
-                bool selected = (i == _selectedChoice);
-
-                Color color;
-                if (!enabled)
-                    color = Color.DarkGray;
-                else if (selected)
-                    color = Color.Yellow;
-                else
-                    color = Color.LightGray;
-
-                string prefix = (selected && enabled) ? "> " : "  ";
-                string label = prefix + (choice.Text ?? "Option");
-
-                sb.DrawString(_fonts[1], label, new Vector2(left + 20, y), color);
+                string resolvedText = card.Choices[card.ResolvedIndex].getResolutionText();
+                sb.DrawString(_fonts[1], resolvedText ?? "", new Vector2(left, y), Color.LightGray, 0f, Vector2.Zero, 0.95f, SpriteEffects.None, 0f);
+                if(EffectRegistry.HasEffects())
+                {
+                    List<string> positiveEffects = EffectRegistry.GetRegistryEntries(EffectRegistry.POSITIVE_RESULT);
+                    List<string> neutralEffects = EffectRegistry.GetRegistryEntries(EffectRegistry.NEUTRAL_RESULT);
+                    List<string> negativeEffects = EffectRegistry.GetRegistryEntries(EffectRegistry.NEGATIVE_RESULT);
+                    int temp_y = y;
+                    
+                    foreach(string st in positiveEffects)
+                    {
+                        y+=25;
+                        sb.DrawString(_fonts[1], st ?? "", new Vector2(left+10, y), Color.LimeGreen, 0f, Vector2.Zero, 0.95f, SpriteEffects.None, 0f);
+                    }
+                    foreach(string st in neutralEffects)
+                    {
+                        y+=25;
+                        sb.DrawString(_fonts[1], st ?? "", new Vector2(left+10, y), Color.LightGray, 0f, Vector2.Zero, 0.95f, SpriteEffects.None, 0f);
+                    }
+                    foreach(string st in negativeEffects)
+                    {
+                        y+=25;
+                        sb.DrawString(_fonts[1], st ?? "", new Vector2(left+10, y), Color.Orange, 0f, Vector2.Zero, 0.95f, SpriteEffects.None, 0f);
+                    }
+                    y += 120 - y + temp_y;
+                }
+                else {
+                    y += 120;
+                }
+                Color confirmColor = Color.Yellow;
+                string confirmLabel = "> Continue";
+                sb.DrawString(_fonts[1], confirmLabel, new Vector2(left + 20, y), confirmColor);
                 y += 36;
+            }
+            else
+            {
+                sb.DrawString(_fonts[1], card.Text ?? "", new Vector2(left, y), Color.LightGray, 0f, Vector2.Zero, 0.95f, SpriteEffects.None, 0f);
+                y += 120;
+
+                // Choices
+                sb.DrawString(_fonts[0], "Options:", new Vector2(left, y), Color.White);
+                y += 40;
+            
+                if (card.Choices == null || card.Choices.Count == 0)
+                {
+                    sb.DrawString(_fonts[1], "(No choices available)", new Vector2(left, y), Color.Gray);
+                    return;
+                }
+                if (_game.Company.HasActiveEvent)
+                {
+                    sb.DrawString(_fonts[0], "EVENT PENDING", new Vector2(80, 80), Color.OrangeRed);
+                    sb.DrawString(_fonts[1], "Resolve the active event on the Bridge before continuing the mission.",
+                        new Vector2(80, 130), Color.LightGray);
+                    // You can still draw the current mission card below in a dimmed style if you want
+                    buttonsEnabled = false;
+                }
+                for (int i = 0; i < card.Choices.Count; i++)
+                {
+                    var choice = card.Choices[i];
+                    bool enabled = choice.IsEnabled(_game.Company) && buttonsEnabled;
+                    bool selected = (i == _selectedChoice);
+
+                    Color color;
+                    if (!enabled)
+                        color = Color.DarkGray;
+                    else if (selected)
+                        color = Color.Yellow;
+                    else
+                        color = Color.LightGray;
+
+                    string prefix = (selected && enabled) ? "> " : "  ";
+                    string label = prefix + (choice.Text ?? "Option");
+
+                    sb.DrawString(_fonts[1], label, new Vector2(left + 20, y), color);
+                    y += 36;
+                }
             }
         }
 
@@ -241,9 +296,21 @@ namespace SpaceMercsVibed
             sb.DrawString(_fonts[0], mission?.Name ?? "Operation", new Vector2(left, y), Color.White);
             y += 40;
 
-            sb.DrawString(_fonts[1], $"Payment received: {mission?.Pay ?? 0} credits", new Vector2(left, y), Color.LightGreen);
-            y += 50;
+            sb.DrawString(_fonts[1], $"Completion payment: {mission?.Pay ?? 0} credits", new Vector2(left, y), Color.LightGreen);
+            
+            List<string> rewardDisplay = mission.Reward.DisplayRewards();
+            if(rewardDisplay.Count > 0)
+            {
+                y += 25;
+                sb.DrawString(_fonts[1], $"Additional Rewards:", new Vector2(left, y), Color.LightBlue);
+            }
+            foreach(string st in rewardDisplay)
+            {
+                y += 25;
+                sb.DrawString(_fonts[1], st, new Vector2(left, y), Color.LightBlue);
+            }
 
+            y += 35;
             sb.DrawString(_fonts[1], "Deployed ships and pilots have returned to base.", new Vector2(left, y), Color.LightGray);
             y += 60;
 

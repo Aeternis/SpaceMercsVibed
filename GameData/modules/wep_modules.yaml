@@ -3,6 +3,7 @@
   EngCost: 0
   WepCost: 2
   CritPips: 2
+  Rarity: 10
   Removable: true
   Optional: true
   OnInstall: []

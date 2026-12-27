@@ -1,0 +1,38 @@
+- Name: Windfall1
+  Title: Drifting Hulk
+  Text: Your pilots report discovering a wrecked freighter drifting in the area of operations. Though it looks to have been torn apart by scavengers already, there may still be something of value remaining.
+  AdvancesDay: false
+  CardChoices:
+    - Text: Investigate the Wreck
+      ResolutionText: "Your squadron closes in to investigate. While most of the valuables are long gone, they do find one piece of usable technology."
+      SideEffects: 
+        - Gain Module
+    - Text: Ignore the Wreck
+      ResolutionText: ""
+      SideEffects: []
+
+- Name: Windfall2
+  Title: Drifting Wreck
+  Text: Your pilots report discovering the burnt out remains of a strike rig drifting in the area of operations. Though the craft is clearly unsalvageable, it may still hold something of value.
+  AdvancesDay: false
+  CardChoices:
+    - Text: Investigate the Wreck
+      ResolutionText: "Your squadron closes in to investigate, and finds one of the rig's weapons is still intact."
+      SideEffects: 
+        - Gain Weapon
+    - Text: Ignore the Wreck
+      ResolutionText: ""
+      SideEffects: []
+
+- Name: Windfall3
+  Title: Drifting Wreck
+  Text: Your squadron comes across a malfunctioning mining rig on a small asteroid. It must be automated, because it doesn't respond on normal hailing channels.
+  AdvancesDay: false
+  CardChoices:
+    - Text: Ignore the Rig
+      ResolutionText: ""
+      SideEffects: []
+    - Text: Report Malfunction
+      ResolutionText: "It doesn't take long to track down which corporation owns the rig, and to send a message to their local representative. They thank you for your help and wire a small sum for your trouble."
+      SideEffects: 
+        - Low Reward

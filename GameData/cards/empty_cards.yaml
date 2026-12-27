@@ -5,7 +5,7 @@
   CardChoices:
     - Text: Continue
       ResolutionText: ""
-      SideEffect: None
+      SideEffects: []
 
 - Name: CloseCall1
   Title: Close Call
@@ -14,7 +14,7 @@
   CardChoices:
     - Text: Continue
       ResolutionText: ""
-      SideEffect: None
+      SideEffects: []
 
 - Name: NothingHappens1
   Title: Nothing Happens
@@ -23,4 +23,4 @@
   CardChoices:
     - Text: Continue
       ResolutionText: ""
-      SideEffect: None
+      SideEffects: []

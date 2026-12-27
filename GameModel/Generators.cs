@@ -145,7 +145,48 @@ namespace SpaceMercsVibed
             
             chosenType = allShipsByWeight[selection];
             
-            return new Ship(chosenType.Identifier, chosenType.Name, chosenType.TotalArmor, chosenType.TotalStructure, chosenType, chosenType.CpuMod + chosenType.HullType.baseCpu,  chosenType.EngMod + chosenType.HullType.baseEng,  chosenType.WepMod + chosenType.HullType.baseWep, chosenType.Upkeep);        }
+            return new Ship(chosenType.Identifier, chosenType.Name, chosenType.TotalArmor, chosenType.TotalStructure, chosenType, chosenType.CpuMod + chosenType.HullType.baseCpu,  chosenType.EngMod + chosenType.HullType.baseEng,  chosenType.WepMod + chosenType.HullType.baseWep, chosenType.Upkeep); 
+        }
+        public ShipModule RandomModule()
+        {
+            ShipModule chosenModule = null;
+
+            
+            List<ShipModule> allModulesByWeight = new List<ShipModule>();
+            foreach(String key in ShipModule.AllShipModules.Keys)
+            {
+                ShipModule option = ShipModule.AllShipModules[key];
+                for(int i=0;i<option.Rarity;++i) 
+                {
+                    allModulesByWeight.Add(ShipModule.AllShipModules[key]);
+                }
+            }
+            int selection = seed.Next() % allModulesByWeight.Count;
+            
+            chosenModule = allModulesByWeight[selection];
+
+            return chosenModule;
+        }
+        
+        public ShipWeapon RandomWeapon()
+        {
+            ShipWeapon chosenWeapon = null;
+
+            List<ShipWeapon> allWeaponsByWeight = new List<ShipWeapon>();
+            foreach(String key in ShipWeapon.AllWeapons.Keys)
+            {
+                ShipWeapon option = ShipWeapon.AllWeapons[key];
+                for(int i=0;i<option.Rarity;++i) 
+                {
+                    allWeaponsByWeight.Add(ShipWeapon.AllWeapons[key]);
+                }
+            }
+            int selection = seed.Next() % allWeaponsByWeight.Count;
+            
+            chosenWeapon = allWeaponsByWeight[selection];
+
+            return chosenWeapon;
+        }
     }
 
     public class CardTemplate

@@ -52,7 +52,6 @@ namespace SpaceMercsVibed
 
         public List<ShipWeapon> WeaponInventory = new List<ShipWeapon>();
         public List<ShipModule> ModuleInventory = new List<ShipModule>();
-
         public List<Mission> Missions = new List<Mission>();
 
         public List<GameEvent> pastEvents = new List<GameEvent>();

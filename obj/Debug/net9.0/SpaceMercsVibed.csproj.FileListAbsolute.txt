@@ -114,7 +114,6 @@ c:\Users\micha\Documents\SpaceMercsVibed\obj\Debug\net9.0\refint\SpaceMercsVibed
 c:\Users\micha\Documents\SpaceMercsVibed\obj\Debug\net9.0\SpaceMercsVibed.pdb
 c:\Users\micha\Documents\SpaceMercsVibed\obj\Debug\net9.0\SpaceMercsVibed.genruntimeconfig.cache
 c:\Users\micha\Documents\SpaceMercsVibed\obj\Debug\net9.0\ref\SpaceMercsVibed.dll
-c:\Users\micha\Documents\SpaceMercsVibed\bin\Debug\net9.0\GameData\cards\closecall.yaml
 c:\Users\micha\Documents\SpaceMercsVibed\bin\Debug\net9.0\GameData\events\false_alarm.yaml
 c:\Users\micha\Documents\SpaceMercsVibed\bin\Debug\net9.0\GameData\events\new_entertainment.yaml
 c:\Users\micha\Documents\SpaceMercsVibed\bin\Debug\net9.0\GameData\missions\guard.yaml
@@ -143,3 +142,4 @@ c:\Users\micha\Documents\SpaceMercsVibed\bin\Debug\net9.0\GameData\modules\eng_m
 c:\Users\micha\Documents\SpaceMercsVibed\bin\Debug\net9.0\GameData\modules\wep_modules.yaml
 c:\Users\micha\Documents\SpaceMercsVibed\bin\Debug\net9.0\GameData\weapon_types\weapon_types.yaml
 c:\Users\micha\Documents\SpaceMercsVibed\bin\Debug\net9.0\GameData\modules\generic_modules.yaml
+c:\Users\micha\Documents\SpaceMercsVibed\bin\Debug\net9.0\GameData\cards\windfall_cards.yaml

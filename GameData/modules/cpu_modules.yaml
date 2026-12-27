@@ -3,6 +3,7 @@
   EngCost: 0
   WepCost: 0
   CritPips: 2
+  Rarity: 10
   Removable: true
   Optional: true
   Tags: 
@@ -17,6 +18,7 @@
   EngCost: 0
   WepCost: 0
   CritPips: 2
+  Rarity: 10
   Removable: true
   Optional: true
   Tags: 
