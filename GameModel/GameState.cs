@@ -23,6 +23,8 @@ namespace SpaceMercsVibed
         public int MothershipUpkeep = 0;
         
         public GameEvent ActiveEvent {get; set;} = null;
+
+        public CombatEncounter ActiveEncounter {get; set; } = null;
         public bool HasActiveEvent => ActiveEvent != null;
         public bool IsOnMission => ActiveMission != null;
         public int ActiveMissionCard = -1;

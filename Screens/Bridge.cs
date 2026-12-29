@@ -8,11 +8,42 @@ namespace SpaceMercsVibed
 {
     public class BridgeScreen : IScreen
     {
+        private const int MenuX = 40;
+        private const int MenuY = 25;
+        private const int TabX = 50;
+        private const int TabY = 90;
+        private const int TabStep = 36;
+        private const int ContentX = 420;
+        private const int ContentY = 90;
+
         private readonly SpaceMercsGame _game;
         private readonly SpriteFont[] _fonts;
 
-        private readonly string[] _tabs = { "Navigation", "Communications", "Event", "Trade" };
-        private int _selectedTab = 1; // Start on Communications (the only one enabled by default)
+        private static string[] _tabs = { "Back", "Navigation", "Communications", "Event", "Trade" };
+        private static readonly int TAB_COMMUNICATIONS = 2;
+        private static readonly int TAB_EVENT = 3;
+
+        private enum ButtonKind
+        {
+            Menu,
+            Tab,
+            Message,
+            Channel,
+            EventChoice
+        }
+
+        private struct ScreenButton
+        {
+            public Rectangle Area;
+            public ButtonKind Kind;
+            public int Index;
+        }
+
+        private readonly List<ScreenButton> _buttons = new();
+        private bool _hasHover;
+        private ScreenButton _hover;
+
+        private int _selectedTab = 2; // Start on Communications (the only one enabled by default)
 
         // 0 = Tab list, 1 = Content area
         private int _focusArea = 0;
@@ -21,10 +52,10 @@ namespace SpaceMercsVibed
         private List<CommMessage> _currentMessages = new List<CommMessage>();
         private int _selectedMessage = 0;
         private int _lastGeneratedDay = -1;
-        // Add near the top of BridgeScreen
         private int _eventChoiceIndex = 0;
 
         private KeyboardState _prevKeyboard;
+        private MouseState _prevMouse;
 
         public BridgeScreen(SpaceMercsGame game, SpriteFont[] fonts)
         {
@@ -34,7 +65,8 @@ namespace SpaceMercsVibed
 
         public void Load()
         {
-           _prevKeyboard = Keyboard.GetState();
+            _prevKeyboard = Keyboard.GetState();
+            _prevMouse = Mouse.GetState();
 
             if (_game.Company.HasActiveEvent)
                 _selectedTab = 2;   // jump straight to Events
@@ -48,7 +80,7 @@ namespace SpaceMercsVibed
         {
             int currentDay = _game.Company.CurrentDay;
             if (currentDay == _lastGeneratedDay && _currentMessages.Count > 0)
-            return;
+                return;
 
             _lastGeneratedDay = currentDay;
             _currentMessages.Clear();
@@ -69,288 +101,423 @@ namespace SpaceMercsVibed
                 "Distress call (weak): \"Life support failing... coordinates follow...\""
             };
 
-            // Always add a few messages
             int count = 4 + rng.Next(3);
             for (int i = 0; i < count; i++)
             {
-            bool hasChannel = rng.NextDouble() < 0.35; // ~35% chance of actionable message
-            string text = flavor[rng.Next(flavor.Length)];
+                bool hasChannel = rng.NextDouble() < 0.35; // ~35% chance of actionable message
+                string text = flavor[rng.Next(flavor.Length)];
 
-            _currentMessages.Add(new CommMessage
-            {
-                Text = text,
-                HasOpenChannel = hasChannel
-            });
-        }
-    }
-
-    public void Update(GameTime gameTime)
-    {
-        var kb = Keyboard.GetState();
-        GenerateCommsIfNeeded(); // in case the day advanced while on this screen
-
-        // Tab switches focus area
-        if (IsPressed(kb, Keys.Tab))
-        {
-            _focusArea = 1 - _focusArea;
-        }
-
-        if (_focusArea == 0)
-        {
-            // Navigate tabs (only land on unlocked ones)
-            if (IsPressed(kb, Keys.Up) || IsPressed(kb, Keys.W))
-            MoveTab(-1);
-
-            if (IsPressed(kb, Keys.Down) || IsPressed(kb, Keys.S))
-            MoveTab(1);
-                    // When moving onto the Event tab
-            if (_selectedTab == 2)
-                _eventChoiceIndex = 0;
+                _currentMessages.Add(new CommMessage
+                {
+                    Text = text,
+                    HasOpenChannel = hasChannel
+                });
             }
-        else // Content area
+        }
+
+        private bool IsLeftMouseButtonPressed(MouseState current)
         {
-            if (_selectedTab == 1) // Communications
+            return current.LeftButton == ButtonState.Pressed &&
+                   _prevMouse.LeftButton == ButtonState.Released;
+        }
+
+        public void Update(GameTime gameTime)
+        {
+            var kb = Keyboard.GetState();
+            var mouse = Mouse.GetState();
+            GenerateCommsIfNeeded();
+
+            if (IsPressed(kb, Keys.Tab))
+                _focusArea = 1 - _focusArea;
+
+            if (_focusArea == 0)
+            {
+                if (IsPressed(kb, Keys.Up) || IsPressed(kb, Keys.W))
+                    MoveTab(-1);
+
+                if (IsPressed(kb, Keys.Down) || IsPressed(kb, Keys.S))
+                    MoveTab(1);
+
+                // When moving onto the Event tab
+                if (_selectedTab == 2)
+                    _eventChoiceIndex = 0;
+            }
+            else if (_selectedTab == TAB_COMMUNICATIONS)
             {
                 if (_currentMessages.Count > 0)
                 {
                     if (IsPressed(kb, Keys.Up) || IsPressed(kb, Keys.W))
-                    _selectedMessage = Math.Max(0, _selectedMessage - 1);
+                        _selectedMessage = Math.Max(0, _selectedMessage - 1);
 
                     if (IsPressed(kb, Keys.Down) || IsPressed(kb, Keys.S))
-                    _selectedMessage = Math.Min(_currentMessages.Count - 1, _selectedMessage + 1);
-
-                    // Open Channel
-                    if ((IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space)) &&
-                    _currentMessages[_selectedMessage].HasOpenChannel)
-                    {
-                        // For now go to a placeholder event screen
-                        _game.ChangeScreen(new PlaceholderScreen(_game, _fonts, "Comms Event", this));
-                    }
+                        _selectedMessage = Math.Min(_currentMessages.Count - 1, _selectedMessage + 1);
                 }
             }
-            else if (_selectedTab == 2) // Events
+            else if (_selectedTab == TAB_EVENT)
             {
                 var ev = _game.Company.ActiveEvent;
-                if (ev?.Choices == null || ev.Choices.Count == 0)
-                    return;
-
-                if (IsPressed(kb, Keys.Up) || IsPressed(kb, Keys.W))
-                    _eventChoiceIndex = Math.Max(0, _eventChoiceIndex - 1);
-
-                if (IsPressed(kb, Keys.Down) || IsPressed(kb, Keys.S))
-                    _eventChoiceIndex = Math.Min(ev.Choices.Count - 1, _eventChoiceIndex + 1);
-
-                if (IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space))
+                if (ev?.Choices != null && ev.Choices.Count > 0)
                 {
-                    var choice = ev.Choices[_eventChoiceIndex];
-                    if (choice.IsEnabled(_game.Company))
-                    {
-                        if(!choice.ChooseOption(_game.Company))
-                        {
-                            // some events directly trigger a game over.
-                            _game.ChangeScreen(new GameOverScreen(_game, _fonts));
-                        }
+                    if (IsPressed(kb, Keys.Up) || IsPressed(kb, Keys.W))
+                        _eventChoiceIndex = Math.Max(0, _eventChoiceIndex - 1);
 
-                        // Event resolved
-                        _game.Company.ActiveEvent = null;
-                        _eventChoiceIndex = 0;
-
-                        // Optional: return to Overview after resolving
-                        // _game.ChangeScreen(new OverviewScreen(_game, _font));
-                    }
+                    if (IsPressed(kb, Keys.Down) || IsPressed(kb, Keys.S))
+                        _eventChoiceIndex = Math.Min(ev.Choices.Count - 1, _eventChoiceIndex + 1);
                 }
             }
-        }
 
-        // Escape / Back
-        if (IsPressed(kb, Keys.Escape) || IsPressed(kb, Keys.Back))
-        {
-            _game.ChangeScreen(new OverviewScreen(_game, _fonts));
-        }
-
-        // Game Menu
-        if (IsPressed(kb, Keys.M))
-        {
-            _game.ChangeScreen(new InGameMenuScreen(_game, _fonts, this));
-        }
-
-        _prevKeyboard = kb;
-    }
-
-    private void MoveTab(int direction)
-    {
-        int attempts = 0;
-        do
-        {
-            _selectedTab = (_selectedTab + direction + _tabs.Length) % _tabs.Length;
-            attempts++;
-        }
-        while (!IsTabUnlocked(_selectedTab) && attempts < _tabs.Length);
-    }
-
-    private bool IsTabUnlocked(int index)
-    {
-        return index switch
-        {
-            0 => _game.Company.CanNavigate,
-            1 => _game.Company.CanTransmit,
-            2 => _game.Company.HasActiveEvent,
-            3 => _game.Company.CanNavigate,
-            _ => false
-        };
-    }
-
-    private bool IsPressed(KeyboardState current, Keys key)
-        => current.IsKeyDown(key) && _prevKeyboard.IsKeyUp(key);
-
-    public void Draw(SpriteBatch spriteBatch)
-    {
-        var viewport = _game.GraphicsDevice.Viewport;
-        int width = viewport.Width;
-        int height = viewport.Height;
-
-        // Top bar
-        spriteBatch.DrawString(_fonts[0], "Game Menu (M)", new Vector2(40, 25), Color.Gray);
-        spriteBatch.DrawString(_fonts[0], "BRIDGE", new Vector2(width / 2 - 50, 25), Color.White);
-
-        // ===== Left – Tabs =====
-        int leftX = 50;
-        int tabY = 90;
-
-        spriteBatch.DrawString(_fonts[0], "Bridge Stations", new Vector2(leftX, tabY - 35), Color.CornflowerBlue);
-
-        for (int i = 0; i < _tabs.Length; i++)
-        {
-            bool unlocked = IsTabUnlocked(i);
-            bool selected = (i == _selectedTab);
-            bool focused = (_focusArea == 0 && selected);
-
-            Color color;
-            if (!unlocked)
-            color = Color.DarkGray;
-            else if (focused)
-            color = Color.Yellow;
-            else if (selected)
-            color = Color.White;
-            else
-            color = Color.Gray;
-
-            string prefix = focused ? "> " : (selected ? "* " : " ");
-            string label = unlocked ? _tabs[i] : _tabs[i] + " (Locked)";
-
-            spriteBatch.DrawString(_fonts[1], prefix + label, new Vector2(leftX, tabY + i * 36), color);
-        }
-
-        // ===== Right – Content =====
-        int rightX = 420;
-        int contentY = 90;
-
-        spriteBatch.DrawString(_fonts[0], _tabs[_selectedTab], new Vector2(rightX, contentY - 35), Color.CornflowerBlue);
-
-        if (!IsTabUnlocked(_selectedTab))
-        {
-            spriteBatch.DrawString(_fonts[1], "This station is currently offline.", new Vector2(rightX, contentY), Color.Gray);
-        }
-        else
-        {
-            switch (_selectedTab)
+            LayoutButtons();
+            int hoverIndex = HitTest(mouse.Position);
+            _hasHover = hoverIndex >= 0;
+            if (_hasHover)
             {
-                case 0: // Navigation
-                spriteBatch.DrawString(_fonts[1], "Navigation systems online.", new Vector2(rightX, contentY), Color.LightGray);
-                spriteBatch.DrawString(_fonts[1], "(Full navigation interface coming later)", new Vector2(rightX, contentY + 40), Color.Gray);
-                break;
+                _hover = _buttons[hoverIndex];
+                ApplyHover(_hover);
+            }
 
-                case 1: // Communications
-                DrawCommunications(spriteBatch, rightX, contentY);
-                break;
+            bool clicked = IsLeftMouseButtonPressed(mouse);
+            bool confirm = IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space);
 
-                case 2: // Events
-                {
-                    var ev = _game.Company.ActiveEvent;
+            if (IsPressed(kb, Keys.Escape) || IsPressed(kb, Keys.Back))
+                _game.ChangeScreen(new OverviewScreen(_game, _fonts));
+            else if (IsPressed(kb, Keys.M))
+                _game.ChangeScreen(new InGameMenuScreen(_game, _fonts, this));
+            else if (clicked && _hasHover)
+                Activate(_hover);
+            else if (confirm)
+                ConfirmFocusedContent();
 
-                    if (ev == null)
-                    {
-                        spriteBatch.DrawString(_fonts[1], "No active events.", new Vector2(rightX, contentY), Color.Gray);
-                        break;
-                    }
+            _prevKeyboard = kb;
+            _prevMouse = mouse;
+        }
 
-                    int y = contentY;
-
-                    // Title
-                    spriteBatch.DrawString(_fonts[0], ev.Title ?? "Event", new Vector2(rightX, y), Color.CornflowerBlue);
-                    y += 45;
-
-                    // Description
-                    spriteBatch.DrawString(_fonts[1], ev.Description ?? "", new Vector2(rightX, y), Color.LightGray, 0f, Vector2.Zero, 0.95f, SpriteEffects.None, 0f);
-                    y += 110;
-
-                    // Choices
-                    spriteBatch.DrawString(_fonts[1], "Options:", new Vector2(rightX, y), Color.White);
-                    y += 40;
-
-                    if (ev.Choices == null || ev.Choices.Count == 0)
-                    {
-                        spriteBatch.DrawString(_fonts[1], "(No choices)", new Vector2(rightX, y), Color.Gray);
-                        break;
-                    }
-
-                    for (int i = 0; i < ev.Choices.Count; i++)
-                    {
-                        var choice = ev.Choices[i];
-                        bool enabled = choice.IsEnabled(_game.Company);
-                        bool selected = (_focusArea == 1 && i == _eventChoiceIndex);
-
-                        Color color;
-                        if (!enabled)
-                            color = Color.DarkGray;
-                        else if (selected)
-                            color = Color.Yellow;
-                        else
-                            color = Color.LightGray;
-
-                        string prefix = (selected && enabled) ? "> " : "  ";
-                        string label = prefix + (choice.Text ?? "Option");
-
-                        if (!enabled)
-                            label += "  (Unavailable)";
-
-                        spriteBatch.DrawString(_fonts[1], label, new Vector2(rightX + 20, y), color);
-                        y += 36;
-                    }
-
+        private void ApplyHover(ScreenButton button)
+        {
+            switch (button.Kind)
+            {
+                case ButtonKind.Tab:
+                    _focusArea = 0;
+                    if (IsTabUnlocked(button.Index))
+                        _selectedTab = button.Index;
                     break;
-                }
-
-                case 3: // Trade
-                spriteBatch.DrawString(_fonts[1], "Trade systems offline.", new Vector2(rightX, contentY), Color.LightGray);
-                break;
+                case ButtonKind.Message:
+                case ButtonKind.Channel:
+                    _focusArea = 1;
+                    _selectedMessage = button.Index;
+                    break;
+                case ButtonKind.EventChoice:
+                    _focusArea = 1;
+                    _eventChoiceIndex = button.Index;
+                    break;
             }
         }
 
-        // Bottom hint
-        spriteBatch.DrawString(_fonts[1], "U/D Navigate | Tab = Switch panel | Enter = Open Channel | Esc = Overview | M = Game Menu",
-        new Vector2(50, height - 30), Color.DarkGray, 0f, Vector2.Zero, 0.75f, SpriteEffects.None, 0f);
-    }
-
-    private void DrawCommunications(SpriteBatch sb, int x, int y)
-    {
-        if (_currentMessages.Count == 0)
+        private void Activate(ScreenButton button)
         {
-            sb.DrawString(_fonts[1], "No communications at this time.", new Vector2(x, y), Color.Gray);
-            return;
+            switch (button.Kind)
+            {
+                case ButtonKind.Menu:
+                    _game.ChangeScreen(new InGameMenuScreen(_game, _fonts, this));
+                    break;
+                case ButtonKind.Tab:
+                    if (IsTabUnlocked(button.Index))
+                        _selectedTab = button.Index;
+                    break;
+                case ButtonKind.Message:
+                    _focusArea = 1;
+                    _selectedMessage = button.Index;
+                    break;
+                case ButtonKind.Channel:
+                    _focusArea = 1;
+                    _selectedMessage = button.Index;
+                    OpenChannel();
+                    break;
+                case ButtonKind.EventChoice:
+                    _focusArea = 1;
+                    _eventChoiceIndex = button.Index;
+                    ResolveEventChoice(button.Index);
+                    break;
+            }
+        }
+
+        private void ConfirmFocusedContent()
+        {
+            if (_focusArea != 1)
+                return;
+
+            if (_selectedTab == TAB_COMMUNICATIONS)
+            {
+                if (_selectedMessage >= 0 &&
+                    _selectedMessage < _currentMessages.Count &&
+                    _currentMessages[_selectedMessage].HasOpenChannel)
+                    OpenChannel();
+            }
+            else if (_selectedTab == TAB_EVENT)
+            {
+                ResolveEventChoice(_eventChoiceIndex);
+            }
+        }
+
+        private void OpenChannel()
+        {
+            _game.ChangeScreen(new PlaceholderScreen(_game, _fonts, "Comms Event", this));
+        }
+
+        private void ResolveEventChoice(int index)
+        {
+            var ev = _game.Company.ActiveEvent;
+            if (ev?.Choices == null || index < 0 || index >= ev.Choices.Count)
+                return;
+
+            var choice = ev.Choices[index];
+            if (!choice.IsEnabled(_game.Company))
+                return;
+
+            if (!choice.ChooseOption(_game.Company))
+                _game.ChangeScreen(new GameOverScreen(_game, _fonts));
+
+            _game.Company.ActiveEvent = null;
+            _eventChoiceIndex = 0;
+        }
+
+        private void LayoutButtons()
+        {
+            _buttons.Clear();
+
+            Vector2 menuSize = _fonts[0].MeasureString("Game Menu (M)");
+            _buttons.Add(new ScreenButton
+            {
+                Area = MakeRect(MenuX, MenuY, menuSize.X, menuSize.Y),
+                Kind = ButtonKind.Menu
+            });
+
+            for (int i = 0; i < _tabs.Length; i++)
+            {
+                string label = TabLabel(i);
+                Vector2 size = _fonts[1].MeasureString("> " + label);
+                _buttons.Add(new ScreenButton
+                {
+                    Area = MakeRect(TabX, TabY + i * TabStep, size.X, size.Y),
+                    Kind = ButtonKind.Tab,
+                    Index = i
+                });
+            }
+
+            if (!IsTabUnlocked(_selectedTab))
+                return;
+
+            if (_selectedTab == TAB_COMMUNICATIONS)
+                LayoutCommunications(ContentX, ContentY);
+            else if (_selectedTab == TAB_EVENT)
+                LayoutEventChoices(ContentX, ContentY);
+        }
+
+        private void LayoutCommunications(int x, int y)
+        {
+            for (int i = 0; i < _currentMessages.Count; i++)
+            {
+                CommMessage msg = _currentMessages[i];
+                Vector2 textSize = _fonts[1].MeasureString("> " + msg.Text) * 0.9f;
+                _buttons.Add(new ScreenButton
+                {
+                    Area = MakeRect(x, y, textSize.X, textSize.Y),
+                    Kind = ButtonKind.Message,
+                    Index = i
+                });
+
+                y += 34;
+                if (msg.HasOpenChannel)
+                {
+                    Vector2 buttonSize = _fonts[1].MeasureString("[ Open Channel ]") * 0.85f;
+                    _buttons.Add(new ScreenButton
+                    {
+                        Area = MakeRect(x + 30, y, buttonSize.X, buttonSize.Y),
+                        Kind = ButtonKind.Channel,
+                        Index = i
+                    });
+                    y += 30;
+                }
+
+                y += 8;
+            }
+        }
+
+        private void LayoutEventChoices(int x, int startY)
+        {
+            var ev = _game.Company.ActiveEvent;
+            if (ev?.Choices == null || ev.Choices.Count == 0)
+                return;
+
+            int y = startY + 45 + 110 + 40;
+            for (int i = 0; i < ev.Choices.Count; i++)
+            {
+                var choice = ev.Choices[i];
+                string label = EventChoiceLabel(choice);
+                Vector2 size = _fonts[1].MeasureString("> " + label);
+                _buttons.Add(new ScreenButton
+                {
+                    Area = MakeRect(x + 20, y, size.X, size.Y),
+                    Kind = ButtonKind.EventChoice,
+                    Index = i
+                });
+                y += 36;
+            }
+        }
+
+        private string TabLabel(int index)
+        {
+            return IsTabUnlocked(index) ? _tabs[index] : _tabs[index] + " (Locked)";
+        }
+
+        private string EventChoiceLabel(CardChoice choice)
+        {
+            bool enabled = choice.IsEnabled(_game.Company);
+            string label = choice.Text ?? "Option";
+            if (!enabled)
+                label += "  (Unavailable)";
+            return label;
+        }
+
+        private int HitTest(Point pos)
+        {
+            int best = -1;
+            float bestDist = float.MaxValue;
+            for (int i = 0; i < _buttons.Count; i++)
+            {
+                Rectangle rect = _buttons[i].Area;
+                if (rect.Width <= 0 || !rect.Contains(pos))
+                    continue;
+
+                float dx = pos.X - (rect.X + rect.Width / 2f);
+                float dy = pos.Y - (rect.Y + rect.Height / 2f);
+                float dist = dx * dx + dy * dy;
+                if (dist < bestDist)
+                {
+                    bestDist = dist;
+                    best = i;
+                }
+            }
+            return best;
+        }
+
+        private static Rectangle MakeRect(float x, float y, float w, float h)
+        {
+            return new Rectangle(
+                (int)Math.Floor(x),
+                (int)Math.Floor(y),
+                Math.Max(1, (int)Math.Ceiling(w)),
+                Math.Max(1, (int)Math.Ceiling(h)));
+        }
+
+        private void MoveTab(int direction)
+        {
+            int attempts = 0;
+            do
+            {
+                _selectedTab = (_selectedTab + direction + _tabs.Length) % _tabs.Length;
+                attempts++;
+            }
+            while (!IsTabUnlocked(_selectedTab) && attempts < _tabs.Length);
+        }
+
+        private bool IsTabUnlocked(int index)
+        {
+            return index switch
+            {
+                0 => true,
+                1 => _game.Company.CanNavigate,
+                2 => _game.Company.CanTransmit,
+                3 => _game.Company.HasActiveEvent,
+                4 => _game.Company.CanNavigate,
+                _ => false
+            };
+        }
+
+        private bool IsPressed(KeyboardState current, Keys key)
+            => current.IsKeyDown(key) && _prevKeyboard.IsKeyUp(key);
+
+        public void Draw(SpriteBatch spriteBatch)
+        {
+            LayoutButtons();
+            var viewport = _game.GraphicsDevice.Viewport;
+            int width = viewport.Width;
+            int height = viewport.Height;
+
+            bool menuHot = _hasHover && _hover.Kind == ButtonKind.Menu;
+            spriteBatch.DrawString(_fonts[0], "Game Menu (M)", new Vector2(MenuX, MenuY), menuHot ? Color.Yellow : Color.Gray);
+            spriteBatch.DrawString(_fonts[0], "BRIDGE", new Vector2(width / 2 - 50, 25), Color.White);
+
+            spriteBatch.DrawString(_fonts[0], "Bridge Stations", new Vector2(TabX, TabY - 35), Color.CornflowerBlue);
+
+            for (int i = 0; i < _tabs.Length; i++)
+            {
+                bool unlocked = IsTabUnlocked(i);
+                bool selected = (i == _selectedTab);
+                bool hovered = _hasHover && _hover.Kind == ButtonKind.Tab && _hover.Index == i;
+                bool focused = (_focusArea == 0 && selected);
+
+                Color color;
+                if (!unlocked)
+                    color = hovered ? Color.Gray : Color.DarkGray;
+                else if (focused)
+                    color = Color.Yellow;
+                else if (selected)
+                    color = Color.White;
+                else
+                    color = Color.Gray;
+
+                string prefix = focused ? "> " : (selected ? "* " : " ");
+                spriteBatch.DrawString(_fonts[1], prefix + TabLabel(i), new Vector2(TabX, TabY + i * TabStep), color);
+            }
+
+            spriteBatch.DrawString(_fonts[0], _tabs[_selectedTab], new Vector2(ContentX, ContentY - 35), Color.CornflowerBlue);
+
+            if (!IsTabUnlocked(_selectedTab))
+            {
+                spriteBatch.DrawString(_fonts[1], "This station is currently offline.", new Vector2(ContentX, ContentY), Color.Gray);
+            }
+            else
+            {
+                switch (_selectedTab)
+                {
+                    case 1: // Navigation
+                        spriteBatch.DrawString(_fonts[1], "Navigation systems online.", new Vector2(ContentX, ContentY), Color.LightGray);
+                        spriteBatch.DrawString(_fonts[1], "(Full navigation interface coming later)", new Vector2(ContentX, ContentY + 40), Color.Gray);
+                        break;
+
+                    case 2: // Communications
+                        DrawCommunications(spriteBatch, ContentX, ContentY);
+                        break;
+
+                    case 3: // Events
+                        DrawEvent(spriteBatch, ContentX, ContentY);
+                        break;
+
+                    case 4: // Trade
+                        spriteBatch.DrawString(_fonts[1], "Trade systems offline.", new Vector2(ContentX, ContentY), Color.LightGray);
+                        break;
+                }
+            }
+
+            spriteBatch.DrawString(_fonts[1], "U/D Navigate | Tab = Switch panel | Enter = Open Channel | Esc = Overview | M = Game Menu",
+                new Vector2(50, height - 30), Color.DarkGray, 0f, Vector2.Zero, 0.75f, SpriteEffects.None, 0f);
+        }
+
+        private void DrawCommunications(SpriteBatch sb, int x, int y)
+        {
+            if (_currentMessages.Count == 0)
+            {
+                sb.DrawString(_fonts[1], "No communications at this time.", new Vector2(x, y), Color.Gray);
+                return;
             }
 
             for (int i = 0; i < _currentMessages.Count; i++)
             {
                 var msg = _currentMessages[i];
                 bool selected = (_focusArea == 1 && i == _selectedMessage);
-
                 Color color = selected ? Color.Yellow : Color.LightGray;
                 string prefix = selected ? "> " : " ";
-
-                // Wrap long messages simply
-                string text = prefix + msg.Text;
-                sb.DrawString(_fonts[1], text, new Vector2(x, y), color, 0f, Vector2.Zero, 0.9f, SpriteEffects.None, 0f);
+                sb.DrawString(_fonts[1], prefix + msg.Text, new Vector2(x, y), color, 0f, Vector2.Zero, 0.9f, SpriteEffects.None, 0f);
 
                 y += 34;
 
@@ -365,12 +532,58 @@ namespace SpaceMercsVibed
                 y += 8;
             }
         }
-    }
 
-    // Simple helper class for messages
-    public class CommMessage
-    {
-        public string Text { get; set; }
-        public bool HasOpenChannel { get; set; }
+        private void DrawEvent(SpriteBatch spriteBatch, int rightX, int contentY)
+        {
+            var ev = _game.Company.ActiveEvent;
+
+            if (ev == null)
+            {
+                spriteBatch.DrawString(_fonts[1], "No active events.", new Vector2(rightX, contentY), Color.Gray);
+                return;
+            }
+
+            int y = contentY;
+
+            spriteBatch.DrawString(_fonts[0], ev.Title ?? "Event", new Vector2(rightX, y), Color.CornflowerBlue);
+            y += 45;
+
+            spriteBatch.DrawString(_fonts[1], ev.Description ?? "", new Vector2(rightX, y), Color.LightGray, 0f, Vector2.Zero, 0.95f, SpriteEffects.None, 0f);
+            y += 110;
+
+            spriteBatch.DrawString(_fonts[1], "Options:", new Vector2(rightX, y), Color.White);
+            y += 40;
+
+            if (ev.Choices == null || ev.Choices.Count == 0)
+            {
+                spriteBatch.DrawString(_fonts[1], "(No choices)", new Vector2(rightX, y), Color.Gray);
+                return;
+            }
+
+            for (int i = 0; i < ev.Choices.Count; i++)
+            {
+                var choice = ev.Choices[i];
+                bool enabled = choice.IsEnabled(_game.Company);
+                bool selected = (_focusArea == 1 && i == _eventChoiceIndex);
+
+                Color color;
+                if (!enabled)
+                    color = Color.DarkGray;
+                else if (selected)
+                    color = Color.Yellow;
+                else
+                    color = Color.LightGray;
+
+                string prefix = (selected && enabled) ? "> " : "  ";
+                spriteBatch.DrawString(_fonts[1], prefix + EventChoiceLabel(choice), new Vector2(rightX + 20, y), color);
+                y += 36;
+            }
+        }
+
+        public class CommMessage
+        {
+            public string Text { get; set; }
+            public bool HasOpenChannel { get; set; }
+        }
     }
 }

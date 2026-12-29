@@ -1,0 +1,9 @@
+- Name: Combat1
+  Title: Meeting Engagement
+  Text: Your pilots report a group of unknown strike craft on an intercept course. You quickly order them into combat formation and bring up tactical command.
+  AdvancesDay: false
+  CardChoices:
+    - Text: Fight!
+      ResolutionText: ""
+      SideEffects: 
+        - Combat

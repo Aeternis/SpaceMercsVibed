@@ -8,12 +8,25 @@ namespace SpaceMercsVibed
 {
     public class HangarScreen : IScreen
     {
+        private enum HitKind { Menu, Ship, Refit, Back }
+
+        private struct HitButton
+        {
+            public Rectangle Area;
+            public HitKind Kind;
+            public int Index;
+        }
+
         private readonly SpaceMercsGame _game;
         private readonly SpriteFont[] _fonts;
 
+        private readonly List<HitButton> _buttons = new();
         private int _selectedIndex = 0;
         private int _focusedControl = 0; // 0 = ship list, 1 = Refit button, 2 = Back button
+        private bool _hasHover;
+        private HitButton _hover;
         private KeyboardState _prevKeyboard;
+        private MouseState _prevMouse;
 
         public HangarScreen(SpaceMercsGame game, SpriteFont[] fonts)
         {
@@ -24,6 +37,7 @@ namespace SpaceMercsVibed
         public void Load()
         {
             _prevKeyboard = Keyboard.GetState();
+            _prevMouse = Mouse.GetState();
 
             var ships = _game.Company.Ships;
             if (ships.Count == 0)
@@ -37,17 +51,14 @@ namespace SpaceMercsVibed
         public void Update(GameTime gameTime)
         {
             var kb = Keyboard.GetState();
+            var mouse = Mouse.GetState();
             var ships = _game.Company.Ships;
 
-            // Switch between list and buttons
             if (IsPressed(kb, Keys.Tab))
-            {
                 _focusedControl = (_focusedControl + 1) % 3;
-            }
 
             if (_focusedControl == 0 && ships.Count > 0)
             {
-                // Navigate ship list
                 if (IsPressed(kb, Keys.Up) || IsPressed(kb, Keys.W))
                     _selectedIndex = Math.Max(0, _selectedIndex - 1);
 
@@ -56,41 +67,97 @@ namespace SpaceMercsVibed
             }
             else
             {
-                // Navigate between Refit and Back
                 if (IsPressed(kb, Keys.Left) || IsPressed(kb, Keys.A) || IsPressed(kb, Keys.Up) || IsPressed(kb, Keys.W))
-                    _focusedControl = 1; // Refit
+                    _focusedControl = 1;
 
                 if (IsPressed(kb, Keys.Right) || IsPressed(kb, Keys.D) || IsPressed(kb, Keys.Down) || IsPressed(kb, Keys.S))
-                    _focusedControl = 2; // Back
+                    _focusedControl = 2;
             }
 
-            // Confirm
-            if (IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space))
+            LayoutButtons();
+            int hit = UiPointer.HitTest(_buttons, button => button.Area, mouse.Position);
+            _hasHover = hit >= 0;
+            if (_hasHover)
             {
-                if (_focusedControl == 1 && ships.Count > 0 && _selectedIndex >= 0)
+                _hover = _buttons[hit];
+                if (_hover.Kind == HitKind.Ship)
                 {
-                    // Refit button → placeholder for now
-                    _game.ChangeScreen(new PlaceholderScreen(_game, _fonts, "Refit Ship", this));
+                    _focusedControl = 0;
+                    _selectedIndex = _hover.Index;
                 }
-                else if (_focusedControl == 2)
-                {
-                    _game.ChangeScreen(new OverviewScreen(_game, _fonts));
-                }
+                else if (_hover.Kind == HitKind.Refit)
+                    _focusedControl = 1;
+                else if (_hover.Kind == HitKind.Back)
+                    _focusedControl = 2;
             }
 
-            // Escape always returns to Overview
+            bool clicked = UiPointer.LeftPressed(mouse, _prevMouse) && _hasHover;
             if (IsPressed(kb, Keys.Escape) || IsPressed(kb, Keys.Back))
-            {
                 _game.ChangeScreen(new OverviewScreen(_game, _fonts));
-            }
-
-            // Game Menu (M key for consistency with Ready Room)
-            if (IsPressed(kb, Keys.M))
-            {
+            else if (IsPressed(kb, Keys.M) || (clicked && _hover.Kind == HitKind.Menu))
                 _game.ChangeScreen(new InGameMenuScreen(_game, _fonts, this));
-            }
+            else if (IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space))
+                ActivateFocused();
+            else if (clicked && _hover.Kind == HitKind.Refit)
+                ActivateRefit();
+            else if (clicked && _hover.Kind == HitKind.Back)
+                _game.ChangeScreen(new OverviewScreen(_game, _fonts));
 
             _prevKeyboard = kb;
+            _prevMouse = mouse;
+        }
+
+        private void ActivateFocused()
+        {
+            if (_focusedControl == 1)
+                ActivateRefit();
+            else if (_focusedControl == 2)
+                _game.ChangeScreen(new OverviewScreen(_game, _fonts));
+        }
+
+        private void ActivateRefit()
+        {
+            var ships = _game.Company.Ships;
+            if (ships.Count > 0 && _selectedIndex >= 0)
+                _game.ChangeScreen(new PlaceholderScreen(_game, _fonts, "Refit Ship", this));
+        }
+
+        private void LayoutButtons()
+        {
+            _buttons.Clear();
+            var viewport = _game.GraphicsDevice.Viewport;
+            _buttons.Add(new HitButton
+            {
+                Area = UiPointer.Measure(_fonts[1], "Game Menu (M)", 40, 25),
+                Kind = HitKind.Menu
+            });
+
+            int leftX = 50;
+            int listStartY = 90;
+            int rightX = viewport.Width / 2 + 20;
+            float rowWidth = Math.Max(40, rightX - leftX - 16);
+            var ships = _game.Company.Ships;
+            for (int i = 0; i < ships.Count; i++)
+            {
+                _buttons.Add(new HitButton
+                {
+                    Area = UiPointer.MakeRect(leftX, listStartY + i * 32, rowWidth, 32),
+                    Kind = HitKind.Ship,
+                    Index = i
+                });
+            }
+
+            float buttonY = viewport.Height - 70;
+            _buttons.Add(new HitButton
+            {
+                Area = UiPointer.MeasureStable(_fonts[1], "> Refit Ship <", "  Refit Ship  ", 50, buttonY),
+                Kind = HitKind.Refit
+            });
+            _buttons.Add(new HitButton
+            {
+                Area = UiPointer.MeasureStable(_fonts[1], "> Back <", "  Back  ", 280, buttonY),
+                Kind = HitKind.Back
+            });
         }
 
         private bool IsPressed(KeyboardState current, Keys key)
@@ -102,11 +169,10 @@ namespace SpaceMercsVibed
             int width = viewport.Width;
             int height = viewport.Height;
 
-            // ===== Top Bar =====
-            spriteBatch.DrawString(_fonts[1], "Game Menu (M)", new Vector2(40, 25), Color.Gray);
+            bool menuHot = _hasHover && _hover.Kind == HitKind.Menu;
+            spriteBatch.DrawString(_fonts[1], "Game Menu (M)", new Vector2(40, 25), menuHot ? Color.Yellow : Color.Gray);
             spriteBatch.DrawString(_fonts[0], "HANGAR", new Vector2(width / 2 - 50, 25), Color.White);
 
-            // ===== Left Panel – Ship List =====
             int leftX = 50;
             int listStartY = 90;
 
@@ -133,7 +199,6 @@ namespace SpaceMercsVibed
                 }
             }
 
-            // ===== Right Panel – Ship Details =====
             int rightX = width / 2 + 20;
             int detailY = 90;
 
@@ -149,11 +214,11 @@ namespace SpaceMercsVibed
                 detailY += 10;
                 string ArmorStr = "";
                 string StructureStr = "";
-                foreach(ShipComponent c in ship.components)
+                foreach (ShipComponent c in ship.components)
                 {
-                    if(ArmorStr.Length > 0) ArmorStr += " | ";
+                    if (ArmorStr.Length > 0) ArmorStr += " | ";
                     ArmorStr += c.Armor;
-                    if(StructureStr.Length > 0) StructureStr += " | ";
+                    if (StructureStr.Length > 0) StructureStr += " | ";
                     StructureStr += c.Structure;
                 }
 
@@ -171,32 +236,30 @@ namespace SpaceMercsVibed
                 {
                     DrawStat(spriteBatch, c.Name, "", rightX, ref detailY);
                     detailY += 10;
-                    if(c.Weapons.Count + c.Modules.Count == 0)
+                    if (c.Weapons.Count + c.Modules.Count == 0)
                     {
-                        DrawStat(spriteBatch, "-", "(NO EQUIPMENT)", rightX+3, ref detailY);
-                    } else
-                    { 
+                        DrawStat(spriteBatch, "-", "(NO EQUIPMENT)", rightX + 3, ref detailY);
+                    }
+                    else
+                    {
                         foreach (ShipWeapon w in c.Weapons)
                         {
-                            DrawStat(spriteBatch, "-", w.DisplayName(), rightX+3, ref detailY);   
+                            DrawStat(spriteBatch, "-", w.DisplayName(), rightX + 3, ref detailY);
                         }
                         foreach (ShipModule m in c.Modules)
                         {
-                            DrawStat(spriteBatch, "-", m.DisplayName(), rightX+3, ref detailY);      
+                            DrawStat(spriteBatch, "-", m.DisplayName(), rightX + 3, ref detailY);
                         }
                     }
                 }
-
             }
             else
             {
                 spriteBatch.DrawString(_fonts[1], "Select a ship to view details.", new Vector2(rightX, detailY), Color.Gray);
             }
 
-            // ===== Bottom Buttons =====
             float buttonY = height - 70;
 
-            // Refit button
             bool refitFocused = _focusedControl == 1;
             bool refitEnabled = ships.Count > 0 && _selectedIndex >= 0;
             Color refitColor = !refitEnabled ? Color.DarkGray :
@@ -204,13 +267,11 @@ namespace SpaceMercsVibed
             string refitText = refitFocused ? "> Refit Ship <" : "  Refit Ship  ";
             spriteBatch.DrawString(_fonts[1], refitText, new Vector2(50, buttonY), refitColor);
 
-            // Back button
             bool backFocused = _focusedControl == 2;
             Color backColor = backFocused ? Color.Yellow : Color.LightGray;
             string backText = backFocused ? "> Back <" : "  Back  ";
             spriteBatch.DrawString(_fonts[1], backText, new Vector2(280, buttonY), backColor);
 
-            // Hint
             spriteBatch.DrawString(_fonts[1], "U/D Select Ship   |   Tab = Switch controls   |   Enter = Activate   |   Esc = Overview   |   M = Game Menu",
                 new Vector2(50, height - 30), Color.DarkGray, 0f, Vector2.Zero, 0.75f, SpriteEffects.None, 0f);
         }
@@ -221,11 +282,11 @@ namespace SpaceMercsVibed
             sb.DrawString(_fonts[1], value, new Vector2(x + 180, y), Color.White);
             y += 32;
         }
+
         private void DrawSubHeader(SpriteBatch sb, string label, int x, ref int y)
         {
             sb.DrawString(_fonts[1], label, new Vector2(x, y), Color.Gray);
             y += 32;
         }
     }
-
 }

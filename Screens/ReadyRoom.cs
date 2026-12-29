@@ -2,18 +2,30 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
 using System;
-using SpaceMercsVibed;
 using System.Collections.Generic;
 
 namespace SpaceMercsVibed
 {
     public class ReadyRoomScreen : IScreen
     {
+        private enum HitKind { Menu, Pilot, Back }
+
+        private struct HitButton
+        {
+            public Rectangle Area;
+            public HitKind Kind;
+            public int Index;
+        }
+
         private readonly SpaceMercsGame _game;
         private readonly SpriteFont[] _fonts;
 
+        private readonly List<HitButton> _buttons = new();
         private int _selectedIndex = 0;
+        private bool _hasHover;
+        private HitButton _hover;
         private KeyboardState _prevKeyboard;
+        private MouseState _prevMouse;
 
         public ReadyRoomScreen(SpaceMercsGame game, SpriteFont[] fonts)
         {
@@ -24,7 +36,7 @@ namespace SpaceMercsVibed
         public void Load()
         {
             _prevKeyboard = Keyboard.GetState();
-            // Make sure the selection is valid
+            _prevMouse = Mouse.GetState();
             if (_game.Company.Pilots.Count == 0)
                 _selectedIndex = -1;
             else
@@ -36,9 +48,9 @@ namespace SpaceMercsVibed
         public void Update(GameTime gameTime)
         {
             var kb = Keyboard.GetState();
+            var mouse = Mouse.GetState();
             var pilots = _game.Company.Pilots;
 
-            // Navigation in the list
             if (pilots.Count > 0)
             {
                 if (IsPressed(kb, Keys.Up) || IsPressed(kb, Keys.W))
@@ -48,27 +60,57 @@ namespace SpaceMercsVibed
                     _selectedIndex = Math.Min(pilots.Count - 1, _selectedIndex + 1);
             }
 
-            // Back to Overview
-            if (IsPressed(kb, Keys.Escape) || IsPressed(kb, Keys.Back))
+            LayoutButtons();
+            int hit = UiPointer.HitTest(_buttons, button => button.Area, mouse.Position);
+            _hasHover = hit >= 0;
+            if (_hasHover)
             {
+                _hover = _buttons[hit];
+                if (_hover.Kind == HitKind.Pilot)
+                    _selectedIndex = _hover.Index;
+            }
+
+            bool clicked = UiPointer.LeftPressed(mouse, _prevMouse) && _hasHover;
+            if (IsPressed(kb, Keys.Escape) || IsPressed(kb, Keys.Back) || (clicked && _hover.Kind == HitKind.Back))
                 _game.ChangeScreen(new OverviewScreen(_game, _fonts));
-            }
-
-            // Open In-Game Menu
-            if (IsPressed(kb, Keys.Tab) || (IsPressed(kb, Keys.Enter) && kb.IsKeyDown(Keys.LeftControl)))
-            {
-                // Optional: you can also make a dedicated key later
-            }
-
-            // Top-left Game Menu button (we'll treat Left Ctrl + M or just make Escape open it? 
-            // For consistency with Overview, let's use a dedicated key or the same pattern)
-            // For now: pressing "M" opens the game menu
-            if (IsPressed(kb, Keys.M))
-            {
-                _game.ChangeScreen(new InGameMenuScreen(_game, _fonts, this)); // return to Ready Room
-            }
+            else if (IsPressed(kb, Keys.M) || (clicked && _hover.Kind == HitKind.Menu))
+                _game.ChangeScreen(new InGameMenuScreen(_game, _fonts, this));
 
             _prevKeyboard = kb;
+            _prevMouse = mouse;
+        }
+
+        private void LayoutButtons()
+        {
+            _buttons.Clear();
+            var viewport = _game.GraphicsDevice.Viewport;
+            _buttons.Add(new HitButton
+            {
+                Area = UiPointer.MeasureStable(_fonts[1], "[ Game Menu ]", "  Game Menu  ", 40, 25),
+                Kind = HitKind.Menu
+            });
+
+            int leftX = 50;
+            int listStartY = 90;
+            int rightX = viewport.Width / 2 + 40;
+            float rowWidth = Math.Max(40, rightX - leftX - 16);
+            var pilots = _game.Company.Pilots;
+            for (int i = 0; i < pilots.Count; i++)
+            {
+                _buttons.Add(new HitButton
+                {
+                    Area = UiPointer.MakeRect(leftX, listStartY + i * 32, rowWidth, 32),
+                    Kind = HitKind.Pilot,
+                    Index = i
+                });
+            }
+
+            float bottomY = viewport.Height - 60;
+            _buttons.Add(new HitButton
+            {
+                Area = UiPointer.MeasureStable(_fonts[1], "[ Back ]", "  Back  ", 50, bottomY),
+                Kind = HitKind.Back
+            });
         }
 
         private bool IsPressed(KeyboardState current, Keys key)
@@ -80,11 +122,11 @@ namespace SpaceMercsVibed
             int width = viewport.Width;
             int height = viewport.Height;
 
-            // ===== Top Bar =====
-            DrawButton(spriteBatch, "Game Menu", 40, 25, false); // visual only for now
+            bool menuHot = _hasHover && _hover.Kind == HitKind.Menu;
+            bool backHot = _hasHover && _hover.Kind == HitKind.Back;
+            DrawButton(spriteBatch, "Game Menu", 40, 25, menuHot);
             spriteBatch.DrawString(_fonts[0], "READY ROOM", new Vector2(width / 2 - 80, 25), Color.White);
 
-            // ===== Left Panel – Pilot List =====
             int leftX = 50;
             int listStartY = 90;
 
@@ -100,7 +142,7 @@ namespace SpaceMercsVibed
             {
                 for (int i = 0; i < pilots.Count; i++)
                 {
-                    bool selected = (i == _selectedIndex);
+                    bool selected = i == _selectedIndex && !menuHot && !backHot;
                     Color color = selected ? Color.Yellow : Color.LightGray;
                     string prefix = selected ? "> " : "  ";
 
@@ -109,7 +151,6 @@ namespace SpaceMercsVibed
                 }
             }
 
-            // ===== Right Panel – Details =====
             int rightX = width / 2 + 40;
             int detailY = 90;
 
@@ -125,19 +166,15 @@ namespace SpaceMercsVibed
                 detailY += 40;
                 spriteBatch.DrawString(_fonts[1], "Experience:", new Vector2(rightX, detailY), Color.Gray);
                 spriteBatch.DrawString(_fonts[1], pilot.Experience.ToString("N0"), new Vector2(rightX + 120, detailY), Color.White);
-
-                // Future stats can be added here easily
             }
             else
             {
                 spriteBatch.DrawString(_fonts[1], "Select a pilot to view details.", new Vector2(rightX, detailY), Color.Gray);
             }
 
-            // ===== Bottom Bar =====
             float bottomY = height - 60;
-            DrawButton(spriteBatch, "Back", 50, bottomY, true); // always show as available
+            DrawButton(spriteBatch, "Back", 50, bottomY, backHot);
 
-            // Hint
             spriteBatch.DrawString(_fonts[1], "U/D Select Pilot   |   Esc / Back = Overview   |   M = Game Menu",
                 new Vector2(50, height - 30), Color.DarkGray, 0f, Vector2.Zero, 0.8f, SpriteEffects.None, 0f);
         }

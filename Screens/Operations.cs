@@ -11,8 +11,27 @@ namespace SpaceMercsVibed
         private readonly SpaceMercsGame _game;
         private readonly SpriteFont[] _fonts;
 
+        private enum HitKind { Menu, Choice, Continue, Collect }
+
+        private struct HitButton
+        {
+            public Rectangle Area;
+            public HitKind Kind;
+            public int Index;
+        }
+
+        private const int ChoiceX = 80;
+        private const int ChoiceTop = 295;
+        private const int ChoiceStep = 36;
+        private const int ContinueX = 80;
+        private const int ContinueY = 255;
+
         private int _selectedChoice = 0;
+        private readonly List<HitButton> _buttons = new();
+        private bool _hasHover;
+        private HitButton _hover;
         private KeyboardState _prevKeyboard;
+        private MouseState _prevMouse;
 
         // After the last card is resolved we show a completion panel
         private bool _showingCompletion = false;
@@ -26,9 +45,21 @@ namespace SpaceMercsVibed
         public void Load()
         {
             _prevKeyboard = Keyboard.GetState();
+            _prevMouse = Mouse.GetState();
             _selectedChoice = 0;
 
             var company = _game.Company;
+
+            // A choice with no resolution text can advance the day onto the
+            // Office or Bridge before combat starts. Enter the fight once
+            // Operations is open again and nothing is waiting on a resolution.
+            bool waitingOnResolution = company.HasActiveCard
+                && company.ActiveMission.CardDeck[company.ActiveMissionCard].ResolvedIndex >= 0;
+            if (company.ActiveEncounter != null && !waitingOnResolution)
+            {
+                _game.ChangeScreen(new CombatScreen(_game, _fonts));
+                return;
+            }
 
             // If the mission is finished (no more cards) show completion
             if (company.ActiveMission != null &&
@@ -44,36 +75,13 @@ namespace SpaceMercsVibed
         public void Update(GameTime gameTime)
         {
             var kb = Keyboard.GetState();
+            var mouse = Mouse.GetState();
             var company = _game.Company;
 
-            if (IsPressed(kb, Keys.Escape) || IsPressed(kb, Keys.Back))
-            {
-                _game.ChangeScreen(new OverviewScreen(_game, _fonts));
-                return;
-            }
-
-            if (IsPressed(kb, Keys.M))
-            {
-                _game.ChangeScreen(new InGameMenuScreen(_game, _fonts, this));
-                return;
-            }
-
-            if (_showingCompletion)
-            {
-                // Only action is to collect reward / close
-                if (IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space))
-                {
-                    CompleteMission();
-                    _game.ChangeScreen(new OverviewScreen(_game, _fonts));
-                }
-            }
-            // Near the top of the card-handling block
-
-            else if (company.HasActiveCard && !_game.Company.HasActiveEvent)
+            if (company.HasActiveCard && !company.HasActiveEvent && !_showingCompletion)
             {
                 var card = company.ActiveMission.CardDeck[company.ActiveMissionCard];
                 int choiceCount = card.Choices?.Count ?? 0;
-
                 if (choiceCount > 0)
                 {
                     if (IsPressed(kb, Keys.Up) || IsPressed(kb, Keys.W))
@@ -81,50 +89,196 @@ namespace SpaceMercsVibed
 
                     if (IsPressed(kb, Keys.Down) || IsPressed(kb, Keys.S))
                         _selectedChoice = Math.Min(choiceCount - 1, _selectedChoice + 1);
+                }
+            }
 
-                    if (IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space))
-                    {
-                        if (card.ResolvedIndex < 0)
-                        {
-                            var choice = card.Choices[_selectedChoice];
-                            if(choice.IsEnabled(company))
-                            {
-                                // Trigger side effects (combat, ship damage/repair, etc.)
-                                choice.ChooseOption(company);
+            LayoutButtons(company);
+            int hit = UiPointer.HitTest(_buttons, button => button.Area, mouse.Position);
+            _hasHover = hit >= 0;
+            if (_hasHover)
+            {
+                _hover = _buttons[hit];
+                if (_hover.Kind == HitKind.Choice)
+                    _selectedChoice = _hover.Index;
+            }
 
-                                if(card.AdvancesDay) company.AdvanceDay(_game, _fonts);
+            bool clicked = UiPointer.LeftPressed(mouse, _prevMouse) && _hasHover;
+            if (IsPressed(kb, Keys.Escape) || IsPressed(kb, Keys.Back))
+            {
+                _game.ChangeScreen(new OverviewScreen(_game, _fonts));
+                return;
+            }
 
-                                card.ResolvedIndex = _selectedChoice;
-                            }
-                        } 
-                        else
-                        {
-                            // Advance to next card
-                            EffectRegistry.ClearRegistry();
-                            company.ActiveMissionCard++;
+            if (IsPressed(kb, Keys.M) || (clicked && _hover.Kind == HitKind.Menu))
+            {
+                _game.ChangeScreen(new InGameMenuScreen(_game, _fonts, this));
+                return;
+            }
 
-                            // Check if mission is finished
-                            if (company.ActiveMissionCard >= company.ActiveMission.CardDeck.Count)
-                            {
-                                _showingCompletion = true;
-                            }
-                            else
-                            {
-                                _selectedChoice = 0; // reset selection for next card
-                            }
-                        }
-                    }
+            if (_showingCompletion)
+            {
+                if (IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space) ||
+                    (clicked && _hover.Kind == HitKind.Collect))
+                {
+                    CompleteMission();
+                    _game.ChangeScreen(new OverviewScreen(_game, _fonts));
+                }
+            }
+            else if (company.HasActiveCard && !company.HasActiveEvent)
+            {
+                if (clicked && _hover.Kind == HitKind.Choice)
+                {
+                    _selectedChoice = _hover.Index;
+                    if (ConfirmChoice(company))
+                        return;
+                }
+                else if (clicked && _hover.Kind == HitKind.Continue)
+                {
+                    if (ContinueAfterResolution(company, false))
+                        return;
+                }
+                else if (IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space))
+                {
+                    if (ConfirmChoice(company))
+                        return;
                 }
             }
 
             _prevKeyboard = kb;
+            _prevMouse = mouse;
+        }
+
+        private bool ConfirmChoice(CompanyRecord company)
+        {
+            var card = company.ActiveMission.CardDeck[company.ActiveMissionCard];
+            int choiceCount = card.Choices?.Count ?? 0;
+            if (choiceCount <= 0 || _selectedChoice < 0 || _selectedChoice >= choiceCount)
+                return false;
+
+            if (card.ResolvedIndex < 0)
+            {
+                var choice = card.Choices[_selectedChoice];
+                if (!choice.IsEnabled(company))
+                    return false;
+
+                choice.ChooseOption(company);
+
+                bool leftForDay = false;
+                if (card.AdvancesDay)
+                {
+                    bool billsWereDue = company.BillsDue;
+                    bool hadEvent = company.HasActiveEvent;
+                    company.AdvanceDay(_game, _fonts);
+                    leftForDay = (company.BillsDue && !billsWereDue)
+                        || (company.HasActiveEvent && !hadEvent);
+                }
+
+                if (string.IsNullOrWhiteSpace(choice.getResolutionText()))
+                    return ContinueAfterResolution(company, leftForDay);
+
+                card.ResolvedIndex = _selectedChoice;
+                return false;
+            }
+
+            return ContinueAfterResolution(company, false);
+        }
+
+        private void LayoutButtons(CompanyRecord company)
+        {
+            _buttons.Clear();
+            _buttons.Add(new HitButton
+            {
+                Area = UiPointer.Measure(_fonts[1], "Game Menu (M)", 40, 25),
+                Kind = HitKind.Menu
+            });
+
+            if (company.ActiveMission == null)
+                return;
+
+            if (_showingCompletion)
+            {
+                _buttons.Add(new HitButton
+                {
+                    Area = UiPointer.Measure(_fonts[1], "> Collect Pay & Return <", 60, CollectButtonY()),
+                    Kind = HitKind.Collect
+                });
+                return;
+            }
+
+            if (!company.HasActiveCard)
+                return;
+
+            MissionCard card = company.ActiveMission.CardDeck[company.ActiveMissionCard];
+            if (card.ResolvedIndex >= 0)
+            {
+                _buttons.Add(new HitButton
+                {
+                    Area = UiPointer.Measure(_fonts[1], "> Continue", ContinueX, ContinueY),
+                    Kind = HitKind.Continue
+                });
+                return;
+            }
+
+            if (card.Choices == null)
+                return;
+
+            for (int i = 0; i < card.Choices.Count; i++)
+            {
+                string label = card.Choices[i].Text ?? "Option";
+                _buttons.Add(new HitButton
+                {
+                    Area = UiPointer.MeasureStable(_fonts[1], "> " + label, "  " + label, ChoiceX, ChoiceTop + i * ChoiceStep),
+                    Kind = HitKind.Choice,
+                    Index = i
+                });
+            }
+        }
+
+        private int CollectButtonY()
+        {
+            var mission = _game.Company.ActiveMission;
+            int y = 120;
+            y += 50;
+            y += 40;
+            List<string> rewardDisplay = mission.Reward.DisplayRewards();
+            if (rewardDisplay.Count > 0)
+                y += 25;
+            y += 25 * rewardDisplay.Count;
+            y += 35;
+            y += 60;
+            return y;
+        }
+
+        // Moves past a resolved card. If the day advance already opened another
+        // screen, the card still advances but that screen stays up.
+        private bool ContinueAfterResolution(CompanyRecord company, bool leaveScreenUp)
+        {
+            EffectRegistry.ClearRegistry();
+            company.ActiveMissionCard++;
+
+            if (!leaveScreenUp && company.ActiveEncounter != null)
+            {
+                _game.ChangeScreen(new CombatScreen(_game, _fonts));
+                return true;
+            }
+
+            if (company.ActiveMission == null
+                || company.ActiveMission.CardDeck == null
+                || company.ActiveMissionCard >= company.ActiveMission.CardDeck.Count)
+            {
+                _showingCompletion = true;
+            }
+            else
+            {
+                _selectedChoice = 0;
+            }
+            return false;
         }
 
         private void CompleteMission()
         {
             var company = _game.Company;
             var reward = company.ActiveMission.Reward;
-            if (company.ActiveMission == null) return;
 
             // Pay the player
             company.Credits += company.ActiveMission.Pay;
@@ -157,7 +311,8 @@ namespace SpaceMercsVibed
             var company = _game.Company;
 
             // Top bar
-            spriteBatch.DrawString(_fonts[1], "Game Menu (M)", new Vector2(40, 25), Color.Gray);
+            bool menuHot = _hasHover && _hover.Kind == HitKind.Menu;
+            spriteBatch.DrawString(_fonts[1], "Game Menu (M)", new Vector2(40, 25), menuHot ? Color.Yellow : Color.Gray);
             spriteBatch.DrawString(_fonts[0], "OPERATIONS", new Vector2(width / 2 - 70, 25), Color.White);
 
             if (company.ActiveMission == null)
@@ -180,9 +335,13 @@ namespace SpaceMercsVibed
             }
 
             // Bottom hint
+            bool combatPending = company.ActiveEncounter != null && company.HasActiveCard
+                && company.ActiveMission.CardDeck[company.ActiveMissionCard].ResolvedIndex >= 0;
             string hint = _showingCompletion
                 ? "Enter = Collect Pay & Return to Overview"
-                : "U/D Select Choice   |   Enter = Confirm   |   Esc = Overview   |   M = Game Menu";
+                : combatPending
+                    ? "Enter = Begin Combat"
+                    : "U/D Select Choice   |   Enter = Confirm   |   Esc = Overview   |   M = Game Menu";
 
             spriteBatch.DrawString(_fonts[1], hint,
                 new Vector2(40, height - 30), Color.DarkGray, 0f, Vector2.Zero, 0.8f, SpriteEffects.None, 0f);
@@ -234,7 +393,7 @@ namespace SpaceMercsVibed
                 }
                 Color confirmColor = Color.Yellow;
                 string confirmLabel = "> Continue";
-                sb.DrawString(_fonts[1], confirmLabel, new Vector2(left + 20, y), confirmColor);
+                sb.DrawString(_fonts[1], confirmLabel, new Vector2(ContinueX, ContinueY), confirmColor);
                 y += 36;
             }
             else
@@ -276,7 +435,7 @@ namespace SpaceMercsVibed
                     string prefix = (selected && enabled) ? "> " : "  ";
                     string label = prefix + (choice.Text ?? "Option");
 
-                    sb.DrawString(_fonts[1], label, new Vector2(left + 20, y), color);
+                    sb.DrawString(_fonts[1], label, new Vector2(ChoiceX, ChoiceTop + i * ChoiceStep), color);
                     y += 36;
                 }
             }
@@ -314,7 +473,7 @@ namespace SpaceMercsVibed
             sb.DrawString(_fonts[1], "Deployed ships and pilots have returned to base.", new Vector2(left, y), Color.LightGray);
             y += 60;
 
-            sb.DrawString(_fonts[1], "> Collect Pay & Return <", new Vector2(left, y), Color.Yellow);
+            sb.DrawString(_fonts[1], "> Collect Pay & Return <", new Vector2(left, CollectButtonY()), Color.Yellow);
         }
     }
 }

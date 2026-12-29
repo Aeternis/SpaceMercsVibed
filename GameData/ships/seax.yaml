@@ -9,6 +9,9 @@
   EngMod: 1
   WepMod: 4
   Upkeep: 207
+  TurnSpeed: 180
+  Acceleration: 100
+  MaxVelocity: 285
   Modules: []
   TypeQuirks: []
   DefaultWeapons:
@@ -30,6 +33,9 @@
   EngMod: 1
   WepMod: 4
   Upkeep: 317
+  TurnSpeed: 185
+  Acceleration: 105
+  MaxVelocity: 285
   Modules: []
   TypeQuirks: []
   DefaultWeapons:

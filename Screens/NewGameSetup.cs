@@ -2,11 +2,32 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
 using System;
+using System.Collections.Generic;
 
 namespace SpaceMercsVibed
 {
     public class NewGameSetupScreen : IScreen
     {
+        private enum HitKind
+        {
+            Difficulty,
+            Commander,
+            MothershipName,
+            Hull,
+            HullOption,
+            Faction,
+            FactionOption,
+            Back,
+            Start
+        }
+
+        private struct HitButton
+        {
+            public Rectangle Area;
+            public HitKind Kind;
+            public int Index;
+        }
+
         private readonly SpaceMercsGame _game;
         private readonly SpriteFont[] _fonts;
 
@@ -20,10 +41,17 @@ namespace SpaceMercsVibed
         // === UI State ===
         private int _focusedField = 0; // 0=Difficulty ... 5=Back, 6=Start Game
         private bool _dropdownOpen = false;
+        private readonly List<HitButton> _buttons = new();
+        private bool _hasHover;
+        private HitButton _hover;
         private KeyboardState _prevKeyboard;
+        private MouseState _prevMouse;
 
         private readonly string[] _difficulties = { "Easy", "Normal", "Hard" };
         private readonly string[] _factions = { "Freelancer", "Cardonan", "Brigand" };
+
+        private const int LeftCol = 80;
+        private const int LineHeight = 48;
 
         public NewGameSetupScreen(SpaceMercsGame game, SpriteFont[] fonts)
         {
@@ -34,6 +62,7 @@ namespace SpaceMercsVibed
         public void Load()
         {
             _prevKeyboard = Keyboard.GetState();
+            _prevMouse = Mouse.GetState();
         }
 
         public void Unload() { }
@@ -41,15 +70,14 @@ namespace SpaceMercsVibed
         public void Update(GameTime gameTime)
         {
             var kb = Keyboard.GetState();
+            var mouse = Mouse.GetState();
 
-            // Escape always goes back to main menu
             if (IsPressed(kb, Keys.Escape))
             {
                 _game.ChangeScreen(new MainMenuScreen(_game, _fonts));
                 return;
             }
 
-            // Navigate between fields
             if (!_dropdownOpen)
             {
                 if (IsPressed(kb, Keys.Up) || IsPressed(kb, Keys.W))
@@ -59,49 +87,256 @@ namespace SpaceMercsVibed
                     _focusedField = Math.Min(6, _focusedField + 1);
             }
 
-            // Handle current field
-            switch (_focusedField)
+            LayoutButtons();
+            int hit = UiPointer.HitTest(_buttons, button => button.Area, mouse.Position);
+            _hasHover = hit >= 0;
+            int focusBeforeHover = _focusedField;
+            bool openBeforeHover = _dropdownOpen;
+            if (_hasHover)
             {
-                case 0: // Difficulty
-                    if (IsPressed(kb, Keys.Left) || IsPressed(kb, Keys.A))
-                        _difficulty = Math.Max(0, _difficulty - 1);
-                    if (IsPressed(kb, Keys.Right) || IsPressed(kb, Keys.D))
-                        _difficulty = Math.Min(2, _difficulty + 1);
-                    break;
+                _hover = _buttons[hit];
+                PreviewHover(_hover);
+            }
 
-                case 1: // Commander Name
-                    HandleTextInput(kb, ref _commanderName);
-                    break;
+            bool clicked = UiPointer.LeftPressed(mouse, _prevMouse) && _hasHover;
+            if (!clicked)
+            {
+                switch (_focusedField)
+                {
+                    case 0:
+                        if (IsPressed(kb, Keys.Left) || IsPressed(kb, Keys.A))
+                            _difficulty = Math.Max(0, _difficulty - 1);
+                        if (IsPressed(kb, Keys.Right) || IsPressed(kb, Keys.D))
+                            _difficulty = Math.Min(2, _difficulty + 1);
+                        break;
 
-                case 2: // Mothership Name
-                    HandleTextInput(kb, ref _mothershipName);
-                    break;
+                    case 1:
+                        HandleTextInput(kb, ref _commanderName);
+                        break;
 
-                case 3: // Mothership Type
-                    HandleDropdown(kb, ref _mothershipType, Mothership.MOTHERSHIP_TYPES.Length);
-                    break;
+                    case 2:
+                        HandleTextInput(kb, ref _mothershipName);
+                        break;
 
-                case 4: // Faction
-                    HandleDropdown(kb, ref _faction, _factions.Length);
-                    break;
+                    case 3:
+                        HandleDropdown(kb, ref _mothershipType, Mothership.MOTHERSHIP_TYPES.Length);
+                        break;
 
-                case 5: // Back
-                    if (IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space))
-                        _game.ChangeScreen(new MainMenuScreen(_game, _fonts));
-                    break;
+                    case 4:
+                        HandleDropdown(kb, ref _faction, _factions.Length);
+                        break;
 
-                case 6: // Start Game
-                    if (IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space))
-                        StartNewGame();
-                    break;
+                    case 5:
+                        if (IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space))
+                            _game.ChangeScreen(new MainMenuScreen(_game, _fonts));
+                        break;
+
+                    case 6:
+                        if (IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space))
+                            StartNewGame();
+                        break;
+                }
+            }
+            else
+            {
+                ActivatePointer(_hover, focusBeforeHover, openBeforeHover);
             }
 
             _prevKeyboard = kb;
+            _prevMouse = mouse;
+        }
+
+        private void PreviewHover(HitButton button)
+        {
+            switch (button.Kind)
+            {
+                case HitKind.Difficulty:
+                    _focusedField = 0;
+                    _dropdownOpen = false;
+                    break;
+                case HitKind.Commander:
+                    _focusedField = 1;
+                    _dropdownOpen = false;
+                    break;
+                case HitKind.MothershipName:
+                    _focusedField = 2;
+                    _dropdownOpen = false;
+                    break;
+                case HitKind.Hull:
+                case HitKind.HullOption:
+                    _focusedField = 3;
+                    break;
+                case HitKind.Faction:
+                case HitKind.FactionOption:
+                    _focusedField = 4;
+                    break;
+                case HitKind.Back:
+                    _focusedField = 5;
+                    _dropdownOpen = false;
+                    break;
+                case HitKind.Start:
+                    _focusedField = 6;
+                    _dropdownOpen = false;
+                    break;
+            }
+        }
+
+        private void ActivatePointer(HitButton button, int focusBeforeHover, bool openBeforeHover)
+        {
+            switch (button.Kind)
+            {
+                case HitKind.Difficulty:
+                    _focusedField = 0;
+                    _dropdownOpen = false;
+                    _difficulty = button.Index;
+                    break;
+                case HitKind.Commander:
+                    _focusedField = 1;
+                    _dropdownOpen = false;
+                    break;
+                case HitKind.MothershipName:
+                    _focusedField = 2;
+                    _dropdownOpen = false;
+                    break;
+                case HitKind.Hull:
+                    if (openBeforeHover && focusBeforeHover == 3)
+                        _dropdownOpen = false;
+                    else
+                    {
+                        _focusedField = 3;
+                        _dropdownOpen = true;
+                    }
+                    break;
+                case HitKind.HullOption:
+                    _focusedField = 3;
+                    _mothershipType = button.Index;
+                    _dropdownOpen = false;
+                    break;
+                case HitKind.Faction:
+                    if (openBeforeHover && focusBeforeHover == 4)
+                        _dropdownOpen = false;
+                    else
+                    {
+                        _focusedField = 4;
+                        _dropdownOpen = true;
+                    }
+                    break;
+                case HitKind.FactionOption:
+                    _focusedField = 4;
+                    _faction = button.Index;
+                    _dropdownOpen = false;
+                    break;
+                case HitKind.Back:
+                    _game.ChangeScreen(new MainMenuScreen(_game, _fonts));
+                    break;
+                case HitKind.Start:
+                    StartNewGame();
+                    break;
+            }
+        }
+
+        private int FieldY(int field)
+        {
+            int y = 80 + field * LineHeight;
+            if (field >= 4 && _dropdownOpen && _focusedField == 3)
+                y += 100;
+            return y;
+        }
+
+        private void LayoutButtons()
+        {
+            _buttons.Clear();
+            float x = LeftCol + 180;
+            int difficultyY = FieldY(0);
+            for (int i = 0; i < _difficulties.Length; i++)
+            {
+                string wide = $"(*) {_difficulties[i]}   ";
+                string narrow = $"( ) {_difficulties[i]}   ";
+                Vector2 wideSize = _fonts[1].MeasureString(wide);
+                Vector2 narrowSize = _fonts[1].MeasureString(narrow);
+                float w = Math.Max(wideSize.X, narrowSize.X);
+                float h = Math.Max(wideSize.Y, narrowSize.Y);
+                _buttons.Add(new HitButton
+                {
+                    Area = UiPointer.MakeRect(x, difficultyY, w, h),
+                    Kind = HitKind.Difficulty,
+                    Index = i
+                });
+                x += w;
+            }
+
+            Rectangle box = TextBoxRect();
+            float boxWidth = Math.Min(box.Width, 190);
+            _buttons.Add(new HitButton
+            {
+                Area = UiPointer.MakeRect(LeftCol + 220, FieldY(1), boxWidth, box.Height),
+                Kind = HitKind.Commander
+            });
+            _buttons.Add(new HitButton
+            {
+                Area = UiPointer.MakeRect(LeftCol + 220, FieldY(2), boxWidth, box.Height),
+                Kind = HitKind.MothershipName
+            });
+
+            string hull = Mothership.MOTHERSHIP_TYPES[_mothershipType];
+            _buttons.Add(new HitButton
+            {
+                Area = UiPointer.MeasureStable(_fonts[1], $"[ {hull} ]", $"  {hull}  ", LeftCol + 220, FieldY(3)),
+                Kind = HitKind.Hull
+            });
+            if (_dropdownOpen && _focusedField == 3)
+            {
+                for (int i = 0; i < Mothership.MOTHERSHIP_TYPES.Length; i++)
+                {
+                    string label = Mothership.MOTHERSHIP_TYPES[i];
+                    _buttons.Add(new HitButton
+                    {
+                        Area = UiPointer.MeasureStable(_fonts[1], "> " + label, "  " + label, LeftCol + 240, FieldY(3) + 30 + i * 28),
+                        Kind = HitKind.HullOption,
+                        Index = i
+                    });
+                }
+            }
+
+            string faction = _factions[_faction];
+            _buttons.Add(new HitButton
+            {
+                Area = UiPointer.MeasureStable(_fonts[1], $"[ {faction} ]", $"  {faction}  ", LeftCol + 220, FieldY(4)),
+                Kind = HitKind.Faction
+            });
+            if (_dropdownOpen && _focusedField == 4)
+            {
+                for (int i = 0; i < _factions.Length; i++)
+                {
+                    _buttons.Add(new HitButton
+                    {
+                        Area = UiPointer.MeasureStable(_fonts[1], "> " + _factions[i], "  " + _factions[i], LeftCol + 240, FieldY(4) + 30 + i * 28),
+                        Kind = HitKind.FactionOption,
+                        Index = i
+                    });
+                }
+            }
+
+            float buttonY = _game.GraphicsDevice.Viewport.Height - 70;
+            _buttons.Add(new HitButton
+            {
+                Area = UiPointer.MeasureStable(_fonts[1], "> Back <", "  Back  ", 60, buttonY),
+                Kind = HitKind.Back
+            });
+            _buttons.Add(new HitButton
+            {
+                Area = UiPointer.MeasureStable(_fonts[1], "> Start Game <", "  Start Game  ", 280, buttonY),
+                Kind = HitKind.Start
+            });
+        }
+
+        private Rectangle TextBoxRect()
+        {
+            return UiPointer.Measure(_fonts[1], "[" + new string('M', 18) + "]", 0, 0);
         }
 
         private void StartNewGame()
         {
-            // Copy setup data into the persistent GameState
             _game.Company = new DataLoader().NewRun();
             _game.Company.CommanderName = _commanderName;
             _game.Company.Mothership = new Mothership(_mothershipName, Mothership.MOTHERSHIP_TYPES[_mothershipType]);
@@ -113,7 +348,6 @@ namespace SpaceMercsVibed
             _game.Company.Generator.GenerateNewMissions(_game.Company);
             _game.Company.GenerateStartingLoadout();
 
-            // Go to the main game interface
             _game.ChangeScreen(new OverviewScreen(_game, _fonts));
         }
 
@@ -176,91 +410,86 @@ namespace SpaceMercsVibed
 
         public void Draw(SpriteBatch spriteBatch)
         {
-            int leftCol = 80;
+            LayoutButtons();
             int rightCol = 520;
-            int startY = 80;
-            int lineHeight = 48;
 
-            // Title
-            spriteBatch.DrawString(_fonts[0], "NEW GAME SETUP", new Vector2(leftCol, 30), Color.White);
+            spriteBatch.DrawString(_fonts[0], "NEW GAME SETUP", new Vector2(LeftCol, 30), Color.White);
 
-            // ===== Difficulty =====
-            DrawLabel(spriteBatch, "Difficulty:", leftCol, startY, _focusedField == 0);
-            string diffText = "";
-            for (int i = 0; i < 3; i++)
+            DrawLabel(spriteBatch, "Difficulty:", LeftCol, FieldY(0), _focusedField == 0);
+            foreach (HitButton button in _buttons)
             {
+                if (button.Kind != HitKind.Difficulty)
+                    continue;
+                int i = button.Index;
                 string marker = (i == _difficulty) ? "(*)" : "( )";
-                diffText += $"{marker} {_difficulties[i]}   ";
+                bool hot = _hasHover && _hover.Kind == HitKind.Difficulty && _hover.Index == i;
+                spriteBatch.DrawString(_fonts[1], $"{marker} {_difficulties[i]}   ",
+                    new Vector2(button.Area.X, button.Area.Y), hot ? Color.Yellow : Color.LightGray);
             }
-            spriteBatch.DrawString(_fonts[1], diffText, new Vector2(leftCol + 180, startY), Color.LightGray);
-            DrawDescription(spriteBatch, GetDifficultyDescription(_difficulty), rightCol, startY);
+            DrawDescription(spriteBatch, GetDifficultyDescription(_difficulty), rightCol, FieldY(0));
 
-            // ===== Commander Name =====
-            startY += lineHeight;
-            DrawLabel(spriteBatch, "Commander Name:", leftCol, startY, _focusedField == 1);
-            DrawTextBox(spriteBatch, _commanderName, leftCol + 220, startY, _focusedField == 1);
-            DrawDescription(spriteBatch, "Your personal callsign.", rightCol, startY);
+            DrawLabel(spriteBatch, "Commander Name:", LeftCol, FieldY(1), _focusedField == 1);
+            DrawTextBox(spriteBatch, _commanderName, LeftCol + 220, FieldY(1), _focusedField == 1);
+            DrawDescription(spriteBatch, "Your personal callsign.", rightCol, FieldY(1));
 
-            // ===== Mothership Name =====
-            startY += lineHeight;
-            DrawLabel(spriteBatch, "Mothership Name:", leftCol, startY, _focusedField == 2);
-            DrawTextBox(spriteBatch, _mothershipName, leftCol + 220, startY, _focusedField == 2);
-            DrawDescription(spriteBatch, "Name of your carrier.", rightCol, startY);
+            DrawLabel(spriteBatch, "Mothership Name:", LeftCol, FieldY(2), _focusedField == 2);
+            DrawTextBox(spriteBatch, _mothershipName, LeftCol + 220, FieldY(2), _focusedField == 2);
+            DrawDescription(spriteBatch, "Name of your carrier.", rightCol, FieldY(2));
 
-            // ===== Mothership Type =====
-            startY += lineHeight;
-            DrawLabel(spriteBatch, "Mothership Type:", leftCol, startY, _focusedField == 3);
+            DrawLabel(spriteBatch, "Mothership Type:", LeftCol, FieldY(3), _focusedField == 3);
             string typeDisplay = _dropdownOpen && _focusedField == 3
                 ? $"[ {Mothership.MOTHERSHIP_TYPES[_mothershipType]} ]"
                 : $"  {Mothership.MOTHERSHIP_TYPES[_mothershipType]}  ";
-            spriteBatch.DrawString(_fonts[1], typeDisplay, new Vector2(leftCol + 220, startY),
+            spriteBatch.DrawString(_fonts[1], typeDisplay, new Vector2(LeftCol + 220, FieldY(3)),
                 _focusedField == 3 ? Color.Yellow : Color.LightGray);
-            DrawDescription(spriteBatch, GetMothershipDescription(_mothershipType), rightCol, startY);
+            DrawDescription(spriteBatch, GetMothershipDescription(_mothershipType), rightCol, FieldY(3));
 
             if (_dropdownOpen && _focusedField == 3)
             {
-                for (int i = 0; i < Mothership.MOTHERSHIP_TYPES.Length; i++)
+                foreach (HitButton button in _buttons)
                 {
-                    Color c = (i == _mothershipType) ? Color.Yellow : Color.Gray;
-                    spriteBatch.DrawString(_fonts[1], (i == _mothershipType ? "> " : "  ") + Mothership.MOTHERSHIP_TYPES[i],
-                        new Vector2(leftCol + 240, startY + 30 + i * 28), c);
+                    if (button.Kind != HitKind.HullOption)
+                        continue;
+                    int i = button.Index;
+                    bool selected = i == _mothershipType;
+                    bool hot = _hasHover && _hover.Kind == HitKind.HullOption && _hover.Index == i;
+                    spriteBatch.DrawString(_fonts[1], (selected ? "> " : "  ") + Mothership.MOTHERSHIP_TYPES[i],
+                        new Vector2(button.Area.X, button.Area.Y), (selected || hot) ? Color.Yellow : Color.Gray);
                 }
             }
 
-            // ===== Faction =====
-            startY += lineHeight + (_dropdownOpen && _focusedField == 3 ? 100 : 0);
-            DrawLabel(spriteBatch, "Faction:", leftCol, startY, _focusedField == 4);
+            DrawLabel(spriteBatch, "Faction:", LeftCol, FieldY(4), _focusedField == 4);
             string factionDisplay = _dropdownOpen && _focusedField == 4
                 ? $"[ {_factions[_faction]} ]"
                 : $"  {_factions[_faction]}  ";
-            spriteBatch.DrawString(_fonts[1], factionDisplay, new Vector2(leftCol + 220, startY),
+            spriteBatch.DrawString(_fonts[1], factionDisplay, new Vector2(LeftCol + 220, FieldY(4)),
                 _focusedField == 4 ? Color.Yellow : Color.LightGray);
-            DrawDescription(spriteBatch, GetFactionDescription(_faction), rightCol, startY);
+            DrawDescription(spriteBatch, GetFactionDescription(_faction), rightCol, FieldY(4));
 
             if (_dropdownOpen && _focusedField == 4)
             {
-                for (int i = 0; i < _factions.Length; i++)
+                foreach (HitButton button in _buttons)
                 {
-                    Color c = (i == _faction) ? Color.Yellow : Color.Gray;
-                    spriteBatch.DrawString(_fonts[1], (i == _faction ? "> " : "  ") + _factions[i],
-                        new Vector2(leftCol + 240, startY + 30 + i * 28), c);
+                    if (button.Kind != HitKind.FactionOption)
+                        continue;
+                    int i = button.Index;
+                    bool selected = i == _faction;
+                    bool hot = _hasHover && _hover.Kind == HitKind.FactionOption && _hover.Index == i;
+                    spriteBatch.DrawString(_fonts[1], (selected ? "> " : "  ") + _factions[i],
+                        new Vector2(button.Area.X, button.Area.Y), (selected || hot) ? Color.Yellow : Color.Gray);
                 }
             }
 
-            // ===== Bottom Buttons =====
             float buttonY = _game.GraphicsDevice.Viewport.Height - 70;
 
-            // Back button
             Color backColor = (_focusedField == 5) ? Color.Yellow : Color.Gray;
             string backText = (_focusedField == 5) ? "> Back <" : "  Back  ";
             spriteBatch.DrawString(_fonts[1], backText, new Vector2(60, buttonY), backColor);
 
-            // Start Game button
             Color startColor = (_focusedField == 6) ? Color.Yellow : Color.LightGreen;
             string startText = (_focusedField == 6) ? "> Start Game <" : "  Start Game  ";
             spriteBatch.DrawString(_fonts[1], startText, new Vector2(280, buttonY), startColor);
 
-            // Hint
             spriteBatch.DrawString(_fonts[1], "U/D Navigate  |  L/R Change  |  Enter Select  |  Esc Cancel",
                 new Vector2(60, buttonY + 35), Color.DarkGray);
         }
@@ -289,6 +518,7 @@ namespace SpaceMercsVibed
             2 => "Brutal. Resources are scarce and enemies hit hard.",
             _ => ""
         };
+
         private string GetMothershipDescription(int m)
         {
             return Mothership.MOTHERSHIP_DESCRIPTIONS[m];

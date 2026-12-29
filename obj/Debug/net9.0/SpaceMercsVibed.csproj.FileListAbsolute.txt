@@ -143,3 +143,6 @@ c:\Users\micha\Documents\SpaceMercsVibed\bin\Debug\net9.0\GameData\modules\wep_m
 c:\Users\micha\Documents\SpaceMercsVibed\bin\Debug\net9.0\GameData\weapon_types\weapon_types.yaml
 c:\Users\micha\Documents\SpaceMercsVibed\bin\Debug\net9.0\GameData\modules\generic_modules.yaml
 c:\Users\micha\Documents\SpaceMercsVibed\bin\Debug\net9.0\GameData\cards\windfall_cards.yaml
+c:\Users\micha\Documents\SpaceMercsVibed\bin\Debug\net9.0\GameData\cards\combat_cards.yaml
+c:\Users\micha\Documents\SpaceMercsVibed\bin\Debug\net9.0\Content\cursor.xnb
+c:\Users\micha\Documents\SpaceMercsVibed\bin\Debug\net9.0\Content\cursor2.xnb

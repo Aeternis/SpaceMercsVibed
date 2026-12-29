@@ -39,6 +39,7 @@ namespace SpaceMercsVibed
             CompanyLevelEffects.Add("Increase Morale", IncreaseMorale);
             CompanyLevelEffects.Add("Gain Module", GainModule);
             CompanyLevelEffects.Add("Gain Weapon", GainWeapon);
+            CompanyLevelEffects.Add("Combat", Combat);
         }
 
         public static void RegisterEffect(string effectText, int polarity)
@@ -68,6 +69,19 @@ namespace SpaceMercsVibed
         }
 
 
+        private static void Combat(CompanyRecord c)
+        {
+            List<Ship> hostiles = new();
+            List<Ship> allies = new();
+            List<PlayerUnit> playerUnits = new();
+            hostiles.Add(new Ship(ShipType.AllShipTypes["ABT-A1"]));
+            for(int i=0;i<c.DeployedShips.Count;++i)
+            {
+                playerUnits.Add(new PlayerUnit(c.DeployedShips[i], c.DeployedPilots[i]));
+            }
+            
+            c.ActiveEncounter = new CombatEncounter(c.ActiveMission.Difficulty, playerUnits, hostiles, allies);
+        }
         private static void NullEffect(CompanyRecord c)
         {
             RegisterEffect("No Consequences.", NEUTRAL_RESULT);

@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("SpaceMercsVibed")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+7c8f0780efce9c803b6ac74525cd22333f9ae922")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+d0168336c2f75c3a06afeb14505488870b97ae1a")]
 [assembly: System.Reflection.AssemblyProductAttribute("SpaceMercsVibed")]
 [assembly: System.Reflection.AssemblyTitleAttribute("SpaceMercsVibed")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

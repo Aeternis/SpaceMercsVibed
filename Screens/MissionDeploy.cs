@@ -2,7 +2,6 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
 using System;
-using System.Buffers;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -14,15 +13,26 @@ namespace SpaceMercsVibed
         private readonly SpriteFont[] _fonts;
         private readonly Mission _mission;
 
+        private enum HitKind { Ship, Pilot, Confirm, Cancel }
+
+        private struct HitButton
+        {
+            public Rectangle Area;
+            public HitKind Kind;
+            public int Index;
+        }
+
         // 0-5 = ships, 6-11 = pilots, 12 = Confirm, 13 = Cancel
         private int _focus = 0;
         private int[] _shipSelection = new int[6];   // index into available ships + 1 (0 = NONE)
         private int[] _pilotSelection = new int[6];  // index into available pilots + 1 (0 = NONE)
 
-        private List<Ship> _availableShips;
-        private List<Pilot> _availablePilots;
+        private readonly List<HitButton> _buttons = new();
+        private List<Ship> _availableShips = new();
+        private List<Pilot> _availablePilots = new();
 
         private KeyboardState _prevKeyboard;
+        private MouseState _prevMouse;
 
         public MissionDeployScreen(SpaceMercsGame game, SpriteFont[] fonts, Mission mission)
         {
@@ -41,6 +51,7 @@ namespace SpaceMercsVibed
         public void Load()
         {
             _prevKeyboard = Keyboard.GetState();
+            _prevMouse = Mouse.GetState();
 
             // Ships not currently deployed
             _availableShips = _game.Company.Ships
@@ -57,8 +68,8 @@ namespace SpaceMercsVibed
         public void Update(GameTime gameTime)
         {
             var kb = Keyboard.GetState();
+            var mouse = Mouse.GetState();
 
-            // Navigation
             if (IsPressed(kb, Keys.Up) || IsPressed(kb, Keys.W))
                 _focus = Math.Max(0, _focus - 1);
             if (IsPressed(kb, Keys.Down) || IsPressed(kb, Keys.S))
@@ -75,22 +86,101 @@ namespace SpaceMercsVibed
                 else if (_focus < 12) ChangePilot(_focus - 6, 1);
             }
 
-            if (IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space))
+            LayoutButtons();
+            int hit = UiPointer.HitTest(_buttons, button => button.Area, mouse.Position);
+            bool hasHover = hit >= 0;
+            HitButton hover = default;
+            if (hasHover)
             {
-                if (_focus == 12 && CanConfirm())
-                {
-                    ConfirmDeployment();
-                }
-                else if (_focus == 13)
-                {
-                    _game.ChangeScreen(new MissionsScreen(_game, _fonts));
-                }
+                hover = _buttons[hit];
+                if (hover.Kind == HitKind.Ship)
+                    _focus = hover.Index;
+                else if (hover.Kind == HitKind.Pilot)
+                    _focus = hover.Index + 6;
+                else if (hover.Kind == HitKind.Confirm)
+                    _focus = 12;
+                else if (hover.Kind == HitKind.Cancel)
+                    _focus = 13;
             }
 
-            if (IsPressed(kb, Keys.Escape))
+            bool clicked = UiPointer.LeftPressed(mouse, _prevMouse) && hasHover;
+            if (IsPressed(kb, Keys.Escape) || (clicked && hover.Kind == HitKind.Cancel))
                 _game.ChangeScreen(new MissionsScreen(_game, _fonts));
+            else if (IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space))
+            {
+                if (_focus == 12 && CanConfirm())
+                    ConfirmDeployment();
+                else if (_focus == 13)
+                    _game.ChangeScreen(new MissionsScreen(_game, _fonts));
+            }
+            else if (clicked && hover.Kind == HitKind.Confirm && CanConfirm())
+                ConfirmDeployment();
+            else if (clicked && hover.Kind == HitKind.Ship)
+                ChangeShip(hover.Index, 1);
+            else if (clicked && hover.Kind == HitKind.Pilot)
+                ChangePilot(hover.Index, 1);
 
             _prevKeyboard = kb;
+            _prevMouse = mouse;
+        }
+
+        private void LayoutButtons()
+        {
+            _buttons.Clear();
+            int startY = 130;
+            int colWidth = 180;
+            for (int i = 0; i < 6; i++)
+            {
+                string ship = ShipLabel(i);
+                _buttons.Add(new HitButton
+                {
+                    Area = UiPointer.MeasureStable(_fonts[0], $"[ {ship} ]", $"  {ship}  ", 60 + i * colWidth, startY, 0.85f),
+                    Kind = HitKind.Ship,
+                    Index = i
+                });
+
+                string pilot = PilotLabel(i);
+                _buttons.Add(new HitButton
+                {
+                    Area = UiPointer.MeasureStable(_fonts[0], $"[ {pilot} ]", $"  {pilot}  ", 60 + i * colWidth, startY + 190, 0.85f),
+                    Kind = HitKind.Pilot,
+                    Index = i
+                });
+            }
+
+            _buttons.Add(new HitButton
+            {
+                Area = UiPointer.MeasureStable(_fonts[0], "> Confirm <", "  Confirm  ", 200, 480),
+                Kind = HitKind.Confirm
+            });
+            _buttons.Add(new HitButton
+            {
+                Area = UiPointer.MeasureStable(_fonts[0], "> Cancel <", "  Cancel  ", 420, 480),
+                Kind = HitKind.Cancel
+            });
+        }
+
+        private string ShipLabel(int slot)
+        {
+            if (_shipSelection[slot] == 0 || _availableShips.Count == 0)
+                return "NONE";
+            int index = _shipSelection[slot] - 1;
+            if (index < 0 || index >= _availableShips.Count)
+                return "NONE";
+            string label = _availableShips[index].Name;
+            if (string.IsNullOrEmpty(label))
+                label = _availableShips[index].Identifier;
+            return label;
+        }
+
+        private string PilotLabel(int slot)
+        {
+            if (_pilotSelection[slot] == 0 || _availablePilots.Count == 0)
+                return "NONE";
+            int index = _pilotSelection[slot] - 1;
+            if (index < 0 || index >= _availablePilots.Count)
+                return "NONE";
+            return _availablePilots[index].PilotCallsign;
         }
 
         private void ChangeShip(int slot, int delta)
@@ -221,11 +311,7 @@ namespace SpaceMercsVibed
             for (int i = 0; i < 6; i++)
             {
                 bool focused = _focus == i;
-                string label = _shipSelection[i] == 0
-                    ? "NONE"
-                    : _availableShips[_shipSelection[i] - 1].Name;
-
-                if (string.IsNullOrEmpty(label)) label = _availableShips[_shipSelection[i] - 1].Identifier;
+                string label = ShipLabel(i);
 
                 Color c = focused ? Color.Yellow : Color.LightGray;
                 string text = focused ? $"[ {label} ]" : $"  {label}  ";
@@ -236,9 +322,7 @@ namespace SpaceMercsVibed
             for (int i = 0; i < 6; i++)
             {
                 bool focused = _focus == (i + 6);
-                string label = _pilotSelection[i] == 0
-                    ? "NONE"
-                    : _availablePilots[_pilotSelection[i] - 1].PilotCallsign;
+                string label = PilotLabel(i);
 
                 Color c = focused ? Color.Yellow : Color.LightGray;
                 string text = focused ? $"[ {label} ]" : $"  {label}  ";

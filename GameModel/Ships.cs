@@ -219,6 +219,7 @@ namespace SpaceMercsVibed
         public int SizeClass;
         public int Damage;
         public int Range;
+        public float Cooldown = 10;
         public int Rarity;
         public int Ammunition;
         public ShipWeaponType WeaponType;
@@ -249,6 +250,7 @@ namespace SpaceMercsVibed
             cl.Damage = this.Damage;
             cl.Range = this.Range;
             cl.SizeClass = this.SizeClass;
+            cl.Cooldown = this.Cooldown;
             cl.Tags = new List<string>();
             cl.EffectStrings = new List<string>();
             cl.WeaponEffects = new List<Action<CombatUnit>>();
@@ -279,6 +281,10 @@ namespace SpaceMercsVibed
         public int WepMod = 0;
         public int EngMod = 0;
         public int Upkeep = 0;
+
+        public int TurnSpeed = 180; // degrees per second
+        public int Acceleration = 64; // pixels per second squared
+        public int MaxVelocity = 256; // pixels per second
 
         public List<ShipQuirk> TypeQuirks;
         public List<string> DefaultWeapons;
@@ -344,6 +350,11 @@ namespace SpaceMercsVibed
         public int MaxEnginePower = 0;
         public int Upkeep = 0;
 
+        
+        public int TurnSpeed = 180; // degrees per second
+        public int Acceleration = 64; // pixels per second squared
+        public int MaxVelocity = 256; // pixels per second
+
         public Dictionary<ShipWeaponType, double> Resistances = new Dictionary<ShipWeaponType, double>();
         public List<ShipComponent> components;
         public HullType ShipClass = null;
@@ -375,6 +386,9 @@ namespace SpaceMercsVibed
             MaxComputerPower = cpu;
             MaxEnginePower = eng;
             Upkeep = upkeep;
+            Acceleration = shipclass.Acceleration;
+            TurnSpeed = shipclass.TurnSpeed;
+            MaxVelocity = shipclass.MaxVelocity;
             components = new List<ShipComponent>();
             Symbol = shipclass.HullType.Symbol;
             foreach(ShipComponent i in shipclass.HullType.componentConfig)
@@ -417,6 +431,9 @@ namespace SpaceMercsVibed
             Upkeep=s.Upkeep;
             components = new();
             Resistances = new();
+            this.Acceleration = s.Acceleration;
+            this.TurnSpeed = s.TurnSpeed;
+            this.MaxVelocity = s.MaxVelocity;
             foreach(ShipComponent i in ShipClass.componentConfig)
             {
                 ShipComponent c = new ShipComponent(i, s.TotalArmor/ShipClass.NumComponents, s.TotalStructure/ShipClass.NumComponents, [], []);

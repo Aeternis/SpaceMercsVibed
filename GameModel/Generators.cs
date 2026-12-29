@@ -99,13 +99,18 @@ namespace SpaceMercsVibed
         {
             for(int i=0;i<RollNDice(2, 3); ++i)
             {
-                MissionTemplate chosenType = null;
-                int selection = seed.Next() %  MissionTemplates.Count;
+                // Rarity is a weight, matching ship, module, and weapon picks.
+                List<MissionTemplate> weighted = new List<MissionTemplate>();
+                foreach(MissionTemplate option in MissionTemplates)
+                {
+                    for(int ticket = 0; ticket < option.Rarity; ++ticket)
+                        weighted.Add(option);
+                }
+                if(weighted.Count == 0)
+                    continue;
 
-                chosenType = MissionTemplates[selection];
-
-                Mission m = chosenType.GenerateMission(company, this);
-                company.Missions.Add(m);
+                MissionTemplate chosenType = weighted[seed.Next() % weighted.Count];
+                company.Missions.Add(chosenType.GenerateMission(company, this));
             }
         }
         public GameEvent TriggerNewEvent(CompanyRecord c)

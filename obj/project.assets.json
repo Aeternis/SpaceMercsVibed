@@ -1,5 +1,5 @@
 {
-  "version": 3,
+  "version": 4,
   "targets": {
     "net9.0": {
       "MonoGame.Content.Builder.Task/3.8.6.1": {
@@ -143,7 +143,7 @@
           "lib/netcoreapp2.0/_._": {}
         }
       },
-      "YamlDotNet/18.1.0": {
+      "YamlDotNet/18.1.2": {
         "type": "package",
         "compile": {
           "lib/net8.0/YamlDotNet.dll": {
@@ -315,10 +315,10 @@
         "version.txt"
       ]
     },
-    "YamlDotNet/18.1.0": {
-      "sha512": "5K+9KFg2TdTl7VXv88Qzi/0lqK6JFoNP3lRuImPYGRV7K/QYklDyTrj4+A+KAki1JsQi6qKY+hDyY7d6WRqjrw==",
+    "YamlDotNet/18.1.2": {
+      "sha512": "tICOyA2dfHxfaz1zYUQuos988sMUk/EMjmZ+BR97Y0I6vdjwSdAsIiZM5ev8abxYc+8Sbej1mYCYT2J3sjJ98w==",
       "type": "package",
-      "path": "yamldotnet/18.1.0",
+      "path": "yamldotnet/18.1.2",
       "files": [
         ".nupkg.metadata",
         ".signature.p7s",
@@ -334,7 +334,7 @@
         "lib/netstandard2.0/YamlDotNet.xml",
         "lib/netstandard2.1/YamlDotNet.dll",
         "lib/netstandard2.1/YamlDotNet.xml",
-        "yamldotnet.18.1.0.nupkg.sha512",
+        "yamldotnet.18.1.2.nupkg.sha512",
         "yamldotnet.nuspec"
       ]
     }
@@ -343,7 +343,7 @@
     "net9.0": [
       "MonoGame.Content.Builder.Task >= 3.8.*",
       "MonoGame.Framework.DesktopGL >= 3.8.*",
-      "YamlDotNet >= 18.1.0"
+      "YamlDotNet >= 18.1.2"
     ]
   },
   "packageFolders": {
@@ -352,11 +352,11 @@
   "project": {
     "version": "1.0.0",
     "restore": {
-      "projectUniqueName": "c:\\Users\\micha\\Documents\\SpaceMercsVibed\\SpaceMercsVibed.csproj",
+      "projectUniqueName": "C:\\Users\\micha\\Documents\\SpaceMercsVibed\\SpaceMercsVibed.csproj",
       "projectName": "SpaceMercsVibed",
-      "projectPath": "c:\\Users\\micha\\Documents\\SpaceMercsVibed\\SpaceMercsVibed.csproj",
+      "projectPath": "C:\\Users\\micha\\Documents\\SpaceMercsVibed\\SpaceMercsVibed.csproj",
       "packagesPath": "C:\\Users\\micha\\.nuget\\packages\\",
-      "outputPath": "c:\\Users\\micha\\Documents\\SpaceMercsVibed\\obj\\",
+      "outputPath": "C:\\Users\\micha\\Documents\\SpaceMercsVibed\\obj\\",
       "projectStyle": "PackageReference",
       "configFilePaths": [
         "C:\\Users\\micha\\AppData\\Roaming\\NuGet\\NuGet.Config"
@@ -369,6 +369,7 @@
       },
       "frameworks": {
         "net9.0": {
+          "framework": "net9.0",
           "targetAlias": "net9.0",
           "projectReferences": {}
         }
@@ -383,10 +384,11 @@
         "auditLevel": "low",
         "auditMode": "direct"
       },
-      "SdkAnalysisLevel": "9.0.300"
+      "SdkAnalysisLevel": "10.0.400"
     },
     "frameworks": {
       "net9.0": {
+        "framework": "net9.0",
         "targetAlias": "net9.0",
         "dependencies": {
           "MonoGame.Content.Builder.Task": {
@@ -399,7 +401,7 @@
           },
           "YamlDotNet": {
             "target": "Package",
-            "version": "[18.1.0, )"
+            "version": "[18.1.2, )"
           }
         },
         "imports": [
@@ -413,12 +415,30 @@
         ],
         "assetTargetFallback": true,
         "warn": true,
+        "downloadDependencies": [
+          {
+            "name": "Microsoft.AspNetCore.App.Ref",
+            "version": "[9.0.23, 9.0.23]"
+          },
+          {
+            "name": "Microsoft.NETCore.App.Host.win-x64",
+            "version": "[9.0.23, 9.0.23]"
+          },
+          {
+            "name": "Microsoft.NETCore.App.Ref",
+            "version": "[9.0.23, 9.0.23]"
+          },
+          {
+            "name": "Microsoft.WindowsDesktop.App.Ref",
+            "version": "[9.0.23, 9.0.23]"
+          }
+        ],
         "frameworkReferences": {
           "Microsoft.NETCore.App": {
             "privateAssets": "all"
           }
         },
-        "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\9.0.304/PortableRuntimeIdentifierGraph.json"
+        "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\10.0.405/PortableRuntimeIdentifierGraph.json"
       }
     }
   }

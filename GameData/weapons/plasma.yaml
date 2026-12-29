@@ -1,7 +1,8 @@
 - Name: Ion Pulse
   SizeClass: 1
   Damage: 1
-  Range: 3
+  Range: 64
+  Cooldown: 2
   TypeStr: Plasma
   Rarity: 30
   Ammunition: -1
@@ -13,7 +14,8 @@
 - Name: Ion Blaster
   SizeClass: 2
   Damage: 2
-  Range: 3
+  Range: 64
+  Cooldown: 4
   TypeStr: Plasma
   Rarity: 10
   Ammunition: -1
@@ -25,7 +27,8 @@
 - Name: Pulse Cannon
   SizeClass: 2
   Damage: 4
-  Range: 1
+  Range: 64
+  Cooldown: 5
   TypeStr: Plasma
   Rarity: 10
   Ammunition: -1

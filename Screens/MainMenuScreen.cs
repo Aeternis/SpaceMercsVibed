@@ -1,7 +1,6 @@
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
-using SpaceMercsVibed;
 using System;
 
 namespace SpaceMercsVibed
@@ -20,8 +19,19 @@ namespace SpaceMercsVibed
             "Quit"
         };
 
+        private Rectangle[] _buttonAreas =
+        {
+            new Rectangle(),
+            new Rectangle(),
+            new Rectangle(),
+            new Rectangle(),
+            new Rectangle()
+        };
+
         private int _selectedIndex = 0;
+        private int _hoveredIndex = -1;
         private KeyboardState _previousKeyboard;
+        private MouseState _previousMouse;
 
         public MainMenuScreen(SpaceMercsGame game, SpriteFont[] fonts)
         {
@@ -32,36 +42,98 @@ namespace SpaceMercsVibed
         public void Load()
         {
             _previousKeyboard = Keyboard.GetState();
+            _previousMouse = Mouse.GetState();
         }
+
         public void Unload() { }
 
         public void Update(GameTime gameTime)
         {
             var keyboard = Keyboard.GetState();
+            var mouse = Mouse.GetState();
+            LayoutButtons();
 
-            // Move up
             if (IsKeyPressed(keyboard, Keys.Up) || IsKeyPressed(keyboard, Keys.W))
             {
                 _selectedIndex--;
                 if (_selectedIndex < 0)
                     _selectedIndex = _options.Length - 1;
             }
-
-            // Move down
-            if (IsKeyPressed(keyboard, Keys.Down) || IsKeyPressed(keyboard, Keys.S))
+            else if (IsKeyPressed(keyboard, Keys.Down) || IsKeyPressed(keyboard, Keys.S))
             {
                 _selectedIndex++;
                 if (_selectedIndex >= _options.Length)
                     _selectedIndex = 0;
             }
 
-            // Confirm
+            _hoveredIndex = HitTest(mouse.Position);
+            if (_hoveredIndex >= 0)
+                _selectedIndex = _hoveredIndex;
+
             if (IsKeyPressed(keyboard, Keys.Enter) || IsKeyPressed(keyboard, Keys.Space))
-            {
                 SelectOption(_selectedIndex);
-            }
+            else if (IsLeftMouseButtonPressed(mouse) && _hoveredIndex >= 0)
+                SelectOption(_hoveredIndex);
 
             _previousKeyboard = keyboard;
+            _previousMouse = mouse;
+        }
+
+        private void LayoutButtons()
+        {
+            float startY = 200;
+            float lineHeight = _fonts[0].LineSpacing + 10;
+            int width = _game.GraphicsDevice.Viewport.Width;
+
+            for (int i = 0; i < _options.Length; i++)
+            {
+                string marked = $"> {_options[i]} <";
+                string plain = $"  {_options[i]}  ";
+                Vector2 markedSize = _fonts[0].MeasureString(marked);
+                Vector2 plainSize = _fonts[0].MeasureString(plain);
+                float w = Math.Max(markedSize.X, plainSize.X);
+                float h = Math.Max(markedSize.Y, plainSize.Y);
+                float x = (width - w) / 2f;
+                float y = startY + i * lineHeight;
+                _buttonAreas[i] = MakeRect(x, y, w, h);
+            }
+        }
+
+        private int HitTest(Point pos)
+        {
+            int best = -1;
+            float bestDist = float.MaxValue;
+            for (int i = 0; i < _buttonAreas.Length; i++)
+            {
+                Rectangle rect = _buttonAreas[i];
+                if (rect.Width <= 0 || !rect.Contains(pos))
+                    continue;
+
+                float dx = pos.X - (rect.X + rect.Width / 2f);
+                float dy = pos.Y - (rect.Y + rect.Height / 2f);
+                float dist = dx * dx + dy * dy;
+                if (dist < bestDist)
+                {
+                    bestDist = dist;
+                    best = i;
+                }
+            }
+            return best;
+        }
+
+        private static Rectangle MakeRect(float x, float y, float w, float h)
+        {
+            return new Rectangle(
+                (int)Math.Floor(x),
+                (int)Math.Floor(y),
+                Math.Max(1, (int)Math.Ceiling(w)),
+                Math.Max(1, (int)Math.Ceiling(h)));
+        }
+
+        private bool IsLeftMouseButtonPressed(MouseState current)
+        {
+            return current.LeftButton == ButtonState.Pressed &&
+                   _previousMouse.LeftButton == ButtonState.Released;
         }
 
         private bool IsKeyPressed(KeyboardState current, Keys key)
@@ -97,33 +169,32 @@ namespace SpaceMercsVibed
 
         public void Draw(SpriteBatch spriteBatch)
         {
-            // Title
+            LayoutButtons();
+
             string title = "MAIN MENU";
             Vector2 titleSize = _fonts[0].MeasureString(title);
             spriteBatch.DrawString(_fonts[0], title,
                 new Vector2((_game.GraphicsDevice.Viewport.Width - titleSize.X) / 2, 80),
                 Color.White);
 
-            // Options
-            float startY = 200;
-            float lineHeight = _fonts[0].LineSpacing + 10;
-
             for (int i = 0; i < _options.Length; i++)
             {
-                Color color = (i == _selectedIndex) ? Color.Yellow : Color.Gray;
-                string text = (i == _selectedIndex) ? $"> {_options[i]} <" : $"  {_options[i]}  ";
-
+                bool hot = IsHot(i);
+                Color color = hot ? Color.Yellow : Color.Gray;
+                string text = hot ? $"> {_options[i]} <" : $"  {_options[i]}  ";
                 Vector2 size = _fonts[0].MeasureString(text);
-                Vector2 pos = new Vector2(
-                    (_game.GraphicsDevice.Viewport.Width - size.X) / 2,
-                    startY + i * lineHeight);
-
+                Rectangle area = _buttonAreas[i];
+                Vector2 pos = new Vector2(area.X + (area.Width - size.X) / 2f, area.Y);
                 spriteBatch.DrawString(_fonts[0], text, pos, color);
             }
 
-            // Hint
             spriteBatch.DrawString(_fonts[1], "Arrow Keys / WASD to navigate  |  Enter to select",
                 new Vector2(40, _game.GraphicsDevice.Viewport.Height - 40), Color.DarkGray);
+        }
+
+        private bool IsHot(int index)
+        {
+            return _hoveredIndex == index || (_hoveredIndex < 0 && _selectedIndex == index);
         }
     }
 }

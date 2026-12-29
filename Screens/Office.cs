@@ -2,6 +2,7 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
 using System;
+using System.Collections.Generic;
 
 namespace SpaceMercsVibed
 {
@@ -17,14 +18,29 @@ namespace SpaceMercsVibed
         // Focus: 0 = Tab list, 1 = Content area / buttons
         private int _focusArea = 0;
 
+        private enum HitKind { Menu, Tab, Pay, Commander, Mothership, Save, Revert }
+
+        private struct HitButton
+        {
+            public Rectangle Area;
+            public HitKind Kind;
+            public int Index;
+        }
+
         // Customization editing
         private string _editCommanderName;
         private string _editMothershipName;
         private int _customFocus = 0; // 0 = Commander field, 1 = Mothership field, 2 = Save, 3 = Revert
         private int _financialFocus = 0; // 0 = nothing special, 1 = Pay the Bills button
 
-        // Helper to calculate totals
+        private readonly List<HitButton> _buttons = new();
+        private bool _hasHover;
+        private HitButton _hover;
         private KeyboardState _prevKeyboard;
+        private MouseState _prevMouse;
+
+        private const int ContentX = 380;
+        private const int ContentY = 90;
 
         public OfficeScreen(SpaceMercsGame game, SpriteFont[] fonts)
         {
@@ -35,6 +51,7 @@ namespace SpaceMercsVibed
         public void Load()
         {
             _prevKeyboard = Keyboard.GetState();
+            _prevMouse = Mouse.GetState();
 
             // Load current values for editing
             _editCommanderName = _game.Company.CommanderName;
@@ -52,104 +69,261 @@ namespace SpaceMercsVibed
         public void Update(GameTime gameTime)
         {
             var kb = Keyboard.GetState();
+            var mouse = Mouse.GetState();
 
-            // ----- Exit / Menu handling -----
-            if (IsPressed(kb, Keys.Escape) || IsPressed(kb, Keys.Back))
+            if ((IsPressed(kb, Keys.Escape) || IsPressed(kb, Keys.Back)) && !_game.Company.BillsDue)
             {
-                if (!_game.Company.BillsDue)
-                {
-                    _game.ChangeScreen(new OverviewScreen(_game, _fonts));
-                    return;
-                }
-                // else: ignore – player must pay first
+                _game.ChangeScreen(new OverviewScreen(_game, _fonts));
+                return;
             }
 
-            if (IsPressed(kb, Keys.M))
+            if (IsPressed(kb, Keys.M) && !_game.Company.BillsDue)
             {
-                if (!_game.Company.BillsDue)
-                {
-                    _game.ChangeScreen(new InGameMenuScreen(_game, _fonts, this));
-                    return;
-                }
-                // else: ignore Game Menu while bills are unpaid - can't save game
+                _game.ChangeScreen(new InGameMenuScreen(_game, _fonts, this));
+                return;
             }
 
-
-            // Switch focus area with Tab
             if (IsPressed(kb, Keys.Tab))
-            {
-                _focusArea = 1 - _focusArea; // toggle 0 ↔ 1
-            }
+                _focusArea = 1 - _focusArea;
 
             if (_focusArea == 0)
             {
-                // Navigate tabs
                 if (IsPressed(kb, Keys.Up) || IsPressed(kb, Keys.W))
                     _selectedTab = Math.Max(0, _selectedTab - 1);
 
                 if (IsPressed(kb, Keys.Down) || IsPressed(kb, Keys.S))
                     _selectedTab = Math.Min(_tabs.Length - 1, _selectedTab + 1);
             }
-            else // focusArea == 1 (content)
+            else if (_selectedTab == 0)
             {
-                if (_selectedTab == 0) // Financial Report
-                {
-                    // Only one interactive control right now
-                    if (IsPressed(kb, Keys.Up) || IsPressed(kb, Keys.W) ||
+                if (IsPressed(kb, Keys.Up) || IsPressed(kb, Keys.W) ||
                     IsPressed(kb, Keys.Down) || IsPressed(kb, Keys.S))
-                    {
-                        _financialFocus = 1; // focus the Pay button
-                    }
+                    _financialFocus = 1;
+            }
+            else if (_selectedTab == 3)
+            {
+                if (IsPressed(kb, Keys.Up) || IsPressed(kb, Keys.W))
+                    _customFocus = Math.Max(0, _customFocus - 1);
 
-                    if ((IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space)) && _financialFocus == 1)
-                    {
-                        if (_game.Company.BillsDue)
-                        {
-                            int cost = _game.Company.GetTotalMonthlyCost();
-                            if(!_game.Company.PayBill(cost))
-                            {
-                                // couldn't pay the bills - game over.
-                                    _game.ChangeScreen(new GameOverScreen(_game, _fonts));
-                                    return;
-                            } else
-                            {
-                                _game.Company.BillsDue = false;
-                            }
-                        }
-                    }
-                } 
-                if (_selectedTab == 3) // Customization tab
+                if (IsPressed(kb, Keys.Down) || IsPressed(kb, Keys.S))
+                    _customFocus = Math.Min(3, _customFocus + 1);
+            }
+
+            LayoutButtons();
+            int hit = UiPointer.HitTest(_buttons, button => button.Area, mouse.Position);
+            _hasHover = hit >= 0;
+            if (_hasHover)
+            {
+                _hover = _buttons[hit];
+                PreviewHover(_hover);
+            }
+
+            bool clicked = UiPointer.LeftPressed(mouse, _prevMouse) && _hasHover;
+            if (clicked && _hover.Kind == HitKind.Menu && !_game.Company.BillsDue)
+            {
+                _game.ChangeScreen(new InGameMenuScreen(_game, _fonts, this));
+                return;
+            }
+
+            if (clicked)
+                ActivatePointer(_hover);
+            else if (_focusArea == 1 && _selectedTab == 0 &&
+                     (IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space)) &&
+                     _financialFocus == 1)
+            {
+                if (PayBills())
+                    return;
+            }
+            else if (_focusArea == 1 && _selectedTab == 3)
+            {
+                if (_customFocus == 0)
+                    HandleTextInput(kb, ref _editCommanderName);
+                else if (_customFocus == 1)
+                    HandleTextInput(kb, ref _editMothershipName);
+
+                if (IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space))
                 {
-                    // Navigate fields/buttons
-                    if (IsPressed(kb, Keys.Up) || IsPressed(kb, Keys.W))
-                        _customFocus = Math.Max(0, _customFocus - 1);
-
-                    if (IsPressed(kb, Keys.Down) || IsPressed(kb, Keys.S))
-                        _customFocus = Math.Min(3, _customFocus + 1);
-
-                    // Text input
-                    if (_customFocus == 0)
-                        HandleTextInput(kb, ref _editCommanderName);
-                    else if (_customFocus == 1)
-                        HandleTextInput(kb, ref _editMothershipName);
-
-                    // Buttons
-                    if (IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space))
-                    {
-                        if (_customFocus == 2) // Save
-                        {
-                            _game.Company.CommanderName = _editCommanderName;
-                            _game.Company.MothershipName = _editMothershipName;
-                        }
-                        else if (_customFocus == 3) // Revert
-                        {
-                            _editCommanderName = _game.Company.CommanderName;
-                            _editMothershipName = _game.Company.MothershipName;
-                        }
-                    }
+                    if (_customFocus == 2)
+                        SaveCustomization();
+                    else if (_customFocus == 3)
+                        RevertCustomization();
                 }
             }
+
             _prevKeyboard = kb;
+            _prevMouse = mouse;
+        }
+
+        private void PreviewHover(HitButton button)
+        {
+            switch (button.Kind)
+            {
+                case HitKind.Tab:
+                    _focusArea = 0;
+                    _selectedTab = button.Index;
+                    break;
+                case HitKind.Pay:
+                    _focusArea = 1;
+                    _selectedTab = 0;
+                    _financialFocus = 1;
+                    break;
+                case HitKind.Commander:
+                    _focusArea = 1;
+                    _selectedTab = 3;
+                    _customFocus = 0;
+                    break;
+                case HitKind.Mothership:
+                    _focusArea = 1;
+                    _selectedTab = 3;
+                    _customFocus = 1;
+                    break;
+                case HitKind.Save:
+                    _focusArea = 1;
+                    _selectedTab = 3;
+                    _customFocus = 2;
+                    break;
+                case HitKind.Revert:
+                    _focusArea = 1;
+                    _selectedTab = 3;
+                    _customFocus = 3;
+                    break;
+            }
+        }
+
+        private void ActivatePointer(HitButton button)
+        {
+            switch (button.Kind)
+            {
+                case HitKind.Tab:
+                    _focusArea = 0;
+                    _selectedTab = button.Index;
+                    break;
+                case HitKind.Pay:
+                    PayBills();
+                    break;
+                case HitKind.Commander:
+                    _focusArea = 1;
+                    _selectedTab = 3;
+                    _customFocus = 0;
+                    break;
+                case HitKind.Mothership:
+                    _focusArea = 1;
+                    _selectedTab = 3;
+                    _customFocus = 1;
+                    break;
+                case HitKind.Save:
+                    SaveCustomization();
+                    break;
+                case HitKind.Revert:
+                    RevertCustomization();
+                    break;
+            }
+        }
+
+        private bool PayBills()
+        {
+            if (!_game.Company.BillsDue)
+                return false;
+
+            int cost = _game.Company.GetTotalMonthlyCost();
+            if (!_game.Company.PayBill(cost))
+            {
+                _game.ChangeScreen(new GameOverScreen(_game, _fonts));
+                return true;
+            }
+
+            _game.Company.BillsDue = false;
+            return false;
+        }
+
+        private void SaveCustomization()
+        {
+            _game.Company.CommanderName = _editCommanderName;
+            _game.Company.MothershipName = _editMothershipName;
+        }
+
+        private void RevertCustomization()
+        {
+            _editCommanderName = _game.Company.CommanderName;
+            _editMothershipName = _game.Company.MothershipName;
+        }
+
+        private void LayoutButtons()
+        {
+            _buttons.Clear();
+            if (!_game.Company.BillsDue)
+            {
+                _buttons.Add(new HitButton
+                {
+                    Area = UiPointer.Measure(_fonts[1], "Game Menu (M)", 40, 25),
+                    Kind = HitKind.Menu
+                });
+            }
+
+            for (int i = 0; i < _tabs.Length; i++)
+            {
+                Vector2 size = _fonts[1].MeasureString("> " + _tabs[i]);
+                _buttons.Add(new HitButton
+                {
+                    Area = UiPointer.MakeRect(50, 90 + i * 36, size.X, size.Y),
+                    Kind = HitKind.Tab,
+                    Index = i
+                });
+            }
+
+            if (_selectedTab == 0)
+            {
+                float w = 0;
+                float h = 0;
+                string[] labels =
+                {
+                    "> Authorize Payment <",
+                    "  Authorize Payment  ",
+                    "> Bankrupt (end run) <",
+                    "  Bankrupt (end run)  "
+                };
+                foreach (string label in labels)
+                {
+                    Vector2 size = _fonts[1].MeasureString(label);
+                    w = Math.Max(w, size.X);
+                    h = Math.Max(h, size.Y);
+                }
+                _buttons.Add(new HitButton
+                {
+                    Area = UiPointer.MakeRect(ContentX, FinancialButtonY(ContentY), w, h),
+                    Kind = HitKind.Pay
+                });
+            }
+            else if (_selectedTab == 3)
+            {
+                Rectangle box = UiPointer.Measure(_fonts[1], "[" + new string('M', 20) + "]", 0, 0);
+                float boxWidth = Math.Min(box.Width, 280);
+                _buttons.Add(new HitButton
+                {
+                    Area = UiPointer.MakeRect(ContentX + 220, ContentY, boxWidth, box.Height),
+                    Kind = HitKind.Commander
+                });
+                _buttons.Add(new HitButton
+                {
+                    Area = UiPointer.MakeRect(ContentX + 220, ContentY + 50, boxWidth, box.Height),
+                    Kind = HitKind.Mothership
+                });
+                _buttons.Add(new HitButton
+                {
+                    Area = UiPointer.MeasureStable(_fonts[1], "> Save <", "  Save  ", ContentX, ContentY + 120),
+                    Kind = HitKind.Save
+                });
+                _buttons.Add(new HitButton
+                {
+                    Area = UiPointer.MeasureStable(_fonts[1], "> Revert <", "  Revert  ", ContentX + 160, ContentY + 120),
+                    Kind = HitKind.Revert
+                });
+            }
+        }
+
+        private static int FinancialButtonY(int contentY)
+        {
+            return contentY + 45 + 40 + 32 + 32 + 32 + 40 + 50 + 50;
         }
 
         private void HandleTextInput(KeyboardState kb, ref string target)
@@ -192,7 +366,11 @@ namespace SpaceMercsVibed
             int height = viewport.Height;
 
             // ===== Top Bar =====
-            if(!_game.Company.BillsDue) spriteBatch.DrawString(_fonts[1], "Game Menu (M)", new Vector2(40, 25), Color.Gray);
+            if (!_game.Company.BillsDue)
+            {
+                bool menuHot = _hasHover && _hover.Kind == HitKind.Menu;
+                spriteBatch.DrawString(_fonts[1], "Game Menu (M)", new Vector2(40, 25), menuHot ? Color.Yellow : Color.Gray);
+            }
             spriteBatch.DrawString(_fonts[0], "OFFICE", new Vector2(width / 2 - 50, 25), Color.White);
 
             // Near the top of Draw(), after the title
@@ -283,7 +461,7 @@ namespace SpaceMercsVibed
                     {
                         spriteBatch.DrawString(_fonts[0], "No bills currently due.", new Vector2(rightX, y), Color.DarkGray);
                     }
-                    y += 50;
+                    y = FinancialButtonY(contentY);
 
                     // Pay the Bills button
                     bool buttonFocused = _focusArea == 1 && _financialFocus == 1;

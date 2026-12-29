@@ -1,7 +1,8 @@
 - Name: Mining Laser
   SizeClass: 1
   Damage: 2
-  Range: 1
+  Range: 64
+  Cooldown: 3
   TypeStr: Beam
   Rarity: 20
   Ammunition: -1
@@ -12,7 +13,8 @@
 - Name: Combat Laser
   SizeClass: 2
   Damage: 4
-  Range: 1
+  Range: 64
+  Cooldown: 5
   TypeStr: Beam
   Rarity: 30
   Ammunition: -1
@@ -22,7 +24,8 @@
 - Name: Heavy Laser
   SizeClass: 3
   Damage: 6
-  Range: 1
+  Range: 64
+  Cooldown: 6.5
   TypeStr: Beam
   Rarity: 15
   Ammunition: -1
@@ -32,7 +35,9 @@
 - Name: Phasebeam
   SizeClass: 2
   Damage: 4
-  Range: 3
+  Range: 192
+  Cooldown: 5
+  Cooldown:
   TypeStr: Beam
   Rarity: 15
   Ammunition: -1
@@ -42,7 +47,8 @@
 - Name: Point Defense
   SizeClass: 1
   Damage: 1
-  Range: 1
+  Range: 32
+  Cooldown: 1
   TypeStr: Beam
   Rarity: 15
   Ammunition: -1
@@ -54,7 +60,8 @@
 - Name: Target Painter
   SizeClass: 1
   Damage: 0
-  Range: 4
+  Range: 192
+  Cooldown: 3
   TypeStr: Beam
   Rarity: 10
   Ammunition: -1

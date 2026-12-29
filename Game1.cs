@@ -47,6 +47,14 @@ namespace SpaceMercsVibed
                       Content.Load<SpriteFont>("Ubuntu_Paragraph")
             ];
 
+                        
+            var cursorTexture = Content.Load<Texture2D>("cursor2");
+
+            // hotspot = the exact pixel that is the “tip” of the cursor (usually near top-left)
+            Mouse.SetCursor(MouseCursor.FromTexture2D(cursorTexture, 6, 6));
+
+            IsMouseVisible = true;   // keep the (now custom) cursor visible
+
             // Start on the main menu
             ChangeScreen(new MainMenuScreen(this, _fonts));
         }

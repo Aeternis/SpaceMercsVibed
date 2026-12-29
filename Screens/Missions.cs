@@ -2,18 +2,32 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
 using System;
+using System.Collections.Generic;
 using System.Linq;
 
 namespace SpaceMercsVibed
 {
     public class MissionsScreen : IScreen
     {
+        private enum HitKind { Menu, Mission, Accept, Back }
+
+        private struct HitButton
+        {
+            public Rectangle Area;
+            public HitKind Kind;
+            public int Index;
+        }
+
         private readonly SpaceMercsGame _game;
         private readonly SpriteFont[] _fonts;
 
+        private readonly List<HitButton> _buttons = new();
         private int _selectedIndex = 0;
         private int _focusedControl = 0; // 0 = list, 1 = Accept button, 2 = Back
+        private bool _hasHover;
+        private HitButton _hover;
         private KeyboardState _prevKeyboard;
+        private MouseState _prevMouse;
 
         public MissionsScreen(SpaceMercsGame game, SpriteFont[] fonts)
         {
@@ -24,6 +38,7 @@ namespace SpaceMercsVibed
         public void Load()
         {
             _prevKeyboard = Keyboard.GetState();
+            _prevMouse = Mouse.GetState();
             var missions = AvailableMissions();
             if (missions.Count == 0) _selectedIndex = -1;
             else _selectedIndex = Math.Clamp(_selectedIndex, 0, missions.Count - 1);
@@ -31,9 +46,8 @@ namespace SpaceMercsVibed
 
         public void Unload() { }
 
-        private System.Collections.Generic.List<Mission> AvailableMissions()
+        private List<Mission> AvailableMissions()
         {
-            // Only show missions that haven't expired
             return _game.Company.Missions
                 .Where(m => m.DayExpires >= _game.Company.CurrentDay)
                 .ToList();
@@ -42,6 +56,7 @@ namespace SpaceMercsVibed
         public void Update(GameTime gameTime)
         {
             var kb = Keyboard.GetState();
+            var mouse = Mouse.GetState();
             var missions = AvailableMissions();
 
             if (IsPressed(kb, Keys.Tab))
@@ -62,26 +77,88 @@ namespace SpaceMercsVibed
                     _focusedControl = 2;
             }
 
-            if (IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space))
+            LayoutButtons(missions);
+            int hit = UiPointer.HitTest(_buttons, button => button.Area, mouse.Position);
+            _hasHover = hit >= 0;
+            if (_hasHover)
             {
-                if (_focusedControl == 1 && missions.Count > 0 && _selectedIndex >= 0)
+                _hover = _buttons[hit];
+                if (_hover.Kind == HitKind.Mission)
                 {
-                    // Open deployment dialog
-                    _game.ChangeScreen(new MissionDeployScreen(_game, _fonts, missions[_selectedIndex]));
+                    _focusedControl = 0;
+                    _selectedIndex = _hover.Index;
                 }
-                else if (_focusedControl == 2)
-                {
-                    _game.ChangeScreen(new OverviewScreen(_game, _fonts));
-                }
+                else if (_hover.Kind == HitKind.Accept)
+                    _focusedControl = 1;
+                else if (_hover.Kind == HitKind.Back)
+                    _focusedControl = 2;
             }
 
+            bool clicked = UiPointer.LeftPressed(mouse, _prevMouse) && _hasHover;
             if (IsPressed(kb, Keys.Escape) || IsPressed(kb, Keys.Back))
                 _game.ChangeScreen(new OverviewScreen(_game, _fonts));
-
-            if (IsPressed(kb, Keys.M))
+            else if (IsPressed(kb, Keys.M) || (clicked && _hover.Kind == HitKind.Menu))
                 _game.ChangeScreen(new InGameMenuScreen(_game, _fonts, this));
+            else if (IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space))
+                ActivateFocused(missions);
+            else if (clicked && _hover.Kind == HitKind.Accept)
+                AcceptSelected(missions);
+            else if (clicked && _hover.Kind == HitKind.Back)
+                _game.ChangeScreen(new OverviewScreen(_game, _fonts));
 
             _prevKeyboard = kb;
+            _prevMouse = mouse;
+        }
+
+        private void ActivateFocused(List<Mission> missions)
+        {
+            if (_focusedControl == 1)
+                AcceptSelected(missions);
+            else if (_focusedControl == 2)
+                _game.ChangeScreen(new OverviewScreen(_game, _fonts));
+        }
+
+        private void AcceptSelected(List<Mission> missions)
+        {
+            if (missions.Count > 0 && _selectedIndex >= 0 && _selectedIndex < missions.Count)
+                _game.ChangeScreen(new MissionDeployScreen(_game, _fonts, missions[_selectedIndex]));
+        }
+
+        private void LayoutButtons(List<Mission> missions)
+        {
+            _buttons.Clear();
+            var viewport = _game.GraphicsDevice.Viewport;
+            _buttons.Add(new HitButton
+            {
+                Area = UiPointer.Measure(_fonts[0], "Game Menu (M)", 40, 25),
+                Kind = HitKind.Menu
+            });
+
+            int leftX = 50;
+            int listY = 90;
+            int rightX = viewport.Width / 2 + 20;
+            float rowWidth = Math.Max(40, rightX - leftX - 16);
+            for (int i = 0; i < missions.Count; i++)
+            {
+                _buttons.Add(new HitButton
+                {
+                    Area = UiPointer.MakeRect(leftX, listY + i * 48, rowWidth, 48),
+                    Kind = HitKind.Mission,
+                    Index = i
+                });
+            }
+
+            float buttonY = viewport.Height - 70;
+            _buttons.Add(new HitButton
+            {
+                Area = UiPointer.MeasureStable(_fonts[1], "> Accept Mission <", "  Accept Mission  ", 50, buttonY),
+                Kind = HitKind.Accept
+            });
+            _buttons.Add(new HitButton
+            {
+                Area = UiPointer.MeasureStable(_fonts[1], "> Back <", "  Back  ", 320, buttonY),
+                Kind = HitKind.Back
+            });
         }
 
         private bool IsPressed(KeyboardState current, Keys key)
@@ -93,10 +170,10 @@ namespace SpaceMercsVibed
             int width = viewport.Width;
             int height = viewport.Height;
 
-            spriteBatch.DrawString(_fonts[0], "Game Menu (M)", new Vector2(40, 25), Color.Gray);
+            bool menuHot = _hasHover && _hover.Kind == HitKind.Menu;
+            spriteBatch.DrawString(_fonts[0], "Game Menu (M)", new Vector2(40, 25), menuHot ? Color.Yellow : Color.Gray);
             spriteBatch.DrawString(_fonts[0], "MISSIONS", new Vector2(width / 2 - 60, 25), Color.White);
 
-            // Left – Mission list
             int leftX = 50;
             int listY = 90;
 
@@ -125,7 +202,6 @@ namespace SpaceMercsVibed
                 }
             }
 
-            // Right – Details
             int rightX = width / 2 + 20;
             int detailY = 90;
 
@@ -147,7 +223,6 @@ namespace SpaceMercsVibed
                 spriteBatch.DrawString(_fonts[1], $"Max Ships: {m.MaxShips}", new Vector2(rightX, detailY), Color.Gray);
             }
 
-            // Bottom buttons
             float buttonY = height - 70;
 
             bool acceptFocused = _focusedControl == 1;

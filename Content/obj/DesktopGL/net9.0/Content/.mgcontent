@@ -4,10 +4,14 @@
   <Platform>DesktopGL</Platform>
   <Config />
   <SourceFiles>
-    <File>c:/Users/micha/Documents/SpaceMercsVibed/Content/Ubuntu_Paragraph.spritefont</File>
-    <File>c:/Users/micha/Documents/SpaceMercsVibed/Content/Ubuntu.spritefont</File>
+    <File>C:/Users/micha/Documents/SpaceMercsVibed/Content/cursor.png</File>
+    <File>C:/Users/micha/Documents/SpaceMercsVibed/Content/cursor2.png</File>
+    <File>C:/Users/micha/Documents/SpaceMercsVibed/Content/Ubuntu_Paragraph.spritefont</File>
+    <File>C:/Users/micha/Documents/SpaceMercsVibed/Content/Ubuntu.spritefont</File>
   </SourceFiles>
   <DestFiles>
+    <File xsi:nil="true" />
+    <File xsi:nil="true" />
     <File xsi:nil="true" />
     <File xsi:nil="true" />
   </DestFiles>
