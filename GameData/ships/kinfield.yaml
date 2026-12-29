@@ -8,12 +8,16 @@
   CpuMod: 2
   EngMod: 2
   WepMod: 2
+  Tier: 1
   Upkeep: 530
   TurnSpeed: 120
   Acceleration: 50
   MaxVelocity: 350
   Modules: []
   TypeQuirks: []
+  WeaponSize: 1
+  WeaponSlots: 
+    - 1
   DefaultWeapons:
     - Target Painter|1
   DefaultModules:
@@ -21,23 +25,28 @@
     - Standard Cockpit|0
     - Compact Gravitic Drive|5
     - IFF Jammer|0
+    - Light Shear-Screen|4
 
 - Identifier: KNF-EV3
   Name: Kinfield Ev3
   Manufacturer: Rahl Hegemony Navy
   HullTypeStr: Yacht
-  Rarity: 2
+  Rarity: 3
   TotalArmor: 24
   TotalStructure: 30
   CpuMod: 2
   EngMod: 2
   WepMod: 2
+  Tier: 1
   Upkeep: 630
   TurnSpeed: 125
   Acceleration: 55
   MaxVelocity: 350
   Modules: []
   TypeQuirks: []
+  WeaponSize: 1
+  WeaponSlots: 
+    - 1
   DefaultWeapons: 
     - Target Painter|1
   DefaultModules:
@@ -45,3 +54,4 @@
     - Standard Cockpit|0
     - Compact Gravitic Drive|5
     - IFF Jammer|0
+    - Light Shear-Screen|4

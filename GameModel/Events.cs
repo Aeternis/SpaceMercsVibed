@@ -322,6 +322,21 @@ namespace SpaceMercsVibed
             Failed = true;
             FailureFee = BasePay * 10 / 100;
         }
+
+        // Cards keep ResolvedIndex after they are played. A later deployment
+        // should open on the next card that still needs a choice.
+        public int FirstUnresolvedIndex()
+        {
+            if (CardDeck == null)
+                return 0;
+            for (int i = 0; i < CardDeck.Count; i++)
+            {
+                MissionCard card = CardDeck[i];
+                if (card == null || card.ResolvedIndex < 0)
+                    return i;
+            }
+            return CardDeck.Count;
+        }
     }
     public class MothershipProblem
     {

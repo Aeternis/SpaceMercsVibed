@@ -308,6 +308,11 @@ namespace SpaceMercsVibed
             company.DeployedShips.Clear();
             company.DeployedPilots.Clear();
 
+            // The deck's cards stay resolved. Leaving the contract listed
+            // would open every card on its result text the next time it is accepted.
+            company.Missions.Remove(company.ActiveMission);
+            EffectRegistry.ClearRegistry();
+
             // Clean up mission state
             company.ActiveMission = null;
             company.ActiveMissionCard = -1;

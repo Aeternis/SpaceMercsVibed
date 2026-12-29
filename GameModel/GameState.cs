@@ -18,6 +18,7 @@ namespace SpaceMercsVibed
         public int Credits = 0;
 
         public int Morale = 50;
+        public int HangarEfficiency = 10;
         public Boolean BillsDue = false;
         public Boolean BankruptcyProjected => Credits < GetTotalMonthlyCost();
         public int MothershipUpkeep = 0;
@@ -54,9 +55,35 @@ namespace SpaceMercsVibed
 
         public List<ShipWeapon> WeaponInventory = new List<ShipWeapon>();
         public List<ShipModule> ModuleInventory = new List<ShipModule>();
+        public RepairOrder ActiveRepair;
         public List<Mission> Missions = new List<Mission>();
 
         public List<GameEvent> pastEvents = new List<GameEvent>();
+
+        // Posted through the day before DayExpires. A 14-day contract posted on
+        // day 1 is on the board for days 1–14 and leaves when the day becomes 15.
+        public bool IsPosted(Mission mission)
+        {
+            if (mission == null || ReferenceEquals(mission, ActiveMission))
+                return false;
+            return mission.DayExpires > CurrentDay;
+        }
+
+        public int PostedMissionCount()
+        {
+            int count = 0;
+            foreach (Mission mission in Missions)
+            {
+                if (IsPosted(mission))
+                    count++;
+            }
+            return count;
+        }
+
+        public void RemoveExpiredPostings()
+        {
+            Missions.RemoveAll(mission => mission == null || mission.DayExpires <= CurrentDay);
+        }
 
         public void ChangeCrewMorale(int diff)
         {
@@ -88,12 +115,16 @@ namespace SpaceMercsVibed
         public bool AdvanceDay(SpaceMercsGame _game, SpriteFont[] _fonts)
         {
             this.CurrentDay ++;
+            AdvanceRepair();
+            RemoveExpiredPostings();
+
+            if (this.CurrentDay % 10 == 0)
+                Generator.GenerateNewMissions(this);
 
             if(this.CurrentDay % 30 == 0)
             {
                 // Trigger finances
                 BillsDue = true;
-                Generator.GenerateNewMissions(this);
                 _game.ChangeScreen(new OfficeScreen(_game, _fonts));
                 pastEvents = new List<GameEvent>();
                 return true;
@@ -105,12 +136,17 @@ namespace SpaceMercsVibed
                 {
                     _game.ChangeScreen(new BridgeScreen(_game, _fonts));
                 }
-                if(this.CurrentDay % 15 == 0 && this.Missions.Count < 3)
-                {
-                    Generator.GenerateNewMissions(this);
-                }
             }
             return false;
+        }
+
+        public void AdvanceRepair()
+        {
+            RepairOrder order = ActiveRepair;
+            if (order == null)
+                return;
+            if (order.Advance())
+                ActiveRepair = null;
         }
 
         public bool CheckEvents()

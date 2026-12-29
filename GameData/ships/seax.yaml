@@ -8,36 +8,46 @@
   CpuMod: 0
   EngMod: 1
   WepMod: 4
+  Tier: 1
   Upkeep: 207
   TurnSpeed: 180
   Acceleration: 100
   MaxVelocity: 285
   Modules: []
   TypeQuirks: []
+  WeaponSize: 1
+  WeaponSlots: 
+    - 2
+    - 3
   DefaultWeapons:
     - Ion Pulse|2
   DefaultModules:
     - Basic Sensors|0
     - Small Cockpit|0
     - Compact Ion Stream Drive|1
-    - Hyperagility Thrusters|1
+    - Grav-Shear Thrusters|1
 
 - Identifier: SX-EM2
   Name: Seax M.2
   Manufacturer: Savitri Systems, Ltd.
   HullTypeStr: Scout
-  Rarity: 2
+  Rarity: 3
   TotalArmor: 4
   TotalStructure: 12
   CpuMod: 0
   EngMod: 1
   WepMod: 4
+  Tier: 1
   Upkeep: 317
   TurnSpeed: 185
   Acceleration: 105
   MaxVelocity: 285
   Modules: []
   TypeQuirks: []
+  WeaponSize: 1
+  WeaponSlots: 
+    - 2
+    - 3
   DefaultWeapons:
     - Ion Pulse|2
   DefaultModules:
@@ -45,3 +55,4 @@
     - Small Cockpit|0
     - Compact Ion Stream Drive|1
     - Hyperagility Thrusters|1
+    - Grav-Shear Thrusters|1

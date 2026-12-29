@@ -1,0 +1,48 @@
+- Name: Gatling
+  SizeClass: 1
+  Damage: 2
+  Range: 64
+  Cooldown: 2
+  TypeStr: Kinetic
+  Rarity: 20
+  Ammunition: -1
+  EffectStrings: []
+  Tags: []
+  Description: "A simple multibarreled, electrically operated projectile cannon, commonly used as a self defense weapon on civilan vessels."
+
+- Name: Autocannon-20
+  SizeClass: 2
+  Damage: 4
+  Range: 64
+  Cooldown: 5
+  TypeStr: Kinetic
+  Rarity: 30
+  Ammunition: -1
+  EffectStrings: []
+  Tags: []
+  Description: "A slow-firing projectile cannon throwing 20mm projectiles, capable of decent damage at close range."
+
+- Name: Autocannon-40
+  SizeClass: 3
+  Damage: 6
+  Range: 64
+  Cooldown: 6.5
+  TypeStr: Kinetic
+  Rarity: 15
+  Ammunition: -1
+  EffectStrings: []
+  Tags: []
+  Description: "A slow-firing projectile cannon throwing 40mm projectiles, capable of heavy damage at close range."
+
+
+- Name: Railgun-5
+  SizeClass: 1
+  Damage: 2
+  Range: 192
+  Cooldown: 3
+  TypeStr: Kinetic
+  Rarity: 15
+  Ammunition: -1
+  EffectStrings: []
+  Tags: []
+  Description: "The railgun is a standoff weapon capable of doing damage at such a long range that most strike ships can't return fire."

@@ -7,9 +7,9 @@
   Optional: false
   Tags: []
   OnInstall: []
-  OnRemove: []
   OnCrit: []
   OnDestroy: []
+  Description: "A simple single-seat cockpit with standard flight controls intended for short-duration strike operations."
 
 - Name: "Standard Cockpit"
   CpuCost: 0
@@ -20,9 +20,9 @@
   Optional: false
   Tags: []
   OnInstall: []
-  OnRemove: []
   OnCrit: []
   OnDestroy: []
+  Description: "A basic single-seat cockpit with a small personal space for the pilot behind it intended for medium-duration strike operations."
 
 - Name: "Crew Cabin"
   CpuCost: 1
@@ -34,6 +34,6 @@
   Tags: 
     - EXTENDED_OPS
   OnInstall: []
-  OnRemove: []
   OnCrit: []
   OnDestroy: []
+  Description: "An extended crew cabin for extended flight operations, complete with bunks, a desk, and more. Intended for long-duration strike operations."

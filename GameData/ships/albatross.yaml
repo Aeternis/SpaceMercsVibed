@@ -6,14 +6,19 @@
   TotalArmor: 10
   TotalStructure: 15
   CpuMod: 4
-  EngMod: 0
-  WepMod: 1
+  EngMod: 1
+  WepMod: 0
+  Tier: 1
   Upkeep: 291
   TurnSpeed: 150
   Acceleration: 60
   MaxVelocity: 300
   Modules: []
   TypeQuirks: []
+  WeaponSize: 2
+  WeaponSlots: 
+    - 3
+    - 4
   DefaultWeapons:
     - Combat Laser|3
     - Mining Laser|4
@@ -22,23 +27,29 @@
     - Crew Cabin|1
     - Compact Gravitic Drive|2
     - Extended Sensor Suite|1
+    - Grav-Shear Thrusters|2
 
 - Identifier: ABT-A2
   Name: Albatross Mk. II
   Manufacturer: Planet at Centauri Shipyards
   HullTypeStr: Explorer
-  Rarity: 2
+  Rarity: 3
   TotalArmor: 15
   TotalStructure: 15
   CpuMod: 4
-  EngMod: 0
-  WepMod: 1
+  EngMod: 1
+  WepMod: 0
+  Tier: 1
   Upkeep: 391
   TurnSpeed: 160
   Acceleration: 65
   MaxVelocity: 300
   Modules: []
   TypeQuirks: []
+  WeaponSize: 2
+  WeaponSlots: 
+    - 3
+    - 4
   DefaultWeapons: 
     - Combat Laser|3
     - Mining Laser|4
@@ -47,3 +58,4 @@
     - Crew Cabin|1
     - Compact Gravitic Drive|2
     - Extended Sensor Suite|1
+    - Grav-Shear Thrusters|2

@@ -9,6 +9,7 @@
   EffectStrings: []
   Tags: 
     - UTILITY
+  Description: "A beam used for melting metal ores during asteroid mining, but which is sometimes pressed into duty as a combat weapon."
 
 - Name: Combat Laser
   SizeClass: 2
@@ -20,6 +21,7 @@
   Ammunition: -1
   EffectStrings: []
   Tags: []
+  Description: "The combat laser is among the most common strike-scale weapons, capable of decent damage at close range."
 
 - Name: Heavy Laser
   SizeClass: 3
@@ -31,6 +33,8 @@
   Ammunition: -1
   EffectStrings: []
   Tags: []
+  Description: "A larger version of the combat laser, the heavy laser does more damage at the same range nearly as rapidly."
+
 
 - Name: Phasebeam
   SizeClass: 2
@@ -43,6 +47,7 @@
   Ammunition: -1
   EffectStrings: []
   Tags: []
+  Description: "The phasebeam is a standoff weapon capable of decent damage at such a long range that most strike ships can't return fire."
 
 - Name: Point Defense
   SizeClass: 1
@@ -56,6 +61,7 @@
   Tags:
     - ANTIMISSILE
     - ANTIDRONE
+  Description: "Point defense lasers do little damage and have negligible range. They are designed to intercept missiles and disable hostile attack drones."
 
 - Name: Target Painter
   SizeClass: 1
@@ -68,3 +74,4 @@
   EffectStrings:
     - Mark Target
   Tags: []
+  Description: "Target painters don't do any damage, but they mark the target for more accurate follow-up fire."

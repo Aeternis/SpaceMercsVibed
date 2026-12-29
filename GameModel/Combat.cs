@@ -126,8 +126,13 @@ public class Combatant
     public const int MarkHitBonus = 20;
     public const int IonAccuracyPenalty = 10;
     public const int MaxIonStacks = 5;
+    public const int EvasionPercentPerPoint = 5;
+    public const int MaxEvasionPercent = 35;
+    public const int MinEvasionPercent = -25;
     public float MarkRemaining;
     public int IncomingBonusDamage;
+    public int ShieldModifier;
+    public int EvasionModifier;
     readonly float[] _ionStacks = new float[MaxIonStacks];
 
     public Vector2 Velocity => new Vector2(MathF.Cos(Heading), MathF.Sin(Heading)) * Speed;
@@ -136,6 +141,17 @@ public class Combatant
     float TurnRate => MathF.Max(0f, Vessel.TurnSpeed) * (MathF.PI / 180f);
     float Accel => MathF.Max(0f, Vessel.Acceleration);
     float MaxSpeed => MathF.Max(0f, Vessel.MaxVelocity);
+
+    public void MatchVesselSpeed()
+    {
+        if (Vessel == null)
+            return;
+        float max = Vessel.MaxVelocity;
+        if (max < 0f)
+            max = 0f;
+        if (Speed > max)
+            Speed = max;
+    }
 
     public static Combatant FromPlayer(PlayerUnit unit, Vector2 position, float heading)
     {
@@ -546,6 +562,11 @@ public class Combatant
                 damage = 0;
             AttackTarget.IncomingBonusDamage = 0;
 
+            // Effects have already landed. The shield then soaks the first points, down to 0.
+            damage -= AttackTarget.CurrentShielding();
+            if (damage < 0)
+                damage = 0;
+
             struck = StrikeComponent(random);
             if (struck != null)
             {
@@ -691,12 +712,47 @@ public class Combatant
         return count;
     }
 
+    // Permanent module bonus, plus in-combat modifiers. Any ion stack removes one point.
+    public int CurrentShielding()
+    {
+        int value = ShieldModifier;
+        if (Vessel != null)
+            value += Vessel.PermanentShieldingBonus;
+        if (IonStackCount() > 0)
+            value -= 1;
+        if (value < 0)
+            value = 0;
+        return value;
+    }
+
+    public int CurrentEvasion()
+    {
+        int value = EvasionModifier;
+        if (Vessel != null)
+            value += Vessel.PermanentEvasionBonus;
+        return value;
+    }
+
+    // Positive evasion lowers hit chance. The percent is capped on its own,
+    // so Mark Target stays a separate bonus.
+    public int EvasionHitPenalty()
+    {
+        int percent = CurrentEvasion() * EvasionPercentPerPoint;
+        if (percent > MaxEvasionPercent)
+            percent = MaxEvasionPercent;
+        if (percent < MinEvasionPercent)
+            percent = MinEvasionPercent;
+        return percent;
+    }
+
     public int HitChanceAgainst(Combatant target)
     {
         int chance = DefaultHitChance;
+        chance -= IonAccuracyPenalty * IonStackCount();
+        if (target != null)
+            chance -= target.EvasionHitPenalty();
         if (target != null && target.MarkRemaining > 0f)
             chance += MarkHitBonus;
-        chance -= IonAccuracyPenalty * IonStackCount();
         if (chance < 0)
             chance = 0;
         if (chance > 100)
@@ -800,7 +856,7 @@ public class Combatant
                 continue;
             if (pick == 0)
             {
-                module.Crit();
+                module.Crit(this);
                 if (module.Broken && !module.Optional)
                     Disable(attacker, random);
                 return;
@@ -829,7 +885,7 @@ public class Combatant
                 ShipModule module = part.Modules[i];
                 if (module == null)
                     continue;
-                module.Destroy();
+                module.Destroy(this);
                 if (!module.Optional)
                     requiredModule = true;
             }

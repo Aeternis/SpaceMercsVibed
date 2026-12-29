@@ -10,6 +10,7 @@
     - Weak Ion
   Tags:
     - ION
+  Description: "Ion weapons fire a burst of charged particles that do little damage but which scramble the target's systems."
 
 - Name: Ion Blaster
   SizeClass: 2
@@ -23,6 +24,7 @@
     - Standard Ion
   Tags:
     - ION
+  Description: "Ion weapons fire a burst of charged particles that do little damage but which scramble the target's systems."
     
 - Name: Pulse Cannon
   SizeClass: 2
@@ -35,3 +37,4 @@
   EffectStrings:
     - Variable Damage
   Tags: []
+  Description: "The pulse cannon fires a burst of unstable plasma. It has a 50% chance of doing 2 bonus damage."

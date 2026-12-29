@@ -49,7 +49,7 @@ namespace SpaceMercsVibed
         private List<Mission> AvailableMissions()
         {
             return _game.Company.Missions
-                .Where(m => m.DayExpires >= _game.Company.CurrentDay)
+                .Where(m => _game.Company.IsPosted(m))
                 .ToList();
         }
 

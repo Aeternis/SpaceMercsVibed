@@ -8,7 +8,29 @@
   Optional: true
   Tags: 
     - AGILITY
-  OnInstall: []
-  OnRemove: []
-  OnCrit: []
+  OnInstall:
+    - Increase Turn Speed
+    - Increase Turn Speed
+    - Increase Acceleration
+  OnCrit: 
+    - Decrease Turn Speed
+    - Decrease Turn Speed
+  OnDestroy: []
+
+- Name: "Grav-Shear Thrusters"
+  CpuCost: 0
+  EngCost: 2
+  WepCost: 0
+  CritPips: 2
+  Rarity: 10
+  Removable: true
+  Optional: true
+  Tags: []
+  OnInstall:
+    - Increase Turn Speed
+    - Increase Acceleration
+    - Increase Evasion
+  OnCrit: 
+    - Decrease Turn Speed
+    - Decrease Evasion
   OnDestroy: []

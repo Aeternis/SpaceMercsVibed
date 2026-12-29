@@ -97,6 +97,10 @@ namespace SpaceMercsVibed
         }
         public void GenerateNewMissions(CompanyRecord company)
         {
+            // One check for the whole batch. A roll of 2–6 can still carry the board past eight.
+            if (company.PostedMissionCount() >= 8)
+                return;
+
             for(int i=0;i<RollNDice(2, 3); ++i)
             {
                 // Rarity is a weight, matching ship, module, and weapon picks.
@@ -170,7 +174,7 @@ namespace SpaceMercsVibed
             
             chosenModule = allModulesByWeight[selection];
 
-            return chosenModule;
+            return chosenModule.Clone();
         }
         
         public ShipWeapon RandomWeapon()

@@ -8,10 +8,29 @@
   Optional: true
   Tags: 
     - SENSORS
-  OnInstall: []
-  OnRemove: []
-  OnCrit: []
-  OnDestroy: []
+  OnInstall:
+    - Increase Sensors
+  OnCrit: 
+    - Decrease Sensors
+  OnDestroy:
+    - Decrease Sensors
+
+- Name: "Extended ECM Suite"
+  CpuCost: 3
+  EngCost: 0
+  WepCost: 0
+  CritPips: 2
+  Rarity: 10
+  Removable: true
+  Optional: true
+  Tags: 
+    - ECM
+  OnInstall:
+    - Increase Stealth
+  OnCrit: 
+    - Decrease Stealth
+  OnDestroy:
+    - Decrease Stealth
 
 - Name: "IFF Jammer"
   CpuCost: 1
@@ -23,7 +42,8 @@
   Optional: true
   Tags: 
     - JAMMER
-  OnInstall: []
-  OnRemove: []
-  OnCrit: []
+  OnInstall:
+    - Increase Stealth
+  OnCrit:
+    - Decrease Stealth
   OnDestroy: []

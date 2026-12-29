@@ -1,0 +1,50 @@
+- Name: "Light Shear-Screen"
+  CpuCost: 0
+  EngCost: 0
+  WepCost: 0
+  CritPips: 1
+  Removable: false
+  Optional: false
+  Tags: []
+  OnInstall: 
+    - Increase Shielding
+  OnCrit:
+    - Decrease Shielding
+  OnDestroy: []
+
+- Name: "Medium Shear-Screen"
+  CpuCost: 0
+  EngCost: 0
+  WepCost: 0
+  CritPips: 2
+  Removable: false
+  Optional: false
+  Tags: []
+  OnInstall: 
+    - Increase Shielding
+    - Increase Shielding
+    - Decrease Acceleration
+  OnCrit: 
+    - Decrease Shielding
+  OnDestroy: 
+    - Increase Acceleration
+
+- Name: "Heavy Shear-Screen"
+  CpuCost: 0
+  EngCost: 0
+  WepCost: 0
+  CritPips: 3
+  Removable: false
+  Optional: false
+  Tags: []
+  OnInstall: 
+    - Increase Shielding
+    - Increase Shielding
+    - Increase Shielding
+    - Decrease Acceleration
+    - Decrease Acceleration
+  OnCrit: 
+    - Decrease Shielding
+  OnDestroy: 
+    - Increase Acceleration
+    - Increase Acceleration

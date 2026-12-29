@@ -53,9 +53,10 @@ namespace SpaceMercsVibed
             _prevKeyboard = Keyboard.GetState();
             _prevMouse = Mouse.GetState();
 
-            // Ships not currently deployed
+            // Ships not currently deployed or sitting in the hangar for repair
+            Ship repairing = _game.Company.ActiveRepair != null ? _game.Company.ActiveRepair.Ship : null;
             _availableShips = _game.Company.Ships
-                .Where(s => !_game.Company.DeployedShips.Contains(s))
+                .Where(s => !_game.Company.DeployedShips.Contains(s) && !ReferenceEquals(s, repairing))
                 .ToList();
 
             _availablePilots = _game.Company.Pilots
@@ -283,7 +284,9 @@ namespace SpaceMercsVibed
             }
 
             _game.Company.ActiveMission = _mission;
-            _game.Company.ActiveMissionCard = 0;
+            _game.Company.ActiveMissionCard = _mission.FirstUnresolvedIndex();
+            if (_game.Company.ActiveMissionCard < (_mission.CardDeck == null ? 0 : _mission.CardDeck.Count))
+                EffectRegistry.ClearRegistry();
             // Go to Operations
             _game.ChangeScreen(new OperationsScreen(_game, _fonts));
         }

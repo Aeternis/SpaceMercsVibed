@@ -32,6 +32,7 @@ namespace SpaceMercsVibed
         Texture2D _pixel;
         Texture2D _chevron;
         Texture2D _ring;
+        Texture2D _shieldOutline;
 
         public CombatScreen(SpaceMercsGame game, SpriteFont[] fonts)
         {
@@ -63,9 +64,11 @@ namespace SpaceMercsVibed
             _pixel?.Dispose();
             _chevron?.Dispose();
             _ring?.Dispose();
+            _shieldOutline?.Dispose();
             _pixel = null;
             _chevron = null;
             _ring = null;
+            _shieldOutline = null;
         }
 
         public void Update(GameTime gameTime)
@@ -157,7 +160,7 @@ namespace SpaceMercsVibed
 
         public void Draw(SpriteBatch spriteBatch)
         {
-            if (_pixel == null || _chevron == null || _ring == null)
+            if (_pixel == null || _chevron == null || _ring == null || _shieldOutline == null)
                 return;
 
             Viewport viewport = _game.GraphicsDevice.Viewport;
@@ -442,12 +445,20 @@ namespace SpaceMercsVibed
         void DrawShip(SpriteBatch spriteBatch, Combatant unit)
         {
             Color body = unit.HitFlash > 0f ? Color.Yellow : ColorFor(unit);
+            if (unit.CurrentShielding() > 0)
+                DrawShieldOutline(spriteBatch, unit.Position, unit.Heading);
             spriteBatch.Draw(_chevron, unit.Position, null, body, unit.Heading,
                 new Vector2(16, 16), 1f, SpriteEffects.None, 0f);
             if (unit.IonStackCount() > 0)
                 DrawIonOutline(spriteBatch, unit.Position);
             if (unit.MarkRemaining > 0f)
                 DrawCrosshair(spriteBatch, unit.Position);
+        }
+
+        void DrawShieldOutline(SpriteBatch spriteBatch, Vector2 position, float heading)
+        {
+            spriteBatch.Draw(_shieldOutline, position, null, Color.White, heading,
+                new Vector2(19f, 19f), 1f, SpriteEffects.None, 0f);
         }
 
         void DrawCrosshair(SpriteBatch spriteBatch, Vector2 position)
@@ -679,6 +690,7 @@ namespace SpaceMercsVibed
             _pixel = new Texture2D(device, 1, 1);
             _pixel.SetData(new[] { Color.White });
             _chevron = MakeChevron(device);
+            _shieldOutline = MakeShieldOutline(device);
             _ring = MakeRing(device, 28, 2);
         }
 
@@ -704,6 +716,76 @@ namespace SpaceMercsVibed
             }
 
             Texture2D texture = new Texture2D(device, size, size);
+            texture.SetData(pixels);
+            return texture;
+        }
+
+        // Same two-pixel halo as the offset copies, moved out so one clear pixel sits against the hull.
+        static Texture2D MakeShieldOutline(GraphicsDevice device)
+        {
+            const int size = 32;
+            const int pad = 3;
+            int outSize = size + pad * 2;
+            bool[] solid = new bool[outSize * outSize];
+            Vector2 tip = new Vector2(29 + pad, 15.5f + pad);
+            Vector2 top = new Vector2(3 + pad, 3 + pad);
+            Vector2 notch = new Vector2(12 + pad, 15.5f + pad);
+            Vector2 bottom = new Vector2(3 + pad, 28 + pad);
+
+            for (int y = 0; y < outSize; y++)
+            {
+                for (int x = 0; x < outSize; x++)
+                {
+                    float px = x + 0.5f;
+                    float py = y + 0.5f;
+                    solid[y * outSize + x] = PointInTriangle(px, py, tip, top, notch)
+                        || PointInTriangle(px, py, tip, notch, bottom);
+                }
+            }
+
+            Color[] pixels = new Color[outSize * outSize];
+            for (int y = 0; y < outSize; y++)
+            {
+                for (int x = 0; x < outSize; x++)
+                {
+                    if (solid[y * outSize + x])
+                        continue;
+                    int nearest = 4;
+                    int y0 = y - 3;
+                    int y1 = y + 3;
+                    int x0 = x - 3;
+                    int x1 = x + 3;
+                    if (y0 < 0)
+                        y0 = 0;
+                    if (x0 < 0)
+                        x0 = 0;
+                    if (y1 >= outSize)
+                        y1 = outSize - 1;
+                    if (x1 >= outSize)
+                        x1 = outSize - 1;
+                    for (int sy = y0; sy <= y1; sy++)
+                    {
+                        for (int sx = x0; sx <= x1; sx++)
+                        {
+                            if (!solid[sy * outSize + sx])
+                                continue;
+                            int dx = sx - x;
+                            if (dx < 0)
+                                dx = -dx;
+                            int dy = sy - y;
+                            if (dy < 0)
+                                dy = -dy;
+                            int dist = dx > dy ? dx : dy;
+                            if (dist < nearest)
+                                nearest = dist;
+                        }
+                    }
+                    if (nearest >= 2 && nearest <= 3)
+                        pixels[y * outSize + x] = Color.White;
+                }
+            }
+
+            Texture2D texture = new Texture2D(device, outSize, outSize);
             texture.SetData(pixels);
             return texture;
         }

@@ -1,6 +1,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using Microsoft.Xna.Framework.Graphics;
 
 namespace SpaceMercsVibed
@@ -21,7 +22,8 @@ namespace SpaceMercsVibed
             }
         }
         public static Dictionary<string, Action<CompanyRecord>> CompanyLevelEffects = new();
-        public static Dictionary<string, Action<Combatant>> ShipLevelEffects = new();
+        public static Dictionary<string, Action<Combatant>> CombatantLevelEffects = new();
+        public static Dictionary<string, Action<Ship>> ShipConfigurationEffects = new();
         public static Dictionary<string, Action<Mission>> MissionLevelEffects = new();
         private static Random Seed;
 
@@ -33,7 +35,8 @@ namespace SpaceMercsVibed
             Seed = seed;
             CompanyLevelEffects.Clear();
             MissionLevelEffects.Clear();
-            ShipLevelEffects.Clear();
+            CombatantLevelEffects.Clear();
+            ShipConfigurationEffects.Clear();
             CompanyLevelEffects.Add("None", NullEffect);
             CompanyLevelEffects.Add("Low Reward", LowCreditReward);
             CompanyLevelEffects.Add("High Reward", HighCreditReward);
@@ -42,10 +45,66 @@ namespace SpaceMercsVibed
             CompanyLevelEffects.Add("Gain Module", GainModule);
             CompanyLevelEffects.Add("Gain Weapon", GainWeapon);
             CompanyLevelEffects.Add("Combat", Combat);
-            ShipLevelEffects.Add("Weak Ion", WeakIonPulse);
-            ShipLevelEffects.Add("Standard Ion", StandardIonPulse);
-            ShipLevelEffects.Add("Mark Target", MarkTarget);
-            ShipLevelEffects.Add("Variable Damage", VariableDamage);
+
+            CombatantLevelEffects.Add("Weak Ion", WeakIonPulse);
+            CombatantLevelEffects.Add("Standard Ion", StandardIonPulse);
+            CombatantLevelEffects.Add("Mark Target", MarkTarget);
+            CombatantLevelEffects.Add("Variable Damage", VariableDamage);
+
+            ShipConfigurationEffects.Add("Increase Stealth", IncreaseStealth);
+            ShipConfigurationEffects.Add("Decrease Stealth", DecreaseStealth);
+            ShipConfigurationEffects.Add("Increase Sensors", IncreaseSensors);
+            ShipConfigurationEffects.Add("Decrease Sensors", DecreaseSensors);
+            ShipConfigurationEffects.Add("Increase Acceleration", IncreaseAcceleration);
+            ShipConfigurationEffects.Add("Decrease Acceleration", DecreaseAcceleration);
+            ShipConfigurationEffects.Add("Increase Top Speed", IncreaseTopSpeed);
+            ShipConfigurationEffects.Add("Decrease Top Speed", DecreaseTopSpeed);
+            ShipConfigurationEffects.Add("Increase Turn Speed", IncreaseTurnSpeed);
+            ShipConfigurationEffects.Add("Decrease Turn Speed", DecreaseTurnSpeed);
+            ShipConfigurationEffects.Add("Increase Shielding", IncreaseShielding);
+            ShipConfigurationEffects.Add("Decrease Shielding", DecreaseShielding);
+            ShipConfigurationEffects.Add("Increase Evasion", IncreaseEvasion);
+            ShipConfigurationEffects.Add("Decrease Evasion", DecreaseEvasion);
+        }
+
+        public static bool HasShipConfiguration(string name)
+        {
+            return !string.IsNullOrEmpty(name) && ShipConfigurationEffects.ContainsKey(name);
+        }
+
+        // Ship stats always run. The same key also runs on the combatant when
+        // this call is from a crit or destroy during a fight.
+        public static bool ApplyShipConfiguration(string name, Ship ship, Combatant combatant)
+        {
+            if (string.IsNullOrEmpty(name))
+                return false;
+            bool applied = false;
+            if (ship != null && ShipConfigurationEffects.TryGetValue(name, out Action<Ship> shipEffect) && shipEffect != null)
+            {
+                shipEffect(ship);
+                applied = true;
+            }
+            if (combatant != null && CombatantLevelEffects.TryGetValue(name, out Action<Combatant> combatEffect) && combatEffect != null)
+            {
+                combatEffect(combatant);
+                applied = true;
+            }
+            if (applied && combatant != null)
+                combatant.MatchVesselSpeed();
+            return applied;
+        }
+
+        public static string InverseEffectName(string name)
+        {
+            if (string.IsNullOrEmpty(name))
+                return null;
+            const string increase = "Increase ";
+            const string decrease = "Decrease ";
+            if (name.StartsWith(increase, StringComparison.Ordinal))
+                return decrease + name.Substring(increase.Length);
+            if (name.StartsWith(decrease, StringComparison.Ordinal))
+                return increase + name.Substring(decrease.Length);
+            return null;
         }
 
         public static void RegisterEffect(string effectText, int polarity)
@@ -73,7 +132,63 @@ namespace SpaceMercsVibed
             }
             return results;
         }
-
+        private static void IncreaseEvasion(Ship s)
+        {
+            s.PermanentEvasionBonus++;
+        }
+        private static void DecreaseEvasion(Ship s)
+        {
+            s.PermanentEvasionBonus--;
+        }
+        private static void IncreaseShielding(Ship s)
+        {
+            s.PermanentShieldingBonus++;
+        }
+        private static void DecreaseShielding(Ship s)
+        {
+            s.PermanentShieldingBonus--;
+        }
+        private static void IncreaseStealth(Ship s)
+        {
+            s.PermanentStealthBonus++;
+        }
+        
+        private static void DecreaseStealth(Ship s)
+        {
+            s.PermanentStealthBonus--;
+        }
+        private static void IncreaseSensors(Ship s)
+        {
+            s.PermanentSensorBonus++;
+        }
+        private static void DecreaseSensors(Ship s)
+        {
+            s.PermanentSensorBonus--;
+        }
+        private static void IncreaseAcceleration(Ship s)
+        {
+            s.Acceleration+=8;
+        }
+        private static void DecreaseAcceleration(Ship s)
+        {
+            s.Acceleration+=8;
+        }
+        private static void IncreaseTopSpeed(Ship s)
+        {
+            s.MaxVelocity+=20;
+        }
+        private static void DecreaseTopSpeed(Ship s)
+        {
+            s.MaxVelocity-=20;
+        }
+        private static void IncreaseTurnSpeed(Ship s)
+        {
+            s.TurnSpeed+=15;
+        }
+        private static void DecreaseTurnSpeed(Ship s)
+        {
+            s.TurnSpeed-=15;
+        }
 
         private static void Combat(CompanyRecord c)
         {
@@ -180,7 +295,7 @@ namespace SpaceMercsVibed
         public static void PopulateWeaponEffects(Random seed)
         {
             WeaponEffects.Clear();
-            foreach (KeyValuePair<string, Action<Combatant>> entry in EffectRegistry.ShipLevelEffects)
+            foreach (KeyValuePair<string, Action<Combatant>> entry in EffectRegistry.CombatantLevelEffects)
                 WeaponEffects.Add(entry.Key, entry.Value);
         }
     }

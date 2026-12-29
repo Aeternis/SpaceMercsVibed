@@ -1,0 +1,411 @@
+using System.Collections.Generic;
+
+namespace SpaceMercsVibed
+{
+    public enum RepairKind
+    {
+        RebuildComponent,
+        Armor,
+        Structure,
+        RepairCrits,
+        ReplaceWeapon,
+        ReplaceModule
+    }
+
+    public class RepairTask
+    {
+        public RepairKind Kind;
+        public string Label;
+        public int Days;
+        public int Credits;
+        public ShipComponent Component;
+        public ShipWeapon Weapon;
+        public ShipModule Module;
+        public ShipWeapon ReplacementWeapon;
+        public ShipModule ReplacementModule;
+    }
+
+    public class RepairOrder
+    {
+        public Ship Ship;
+        public List<RepairTask> Tasks = new();
+        public List<string> Unavailable = new();
+        public int DaysRemaining;
+        public int CreditsPaid;
+
+        public int TotalDays
+        {
+            get
+            {
+                int days = 0;
+                for (int i = 0; i < Tasks.Count; i++)
+                    days += Tasks[i].Days;
+                return days;
+            }
+        }
+
+        public int TotalCredits
+        {
+            get
+            {
+                int credits = 0;
+                for (int i = 0; i < Tasks.Count; i++)
+                    credits += Tasks[i].Credits;
+                return credits;
+            }
+        }
+
+        public bool TryAccept(CompanyRecord company)
+        {
+            if (company == null || Ship == null || Tasks.Count == 0)
+                return false;
+            if (company.ActiveRepair != null)
+                return false;
+            if (company.DeployedShips != null && company.DeployedShips.Contains(Ship))
+                return false;
+
+            int cost = TotalCredits;
+            if (cost < 0)
+                cost = 0;
+            if (company.Credits < cost)
+                return false;
+
+            for (int i = 0; i < Tasks.Count; i++)
+            {
+                RepairTask task = Tasks[i];
+                if (task.Kind == RepairKind.ReplaceWeapon)
+                {
+                    if (task.ReplacementWeapon == null || company.WeaponInventory == null
+                        || !company.WeaponInventory.Contains(task.ReplacementWeapon))
+                        return false;
+                }
+                else if (task.Kind == RepairKind.ReplaceModule)
+                {
+                    if (task.ReplacementModule == null || company.ModuleInventory == null
+                        || !company.ModuleInventory.Contains(task.ReplacementModule))
+                        return false;
+                }
+            }
+
+            for (int i = 0; i < Tasks.Count; i++)
+            {
+                RepairTask task = Tasks[i];
+                if (task.Kind == RepairKind.ReplaceWeapon)
+                    company.WeaponInventory.Remove(task.ReplacementWeapon);
+                else if (task.Kind == RepairKind.ReplaceModule)
+                    company.ModuleInventory.Remove(task.ReplacementModule);
+            }
+
+            company.Credits -= cost;
+            CreditsPaid = cost;
+            DaysRemaining = TotalDays;
+            if (DaysRemaining < 1)
+                DaysRemaining = 1;
+            company.ActiveRepair = this;
+            return true;
+        }
+
+        public void Cancel(CompanyRecord company)
+        {
+            if (company == null || company.ActiveRepair != this)
+                return;
+
+            company.Credits += CreditsPaid;
+            CreditsPaid = 0;
+            for (int i = 0; i < Tasks.Count; i++)
+            {
+                RepairTask task = Tasks[i];
+                if (task.Kind == RepairKind.ReplaceWeapon && task.ReplacementWeapon != null
+                    && company.WeaponInventory != null && !company.WeaponInventory.Contains(task.ReplacementWeapon))
+                    company.WeaponInventory.Add(task.ReplacementWeapon);
+                else if (task.Kind == RepairKind.ReplaceModule && task.ReplacementModule != null
+                    && company.ModuleInventory != null && !company.ModuleInventory.Contains(task.ReplacementModule))
+                    company.ModuleInventory.Add(task.ReplacementModule);
+            }
+            company.ActiveRepair = null;
+        }
+
+        // One day of yard time. Repairs land together when the order reaches zero.
+        public bool Advance()
+        {
+            DaysRemaining--;
+            if (DaysRemaining > 0)
+                return false;
+            Apply();
+            return true;
+        }
+
+        void Apply()
+        {
+            for (int i = 0; i < Tasks.Count; i++)
+            {
+                RepairTask task = Tasks[i];
+                if (task.Component == null)
+                    continue;
+                if (task.Kind == RepairKind.RebuildComponent)
+                {
+                    task.Component.Destroyed = false;
+                    task.Component.Armor = task.Component.MaxArmor;
+                    task.Component.Structure = task.Component.MaxStructure;
+                }
+                else if (task.Kind == RepairKind.Armor && !task.Component.Destroyed)
+                {
+                    task.Component.Armor = task.Component.MaxArmor;
+                }
+                else if (task.Kind == RepairKind.Structure && !task.Component.Destroyed)
+                {
+                    task.Component.Structure = task.Component.MaxStructure;
+                }
+                else if (task.Kind == RepairKind.RepairCrits)
+                {
+                    if (task.Weapon != null && !task.Weapon.Destroyed)
+                        task.Weapon.CriticalHits = 0;
+                    if (task.Module != null && !task.Module.Broken)
+                        task.Module.Repair();
+                }
+                else if (task.Kind == RepairKind.ReplaceWeapon && task.ReplacementWeapon != null)
+                {
+                    if (task.Component.Weapons != null && task.Weapon != null && task.Component.Weapons.Remove(task.Weapon))
+                        task.Component.Weapons.Add(task.ReplacementWeapon);
+                }
+                else if (task.Kind == RepairKind.ReplaceModule && task.ReplacementModule != null)
+                {
+                    if (task.Component.Modules != null && task.Module != null && task.Component.Modules.Remove(task.Module))
+                    {
+                        task.Module.Remove();
+                        task.Component.Modules.Add(task.ReplacementModule);
+                        task.ReplacementModule.Install(task.Component);
+                    }
+                }
+            }
+        }
+    }
+
+    public static class RepairWork
+    {
+        public const int RebuildDays = 50;
+        public const int RebuildCreditBase = 3000;
+        public const int PointCreditBase = 100;
+        public const int CritDays = 10;
+        public const int CritCreditBase = 100;
+        public const int ReplaceDays = 1;
+        public const int ReplaceCredits = 1000;
+
+        public static string DayLabel(int days)
+        {
+            if (days == 1)
+                return "1 day";
+            return days + " days";
+        }
+
+        // Null when the ship has no hull damage, crits, or destroyed systems.
+        public static RepairOrder Quote(CompanyRecord company, Ship ship)
+        {
+            if (company == null || ship == null || ship.components == null)
+                return null;
+
+            int efficiency = company.HangarEfficiency;
+            if (efficiency < 1)
+                efficiency = 1;
+            int tierSquared = TierSquared(ship);
+            RepairOrder order = new RepairOrder { Ship = ship };
+            List<ShipWeapon> heldWeapons = new();
+            List<ShipModule> heldModules = new();
+
+            for (int c = 0; c < ship.components.Count; c++)
+            {
+                ShipComponent part = ship.components[c];
+                if (part == null)
+                    continue;
+                string partName = string.IsNullOrEmpty(part.Name) ? "Component" : part.Name;
+                bool destroyed = part.Destroyed || (part.MaxStructure > 0 && part.Structure <= 0);
+                if (destroyed)
+                {
+                    order.Tasks.Add(new RepairTask
+                    {
+                        Kind = RepairKind.RebuildComponent,
+                        Label = "Rebuild " + partName + " (hull only)",
+                        Days = DaysFor(RebuildDays, efficiency),
+                        Credits = RebuildCreditBase * tierSquared,
+                        Component = part
+                    });
+                }
+                else
+                {
+                    int armorMissing = part.MaxArmor - part.Armor;
+                    if (armorMissing < 0)
+                        armorMissing = 0;
+                    if (armorMissing > 0)
+                    {
+                        order.Tasks.Add(new RepairTask
+                        {
+                            Kind = RepairKind.Armor,
+                            Label = "Armor on " + partName + " x" + armorMissing,
+                            Days = DaysFor(armorMissing, efficiency),
+                            Credits = armorMissing * PointCreditBase * tierSquared,
+                            Component = part
+                        });
+                    }
+
+                    int structureMissing = part.MaxStructure - part.Structure;
+                    if (structureMissing < 0)
+                        structureMissing = 0;
+                    if (structureMissing > 0)
+                    {
+                        order.Tasks.Add(new RepairTask
+                        {
+                            Kind = RepairKind.Structure,
+                            Label = "Structure on " + partName + " x" + structureMissing,
+                            Days = DaysFor(structureMissing, efficiency),
+                            Credits = structureMissing * PointCreditBase * tierSquared,
+                            Component = part
+                        });
+                    }
+                }
+
+                if (part.Weapons != null)
+                {
+                    for (int w = 0; w < part.Weapons.Count; w++)
+                        QuoteWeapon(company, order, part, partName, part.Weapons[w], efficiency, tierSquared, heldWeapons);
+                }
+                if (part.Modules != null)
+                {
+                    for (int m = 0; m < part.Modules.Count; m++)
+                        QuoteModule(company, order, part, partName, part.Modules[m], efficiency, tierSquared, heldModules);
+                }
+            }
+
+            if (order.Tasks.Count == 0 && order.Unavailable.Count == 0)
+                return null;
+            return order;
+        }
+
+        static void QuoteWeapon(CompanyRecord company, RepairOrder order, ShipComponent part, string partName, ShipWeapon weapon, int efficiency, int tierSquared, List<ShipWeapon> held)
+        {
+            if (weapon == null)
+                return;
+            string name = string.IsNullOrEmpty(weapon.Name) ? "Weapon" : weapon.Name;
+            if (weapon.Destroyed)
+            {
+                ShipWeapon spare = TakeWeapon(company, name, held);
+                if (spare == null)
+                {
+                    order.Unavailable.Add("No spare " + name + " for " + partName);
+                    return;
+                }
+                order.Tasks.Add(new RepairTask
+                {
+                    Kind = RepairKind.ReplaceWeapon,
+                    Label = "Replace " + name + " on " + partName,
+                    Days = ReplaceDays,
+                    Credits = ReplaceCredits,
+                    Component = part,
+                    Weapon = weapon,
+                    ReplacementWeapon = spare
+                });
+                return;
+            }
+
+            if (weapon.CriticalHits <= 0)
+                return;
+            order.Tasks.Add(new RepairTask
+            {
+                Kind = RepairKind.RepairCrits,
+                Label = "Critical hits on " + name + " x" + weapon.CriticalHits,
+                Days = DaysFor(CritDays, efficiency) * weapon.CriticalHits,
+                Credits = weapon.CriticalHits * CritCreditBase * tierSquared,
+                Component = part,
+                Weapon = weapon
+            });
+        }
+
+        static void QuoteModule(CompanyRecord company, RepairOrder order, ShipComponent part, string partName, ShipModule module, int efficiency, int tierSquared, List<ShipModule> held)
+        {
+            if (module == null)
+                return;
+            string name = string.IsNullOrEmpty(module.Name) ? "Module" : module.Name;
+            if (module.Broken)
+            {
+                ShipModule spare = TakeModule(company, name, held);
+                if (spare == null)
+                {
+                    order.Unavailable.Add("No spare " + name + " for " + partName);
+                    return;
+                }
+                order.Tasks.Add(new RepairTask
+                {
+                    Kind = RepairKind.ReplaceModule,
+                    Label = "Replace " + name + " on " + partName,
+                    Days = ReplaceDays,
+                    Credits = ReplaceCredits,
+                    Component = part,
+                    Module = module,
+                    ReplacementModule = spare
+                });
+                return;
+            }
+
+            if (module.CriticalHits <= 0)
+                return;
+            order.Tasks.Add(new RepairTask
+            {
+                Kind = RepairKind.RepairCrits,
+                Label = "Critical hits on " + name + " x" + module.CriticalHits,
+                Days = DaysFor(CritDays, efficiency) * module.CriticalHits,
+                Credits = module.CriticalHits * CritCreditBase * tierSquared,
+                Component = part,
+                Module = module
+            });
+        }
+
+        static ShipWeapon TakeWeapon(CompanyRecord company, string name, List<ShipWeapon> held)
+        {
+            List<ShipWeapon> inventory = company.WeaponInventory;
+            if (inventory == null)
+                return null;
+            for (int i = 0; i < inventory.Count; i++)
+            {
+                ShipWeapon item = inventory[i];
+                if (item == null || item.Destroyed || item.Name != name || held.Contains(item))
+                    continue;
+                held.Add(item);
+                return item;
+            }
+            return null;
+        }
+
+        static ShipModule TakeModule(CompanyRecord company, string name, List<ShipModule> held)
+        {
+            List<ShipModule> inventory = company.ModuleInventory;
+            if (inventory == null)
+                return null;
+            for (int i = 0; i < inventory.Count; i++)
+            {
+                ShipModule item = inventory[i];
+                if (item == null || item.Broken || item.Name != name || held.Contains(item))
+                    continue;
+                held.Add(item);
+                return item;
+            }
+            return null;
+        }
+
+        static int TierSquared(Ship ship)
+        {
+            int tier = ship.Tier;
+            if (tier < 0)
+                tier = 0;
+            return tier * tier;
+        }
+
+        // numerator / perDay, rounded up. perDay below 1 is treated as 1.
+        static int DaysFor(int numerator, int perDay)
+        {
+            if (numerator <= 0)
+                return 0;
+            if (perDay < 1)
+                perDay = 1;
+            return (numerator + perDay - 1) / perDay;
+        }
+    }
+}

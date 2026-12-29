@@ -176,3 +176,5 @@ C:\Users\micha\AppData\Local\Temp\spacemercs-build-check\SpaceMercsVibed.deps.js
 C:\Users\micha\AppData\Local\Temp\spacemercs-build-check\SpaceMercsVibed.runtimeconfig.json
 C:\Users\micha\AppData\Local\Temp\spacemercs-build-check\SpaceMercsVibed.dll
 C:\Users\micha\AppData\Local\Temp\spacemercs-build-check\SpaceMercsVibed.pdb
+C:\Users\micha\Documents\SpaceMercsVibed\bin\Debug\net9.0\GameData\ships\bobcat.yaml
+C:\Users\micha\Documents\SpaceMercsVibed\bin\Debug\net9.0\GameData\weapons\kinetics.yaml

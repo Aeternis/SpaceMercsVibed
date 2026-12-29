@@ -7,13 +7,14 @@
   Optional: false
   Tags: []
   OnInstall: []
-  OnRemove: []
-  OnCrit: []
+  OnCrit:
+    - Decrease Acceleration
+    - Decrease Top Speed
   OnDestroy: []
 
 - Name: "Compact Ion Stream Drive"
   CpuCost: 0
-  EngCost: 2
+  EngCost: 25
   WepCost: 0
   CritPips: 2
   Rarity: 5
@@ -21,9 +22,11 @@
   Optional: false
   Tags:
     - STEALTH
-  OnInstall: []
-  OnRemove: []
-  OnCrit: []
+  OnInstall: 
+    - Increase Stealth
+  OnCrit:
+    - Decrease Acceleration
+    - Decrease Top Speed
   OnDestroy: []
 
 - Name: "Compact Reaction Drive"
@@ -35,7 +38,9 @@
   Optional: false
   Tags:
     - FUEL
-  OnInstall: []
-  OnRemove: []
-  OnCrit: []
+  OnInstall:
+    - Increase Top Speed
+  OnCrit:
+    - Decrease Acceleration
+    - Decrease Top Speed
   OnDestroy: []
