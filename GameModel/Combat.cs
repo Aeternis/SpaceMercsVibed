@@ -82,10 +82,18 @@ public class Combatant
     // target sits in the front arc once per lobe.
     public const float OrbitLobeSeconds = 3f;
     public const float OrbitRadius = 96f;
+    // Ten degrees either side of the nose.
+    public const float WeaponBowArcDegrees = 20f;
+    public const int DefaultHitChance = 80;
+    const float WeaponBowHalfArc = WeaponBowArcDegrees * 0.5f * MathF.PI / 180f;
+    const float MissLateral = 48f;
+    const float MissPast = 40f;
 
     public enum OrderKind { None, Move, Attack }
+    enum ShotQuarter { Front, Rear, Port, Starboard }
 
     public Ship Vessel;
+    public Pilot Pilot;
     public string Callsign = "";
     public bool IsPlayer;
     public int Allegiance;
@@ -107,6 +115,20 @@ public class Combatant
     public float AiTimer;
     public bool Orbiting;
     public float OrbitTime;
+    public const float HitFlashSeconds = 0.3f;
+    public float HitFlash;
+    public List<WeaponTrace> Traces = new();
+    public List<DamageFloat> DamageFloats = new();
+    public ShipComponent LastComponentHit;
+    public Dictionary<ShipWeapon, float> Cooldowns = new();
+    public float GunCooldown;
+    public const float StatusSeconds = 6f;
+    public const int MarkHitBonus = 20;
+    public const int IonAccuracyPenalty = 10;
+    public const int MaxIonStacks = 5;
+    public float MarkRemaining;
+    public int IncomingBonusDamage;
+    readonly float[] _ionStacks = new float[MaxIonStacks];
 
     public Vector2 Velocity => new Vector2(MathF.Cos(Heading), MathF.Sin(Heading)) * Speed;
     public Rectangle Hitbox => new Rectangle((int)(Position.X - 16f), (int)(Position.Y - 16f), 32, 32);
@@ -117,20 +139,23 @@ public class Combatant
 
     public static Combatant FromPlayer(PlayerUnit unit, Vector2 position, float heading)
     {
-        return new Combatant
+        Combatant combatant = new Combatant
         {
             Vessel = unit.Vessel,
+            Pilot = unit.Pilot,
             Callsign = unit.Pilot != null ? unit.Pilot.PilotCallsign : "Pilot",
             IsPlayer = true,
             Allegiance = -1,
             Position = position,
             Heading = heading
         };
+        combatant.ApplyCarriedDamage();
+        return combatant;
     }
 
     public static Combatant FromNpc(NpcUnit unit, Vector2 position, float heading)
     {
-        return new Combatant
+        Combatant combatant = new Combatant
         {
             Vessel = unit.Vessel,
             Callsign = unit.Pilot != null ? unit.Pilot.Callsign : "Unknown",
@@ -140,10 +165,14 @@ public class Combatant
             Position = position,
             Heading = heading
         };
+        combatant.ApplyCarriedDamage();
+        return combatant;
     }
 
     public void IssueMove(Vector2 point)
     {
+        if (!InFight)
+            return;
         Order = OrderKind.Move;
         MovePoint = point;
         AttackTarget = null;
@@ -152,6 +181,8 @@ public class Combatant
 
     public void IssueAttack(Combatant target)
     {
+        if (!InFight || target == null || !target.InFight)
+            return;
         Order = OrderKind.Attack;
         AttackTarget = target;
         LeadReady = false;
@@ -204,7 +235,11 @@ public class Combatant
     public void Advance(float dt, Rectangle view)
     {
         if (!InFight)
+        {
+            Brake(dt);
+            Translate(dt);
             return;
+        }
 
         if (Order == OrderKind.Attack)
         {
@@ -400,4 +435,489 @@ public class Combatant
             radians += full;
         return radians - MathF.PI;
     }
+
+    public void UpdateWeapons(float dt, Random random)
+    {
+        for (int i = 0; i < Traces.Count;)
+        {
+            Traces[i].Remaining -= dt;
+            if (Traces[i].Remaining <= 0f)
+                Traces.RemoveAt(i);
+            else
+                i++;
+        }
+
+        if (HitFlash > 0f)
+            HitFlash -= dt;
+        TickStatus(dt);
+        for (int n = 0; n < DamageFloats.Count;)
+        {
+            DamageFloat floater = DamageFloats[n];
+            floater.Remaining -= dt;
+            floater.Position.Y -= 48f * dt;
+            if (floater.Remaining <= 0f)
+                DamageFloats.RemoveAt(n);
+            else
+                n++;
+        }
+
+        if (!InFight || Vessel == null || Vessel.components == null || random == null)
+            return;
+
+        if (GunCooldown > 0f)
+        {
+            GunCooldown -= dt;
+            if (GunCooldown < 0f)
+                GunCooldown = 0f;
+        }
+
+        bool canAim = false;
+        float distance = 0f;
+        Vector2 toTarget = Vector2.Zero;
+        if (AttackTarget != null && AttackTarget != this && AttackTarget.InFight)
+        {
+            toTarget = AttackTarget.Position - Position;
+            distance = toTarget.Length();
+            if (distance >= 1f)
+            {
+                float aim = MathF.Atan2(toTarget.Y, toTarget.X);
+                canAim = MathF.Abs(WrapAngle(aim - Heading)) <= WeaponBowHalfArc;
+            }
+        }
+
+        // One gun per shot. The ship's guns then wait out that weapon's cooldown.
+        if (GunCooldown > 0f || !canAim || AttackTarget == null || !AttackTarget.InFight)
+            return;
+
+        ShipWeapon best = null;
+        List<ShipComponent> parts = Vessel.components;
+        for (int c = 0; c < parts.Count; c++)
+        {
+            if (parts[c] == null || parts[c].Destroyed)
+                continue;
+            List<ShipWeapon> mounted = parts[c].Weapons;
+            if (mounted == null)
+                continue;
+            for (int w = 0; w < mounted.Count; w++)
+            {
+                ShipWeapon weapon = mounted[w];
+                if (weapon == null || weapon.Destroyed || distance > weapon.Range)
+                    continue;
+                if (best == null || weapon.Damage > best.Damage)
+                    best = weapon;
+            }
+        }
+        if (best == null)
+            return;
+
+        FireOne(best, toTarget, distance, random);
+        GunCooldown = best.Cooldown < 0f ? 0f : best.Cooldown;
+    }
+
+    public void NoteHit(int damage)
+    {
+        HitFlash = HitFlashSeconds;
+        Vector2 origin = Position + new Vector2(20f, -28f);
+        origin.Y -= 16f * DamageFloats.Count;
+        DamageFloats.Add(new DamageFloat
+        {
+            Text = (damage < 0 ? 0 : damage).ToString(),
+            Position = origin,
+            Remaining = DamageFloat.Lifetime
+        });
+    }
+
+    void FireOne(ShipWeapon weapon, Vector2 toTarget, float distance, Random random)
+    {
+        bool hit = (random.Next() % 100) + 1 <= HitChanceAgainst(AttackTarget);
+        Vector2 end = AttackTarget.Position;
+        ShipComponent struck = null;
+        int damage = weapon.Damage < 0 ? 0 : weapon.Damage;
+        if (hit)
+        {
+            AttackTarget.IncomingBonusDamage = 0;
+            if (weapon.WeaponEffects != null)
+            {
+                for (int i = 0; i < weapon.WeaponEffects.Count; i++)
+                    weapon.WeaponEffects[i]?.Invoke(AttackTarget);
+            }
+            damage += AttackTarget.IncomingBonusDamage;
+            if (damage < 0)
+                damage = 0;
+            AttackTarget.IncomingBonusDamage = 0;
+
+            struck = StrikeComponent(random);
+            if (struck != null)
+            {
+                AttackTarget.LastComponentHit = struck;
+                AttackTarget.ApplyHit(struck, weapon, random, this, damage);
+            }
+            AttackTarget.NoteHit(damage);
+        }
+        else
+        {
+            Vector2 forward = toTarget / distance;
+            Vector2 lateral = new Vector2(-forward.Y, forward.X);
+            if (random.Next(2) == 0)
+                lateral = -lateral;
+            end = AttackTarget.Position + lateral * MissLateral + forward * MissPast;
+        }
+
+        Traces.Add(new WeaponTrace
+        {
+            From = Position,
+            To = end,
+            Remaining = WeaponTrace.Lifetime,
+            Hit = hit,
+            Component = struck,
+            Weapon = weapon
+        });
+    }
+
+    ShipComponent StrikeComponent(Random random)
+    {
+        List<ShipComponent> parts = AttackTarget.Vessel?.components;
+        if (parts == null || parts.Count == 0)
+            return null;
+        if (parts.Count <= 3)
+            return parts[random.Next(parts.Count)];
+        if (parts.Count == 4)
+            return PickScout(parts, random);
+        if (parts.Count == 5)
+            return PickExplorer(parts, random);
+        if (parts.Count == 6)
+            return PickYacht(parts, random);
+        return parts[random.Next(parts.Count)];
+    }
+
+    ShipComponent PickYacht(List<ShipComponent> parts, Random random)
+    {
+        ShotQuarter quarter = QuarterFrom(AttackTarget, Position);
+        if (quarter == ShotQuarter.Front)
+            return PickWeighted(parts, random, ("Port Bow", 25), ("Starboard Bow", 25), ("Port Wing", 25), ("Starboard Wing", 25));
+        if (quarter == ShotQuarter.Rear)
+            return PickWeighted(parts, random, ("Stern Hull", 30), ("Main Hull", 30), ("Port Wing", 20), ("Starboard Wing", 20));
+        if (quarter == ShotQuarter.Port)
+            return PickWeighted(parts, random, ("Port Bow", 25), ("Port Wing", 25), ("Main Hull", 25), ("Stern Hull", 25));
+        return PickWeighted(parts, random, ("Starboard Bow", 25), ("Starboard Wing", 25), ("Main Hull", 25), ("Stern Hull", 25));
+    }
+
+    ShipComponent PickExplorer(List<ShipComponent> parts, Random random)
+    {
+        ShotQuarter quarter = QuarterFrom(AttackTarget, Position);
+        if (quarter == ShotQuarter.Front)
+            return PickWeighted(parts, random, ("Forward Hull", 30), ("Center Hull", 10), ("Port Wing", 30), ("Starboard Wing", 30));
+        if (quarter == ShotQuarter.Rear)
+            return PickWeighted(parts, random, ("Aft Hull", 30), ("Center Hull", 10), ("Port Wing", 30), ("Starboard Wing", 30));
+        if (quarter == ShotQuarter.Port)
+            return PickWeighted(parts, random, ("Port Wing", 30), ("Center Hull", 30), ("Forward Hull", 20), ("Aft Hull", 20));
+        return PickWeighted(parts, random, ("Starboard Wing", 30), ("Center Hull", 30), ("Forward Hull", 20), ("Aft Hull", 20));
+    }
+
+    ShipComponent PickScout(List<ShipComponent> parts, Random random)
+    {
+        ShotQuarter quarter = QuarterFrom(AttackTarget, Position);
+        if (quarter == ShotQuarter.Front)
+            return PickWeighted(parts, random, ("Forward Hull", 50), ("Port Wing", 25), ("Starboard Wing", 25));
+        if (quarter == ShotQuarter.Rear)
+            return PickWeighted(parts, random, ("Aft Hull", 50), ("Port Wing", 25), ("Starboard Wing", 25));
+        if (quarter == ShotQuarter.Port)
+            return PickWeighted(parts, random, ("Port Wing", 50), ("Forward Hull", 25), ("Aft Hull", 25));
+        return PickWeighted(parts, random, ("Starboard Wing", 50), ("Forward Hull", 25), ("Aft Hull", 25));
+    }
+
+    static ShipComponent PickWeighted(List<ShipComponent> parts, Random random, params (string Name, int Weight)[] table)
+    {
+        int total = 0;
+        for (int i = 0; i < table.Length; i++)
+        {
+            if (table[i].Weight > 0 && FindPart(parts, table[i].Name) != null)
+                total += table[i].Weight;
+        }
+        if (total <= 0)
+            return parts[random.Next(parts.Count)];
+
+        int roll = random.Next(total);
+        for (int i = 0; i < table.Length; i++)
+        {
+            if (table[i].Weight <= 0)
+                continue;
+            ShipComponent part = FindPart(parts, table[i].Name);
+            if (part == null)
+                continue;
+            roll -= table[i].Weight;
+            if (roll < 0)
+                return part;
+        }
+        return parts[parts.Count - 1];
+    }
+
+    static ShipComponent FindPart(List<ShipComponent> parts, string name)
+    {
+        for (int i = 0; i < parts.Count; i++)
+        {
+            ShipComponent part = parts[i];
+            if (part != null && part.Name == name)
+                return part;
+        }
+        return null;
+    }
+
+    public void ApplyMark()
+    {
+        MarkRemaining = StatusSeconds;
+    }
+
+    public void ApplyIon()
+    {
+        for (int i = 0; i < _ionStacks.Length; i++)
+        {
+            if (_ionStacks[i] <= 0f)
+            {
+                _ionStacks[i] = StatusSeconds;
+                return;
+            }
+        }
+    }
+
+    public int IonStackCount()
+    {
+        int count = 0;
+        for (int i = 0; i < _ionStacks.Length; i++)
+        {
+            if (_ionStacks[i] > 0f)
+                count++;
+        }
+        return count;
+    }
+
+    public int HitChanceAgainst(Combatant target)
+    {
+        int chance = DefaultHitChance;
+        if (target != null && target.MarkRemaining > 0f)
+            chance += MarkHitBonus;
+        chance -= IonAccuracyPenalty * IonStackCount();
+        if (chance < 0)
+            chance = 0;
+        if (chance > 100)
+            chance = 100;
+        return chance;
+    }
+
+    void TickStatus(float dt)
+    {
+        if (MarkRemaining > 0f)
+        {
+            MarkRemaining -= dt;
+            if (MarkRemaining < 0f)
+                MarkRemaining = 0f;
+        }
+        for (int i = 0; i < _ionStacks.Length; i++)
+        {
+            if (_ionStacks[i] <= 0f)
+                continue;
+            _ionStacks[i] -= dt;
+            if (_ionStacks[i] < 0f)
+                _ionStacks[i] = 0f;
+        }
+    }
+
+    // Damage strips armor first. Each point that then reduces structure, on a
+    // component that stays intact, has a 50% chance to crit one system there.
+    void ApplyHit(ShipComponent part, ShipWeapon weapon, Random random, Combatant attacker, int damage)
+    {
+        if (!InFight || part == null || part.Destroyed || weapon == null)
+            return;
+        int incoming = damage < 0 ? 0 : damage;
+        int absorbed = part.Armor < incoming ? part.Armor : incoming;
+        if (absorbed < 0)
+            absorbed = 0;
+        part.Armor -= absorbed;
+        int structureDamage = incoming - absorbed;
+        if (structureDamage <= 0)
+            return;
+        if (structureDamage >= part.Structure)
+        {
+            part.Structure = 0;
+            DestroyComponent(part, attacker, random);
+            return;
+        }
+
+        part.Structure -= structureDamage;
+        for (int i = 0; i < structureDamage; i++)
+        {
+            if ((random.Next() % 100) + 1 <= 50)
+                CritRandomSystem(part, random, attacker);
+        }
+    }
+
+    void CritRandomSystem(ShipComponent part, Random random, Combatant attacker)
+    {
+        int living = 0;
+        if (part.Weapons != null)
+        {
+            for (int i = 0; i < part.Weapons.Count; i++)
+            {
+                ShipWeapon weapon = part.Weapons[i];
+                if (weapon != null && !weapon.Destroyed)
+                    living++;
+            }
+        }
+        if (part.Modules != null)
+        {
+            for (int i = 0; i < part.Modules.Count; i++)
+            {
+                ShipModule module = part.Modules[i];
+                if (module != null && !module.Broken)
+                    living++;
+            }
+        }
+        if (living == 0)
+            return;
+
+        int pick = random.Next(living);
+        if (part.Weapons != null)
+        {
+            for (int i = 0; i < part.Weapons.Count; i++)
+            {
+                ShipWeapon weapon = part.Weapons[i];
+                if (weapon == null || weapon.Destroyed)
+                    continue;
+                if (pick == 0)
+                {
+                    weapon.Crit();
+                    return;
+                }
+                pick--;
+            }
+        }
+        if (part.Modules == null)
+            return;
+        for (int i = 0; i < part.Modules.Count; i++)
+        {
+            ShipModule module = part.Modules[i];
+            if (module == null || module.Broken)
+                continue;
+            if (pick == 0)
+            {
+                module.Crit();
+                if (module.Broken && !module.Optional)
+                    Disable(attacker, random);
+                return;
+            }
+            pick--;
+        }
+    }
+
+    void DestroyComponent(ShipComponent part, Combatant attacker, Random random)
+    {
+        if (part == null)
+            return;
+        part.Structure = 0;
+        part.Destroyed = true;
+        if (part.Weapons != null)
+        {
+            for (int i = 0; i < part.Weapons.Count; i++)
+                part.Weapons[i]?.Destroy();
+        }
+
+        bool requiredModule = false;
+        if (part.Modules != null)
+        {
+            for (int i = 0; i < part.Modules.Count; i++)
+            {
+                ShipModule module = part.Modules[i];
+                if (module == null)
+                    continue;
+                module.Destroy();
+                if (!module.Optional)
+                    requiredModule = true;
+            }
+        }
+        if (!IsWing(part) || requiredModule)
+            Disable(attacker, random);
+    }
+
+    void ApplyCarriedDamage()
+    {
+        if (Vessel?.components == null)
+            return;
+        List<ShipComponent> parts = Vessel.components;
+        for (int i = 0; i < parts.Count; i++)
+        {
+            ShipComponent part = parts[i];
+            if (part == null)
+                continue;
+            if (part.Destroyed || part.Structure <= 0)
+            {
+                DestroyComponent(part, null, null);
+                continue;
+            }
+            if (part.Modules == null)
+                continue;
+            for (int m = 0; m < part.Modules.Count; m++)
+            {
+                ShipModule module = part.Modules[m];
+                if (module != null && module.Broken && !module.Optional)
+                    Disable(null, null);
+            }
+        }
+    }
+
+    void Disable(Combatant attacker, Random random)
+    {
+        if (!InFight)
+            return;
+        InFight = false;
+        Order = OrderKind.None;
+        AttackTarget = null;
+        Orbiting = false;
+        if (attacker == null || random == null || !attacker.IsPlayer || attacker.Pilot == null)
+            return;
+        if (Allegiance != NpcPilot.ALLEGIANCE_HOSTILE)
+            return;
+        int experience = ((random.Next() % 100) + 1) + ((random.Next() % 100) + 1) + 100;
+        attacker.Pilot.Experience += experience;
+    }
+
+    static bool IsWing(ShipComponent part)
+    {
+        return part.Name != null && part.Name.EndsWith("Wing");
+    }
+
+    // Heading 0 faces +X and increases clockwise, because screen Y points down.
+    // A positive angle from the target's nose is its starboard side.
+    static ShotQuarter QuarterFrom(Combatant target, Vector2 shooter)
+    {
+        Vector2 fromTarget = shooter - target.Position;
+        float incoming = MathF.Atan2(fromTarget.Y, fromTarget.X);
+        float relative = WrapAngle(incoming - target.Heading);
+        float abs = MathF.Abs(relative);
+        if (abs <= MathF.PI * 0.25f)
+            return ShotQuarter.Front;
+        if (abs >= MathF.PI * 0.75f)
+            return ShotQuarter.Rear;
+        return relative > 0f ? ShotQuarter.Starboard : ShotQuarter.Port;
+    }
+}
+
+public class WeaponTrace
+{
+    public const float Lifetime = 0.2f;
+
+    public Vector2 From;
+    public Vector2 To;
+    public float Remaining;
+    public bool Hit;
+    public ShipComponent Component;
+    public ShipWeapon Weapon;
+}
+
+public class DamageFloat
+{
+    public const float Lifetime = 0.9f;
+
+    public string Text;
+    public Vector2 Position;
+    public float Remaining;
 }

@@ -61,8 +61,12 @@ namespace SpaceMercsVibed
                 return;
             }
 
-            // If the mission is finished (no more cards) show completion
-            if (company.ActiveMission != null &&
+            // A wiped squadron fails the contract. The summary replaces the rest of the deck.
+            if (company.ActiveMission != null && company.ActiveMission.Failed)
+            {
+                _showingCompletion = true;
+            }
+            else if (company.ActiveMission != null &&
                 (company.ActiveMission.CardDeck == null ||
                  company.ActiveMissionCard >= company.ActiveMission.CardDeck.Count))
             {
@@ -199,7 +203,7 @@ namespace SpaceMercsVibed
             {
                 _buttons.Add(new HitButton
                 {
-                    Area = UiPointer.Measure(_fonts[1], "> Collect Pay & Return <", 60, CollectButtonY()),
+                    Area = UiPointer.Measure(_fonts[1], CollectLabel(), 60, CollectButtonY()),
                     Kind = HitKind.Collect
                 });
                 return;
@@ -232,6 +236,14 @@ namespace SpaceMercsVibed
                     Index = i
                 });
             }
+        }
+
+        private string CollectLabel()
+        {
+            Mission mission = _game.Company.ActiveMission;
+            if (mission != null && mission.Failed)
+                return "> Acknowledge & Return <";
+            return "> Collect Pay & Return <";
         }
 
         private int CollectButtonY()
@@ -280,8 +292,10 @@ namespace SpaceMercsVibed
             var company = _game.Company;
             var reward = company.ActiveMission.Reward;
 
-            // Pay the player
-            company.Credits += company.ActiveMission.Pay;
+            if (company.ActiveMission.Failed)
+                company.Credits -= company.ActiveMission.FailureFee;
+            else
+                company.Credits += company.ActiveMission.Pay;
             if(!reward.rewarded)
             {
                 company.Credits += reward.credits;
@@ -338,7 +352,9 @@ namespace SpaceMercsVibed
             bool combatPending = company.ActiveEncounter != null && company.HasActiveCard
                 && company.ActiveMission.CardDeck[company.ActiveMissionCard].ResolvedIndex >= 0;
             string hint = _showingCompletion
-                ? "Enter = Collect Pay & Return to Overview"
+                ? (company.ActiveMission != null && company.ActiveMission.Failed
+                    ? "Enter = Acknowledge & Return to Overview"
+                    : "Enter = Collect Pay & Return to Overview")
                 : combatPending
                     ? "Enter = Begin Combat"
                     : "U/D Select Choice   |   Enter = Confirm   |   Esc = Overview   |   M = Game Menu";
@@ -449,19 +465,24 @@ namespace SpaceMercsVibed
             int left = 60;
             int y = 120;
 
-            sb.DrawString(_fonts[0], "MISSION COMPLETE", new Vector2(left, y), Color.LightGreen);
+            bool failed = mission != null && mission.Failed;
+            sb.DrawString(_fonts[0], failed ? "MISSION FAILED" : "MISSION COMPLETE", new Vector2(left, y),
+                failed ? Color.OrangeRed : Color.LightGreen);
             y += 50;
 
             sb.DrawString(_fonts[0], mission?.Name ?? "Operation", new Vector2(left, y), Color.White);
             y += 40;
 
-            sb.DrawString(_fonts[1], $"Completion payment: {mission?.Pay ?? 0} credits", new Vector2(left, y), Color.LightGreen);
+            if (failed)
+                sb.DrawString(_fonts[1], $"Failure fee: {mission.FailureFee} credits", new Vector2(left, y), Color.Orange);
+            else
+                sb.DrawString(_fonts[1], $"Completion payment: {mission?.Pay ?? 0} credits", new Vector2(left, y), Color.LightGreen);
             
             List<string> rewardDisplay = mission.Reward.DisplayRewards();
             if(rewardDisplay.Count > 0)
             {
                 y += 25;
-                sb.DrawString(_fonts[1], $"Additional Rewards:", new Vector2(left, y), Color.LightBlue);
+                sb.DrawString(_fonts[1], failed ? "Other effects:" : "Additional Rewards:", new Vector2(left, y), Color.LightBlue);
             }
             foreach(string st in rewardDisplay)
             {
@@ -473,7 +494,7 @@ namespace SpaceMercsVibed
             sb.DrawString(_fonts[1], "Deployed ships and pilots have returned to base.", new Vector2(left, y), Color.LightGray);
             y += 60;
 
-            sb.DrawString(_fonts[1], "> Collect Pay & Return <", new Vector2(left, CollectButtonY()), Color.Yellow);
+            sb.DrawString(_fonts[1], CollectLabel(), new Vector2(left, CollectButtonY()), Color.Yellow);
         }
     }
 }

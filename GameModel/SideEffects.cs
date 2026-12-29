@@ -21,6 +21,7 @@ namespace SpaceMercsVibed
             }
         }
         public static Dictionary<string, Action<CompanyRecord>> CompanyLevelEffects = new();
+        public static Dictionary<string, Action<Combatant>> ShipLevelEffects = new();
         public static Dictionary<string, Action<Mission>> MissionLevelEffects = new();
         private static Random Seed;
 
@@ -32,6 +33,7 @@ namespace SpaceMercsVibed
             Seed = seed;
             CompanyLevelEffects.Clear();
             MissionLevelEffects.Clear();
+            ShipLevelEffects.Clear();
             CompanyLevelEffects.Add("None", NullEffect);
             CompanyLevelEffects.Add("Low Reward", LowCreditReward);
             CompanyLevelEffects.Add("High Reward", HighCreditReward);
@@ -40,6 +42,10 @@ namespace SpaceMercsVibed
             CompanyLevelEffects.Add("Gain Module", GainModule);
             CompanyLevelEffects.Add("Gain Weapon", GainWeapon);
             CompanyLevelEffects.Add("Combat", Combat);
+            ShipLevelEffects.Add("Weak Ion", WeakIonPulse);
+            ShipLevelEffects.Add("Standard Ion", StandardIonPulse);
+            ShipLevelEffects.Add("Mark Target", MarkTarget);
+            ShipLevelEffects.Add("Variable Damage", VariableDamage);
         }
 
         public static void RegisterEffect(string effectText, int polarity)
@@ -50,7 +56,7 @@ namespace SpaceMercsVibed
         {
             EffectBuffer.Clear();
         }
-        
+
         public static bool HasEffects()
         {
             return EffectBuffer.Count > 0;
@@ -75,6 +81,10 @@ namespace SpaceMercsVibed
             List<Ship> allies = new();
             List<PlayerUnit> playerUnits = new();
             hostiles.Add(new Ship(ShipType.AllShipTypes["ABT-A1"]));
+            for(int i = 0; i < c.ActiveMission.Difficulty; ++i)
+            {
+                hostiles.Add(new Ship(ShipType.AllShipTypes["SX-EM1"]));
+            }
             for(int i=0;i<c.DeployedShips.Count;++i)
             {
                 playerUnits.Add(new PlayerUnit(c.DeployedShips[i], c.DeployedPilots[i]));
@@ -142,36 +152,36 @@ namespace SpaceMercsVibed
                 c.WeaponInventory.Add(sw);
             }
         }
+
+        // Both names apply the same ion stacks. Standard Ion applies two.
+        private static void WeakIonPulse(Combatant target)
+        {
+            target.ApplyIon();
+        }
+        private static void StandardIonPulse(Combatant target)
+        {
+            target.ApplyIon();
+            target.ApplyIon();
+        }
+        private static void MarkTarget(Combatant target)
+        {
+            target.ApplyMark();
+        }
+        private static void VariableDamage(Combatant target)
+        {
+            if (Seed != null && (Seed.Next() % 100) + 1 <= 50)
+                target.IncomingBonusDamage += 2;
+        }
     }
     public static class WeaponEffectDictionary
     {
-        public static readonly Dictionary<string, Action<CombatUnit>> WeaponEffects = new();
-        private static Random Seed;
+        public static readonly Dictionary<string, Action<Combatant>> WeaponEffects = new();
 
         public static void PopulateWeaponEffects(Random seed)
         {
             WeaponEffects.Clear();
-            WeaponEffects.Add("Weak Ion", WeakIonPulse);
-            WeaponEffects.Add("Standard Ion", StandardIonPulse);
-            WeaponEffects.Add("Mark Target", MarkTarget);
-            WeaponEffects.Add("Variable Damage", VariableDamage);
-        }
-        private static void WeakIonPulse(CombatUnit s)
-        {
-            
-        }
-        private static void StandardIonPulse(CombatUnit s)
-        {
-            
-        }
-        
-        private static void MarkTarget(CombatUnit s)
-        {
-            
-        }
-        private static void VariableDamage(CombatUnit s)
-        {
-            
+            foreach (KeyValuePair<string, Action<Combatant>> entry in EffectRegistry.ShipLevelEffects)
+                WeaponEffects.Add(entry.Key, entry.Value);
         }
     }
 }

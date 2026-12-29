@@ -10,6 +10,7 @@ namespace SpaceMercsVibed
     {
         const float DragThreshold = 6f;
         const float FormationSpacing = 40f;
+        const float ResultsDelay = 3f;
 
         readonly SpaceMercsGame _game;
         readonly SpriteFont[] _fonts;
@@ -20,6 +21,10 @@ namespace SpaceMercsVibed
         MouseState _prevMouse;
         bool _paused;
         bool _deployed;
+        bool _resultsPending;
+        bool _resultsReady;
+        float _resultsTimer;
+        float _statusWave;
         bool _dragArmed;
         bool _dragging;
         Point _dragStart;
@@ -73,6 +78,23 @@ namespace SpaceMercsVibed
 
             KeyboardState keyboard = Keyboard.GetState();
             MouseState mouse = Mouse.GetState();
+
+            if (_resultsReady)
+            {
+                bool clicked = mouse.LeftButton == ButtonState.Pressed
+                    && _prevMouse.LeftButton == ButtonState.Released
+                    && ContinueBounds().Contains(mouse.Position);
+                if (clicked || IsPressed(keyboard, Keys.Enter) || IsPressed(keyboard, Keys.Escape))
+                {
+                    EndCombat();
+                    return;
+                }
+
+                _prevKeyboard = keyboard;
+                _prevMouse = mouse;
+                return;
+            }
+
             Rectangle menu = MenuBounds();
 
             if (IsPressed(keyboard, Keys.Space))
@@ -98,15 +120,34 @@ namespace SpaceMercsVibed
                 Viewport viewport = _game.GraphicsDevice.Viewport;
                 Rectangle view = new Rectangle(0, 0, viewport.Width, viewport.Height);
 
+                _statusWave += dt;
                 for (int i = 0; i < _units.Count; i++)
                     _units[i].Think(dt, _units);
                 for (int i = 0; i < _units.Count; i++)
                     _units[i].Advance(dt, view);
 
-                if (FightOver())
+                Random random = _game.Company.Generator?.seed;
+                if (random != null)
                 {
-                    EndCombat();
-                    return;
+                    for (int i = 0; i < _units.Count; i++)
+                        _units[i].UpdateWeapons(dt, random);
+                }
+
+                if (!_resultsPending && FightOver())
+                {
+                    if (PlayerSquadronWiped())
+                        _game.Company.ActiveMission?.Fail();
+                    _resultsPending = true;
+                    _resultsTimer = ResultsDelay;
+                }
+                if (_resultsPending)
+                {
+                    _resultsTimer -= dt;
+                    if (_resultsTimer <= 0f)
+                    {
+                        _resultsReady = true;
+                        _paused = true;
+                    }
                 }
             }
 
@@ -125,10 +166,19 @@ namespace SpaceMercsVibed
             for (int i = 0; i < _units.Count; i++)
                 DrawShip(spriteBatch, _units[i]);
 
+            for (int i = 0; i < _units.Count; i++)
+            {
+                List<WeaponTrace> traces = _units[i].Traces;
+                for (int t = 0; t < traces.Count; t++)
+                    DrawLine(spriteBatch, traces[t].From, traces[t].To, Color.Yellow);
+            }
+
+            DrawDamageFloats(spriteBatch);
+
             for (int i = 0; i < _selected.Count; i++)
             {
                 Combatant unit = _selected[i];
-                if (!unit.InFight)
+                if (!unit.InFight && !unit.IsPlayer)
                     continue;
                 DrawRect(spriteBatch, unit.Hitbox, Color.Yellow);
                 DrawLabel(spriteBatch, unit);
@@ -137,7 +187,7 @@ namespace SpaceMercsVibed
             for (int i = 0; i < _units.Count; i++)
             {
                 Combatant unit = _units[i];
-                if (!unit.InFight || view.Contains(unit.Position))
+                if (view.Contains(unit.Position))
                     continue;
                 DrawOffscreenMarker(spriteBatch, unit, view);
             }
@@ -157,7 +207,7 @@ namespace SpaceMercsVibed
             spriteBatch.DrawString(_fonts[0], title,
                 new Vector2((viewport.Width - titleSize.X) / 2f, 24), Color.White);
 
-            if (_paused)
+            if (_paused && !_resultsReady)
             {
                 string paused = "PAUSED";
                 Vector2 pausedSize = _fonts[0].MeasureString(paused);
@@ -168,6 +218,9 @@ namespace SpaceMercsVibed
             spriteBatch.DrawString(_fonts[1],
                 "Left-click select   |   Drag box-selects your squadron   |   Right-click move   |   Right-click enemy to intercept   |   Space pause",
                 new Vector2(40, viewport.Height - 28), Color.DarkGray, 0f, Vector2.Zero, 0.8f, SpriteEffects.None, 0f);
+
+            if (_resultsReady)
+                DrawResults(spriteBatch, viewport);
         }
 
         void Deploy(CombatEncounter encounter)
@@ -283,7 +336,7 @@ namespace SpaceMercsVibed
             for (int i = _units.Count - 1; i >= 0; i--)
             {
                 Combatant unit = _units[i];
-                if (!unit.InFight || !unit.Hitbox.Contains(cursor))
+                if ((!unit.InFight && !unit.IsPlayer) || !unit.Hitbox.Contains(cursor))
                     continue;
                 _selected.Add(unit);
                 return;
@@ -296,7 +349,7 @@ namespace SpaceMercsVibed
             for (int i = 0; i < _units.Count; i++)
             {
                 Combatant unit = _units[i];
-                if (unit.IsPlayer && unit.InFight && unit.Hitbox.Intersects(box))
+                if (unit.IsPlayer && unit.Hitbox.Intersects(box))
                     _selected.Add(unit);
             }
         }
@@ -361,6 +414,17 @@ namespace SpaceMercsVibed
             return !anyPlayer || !anyEnemy;
         }
 
+        bool PlayerSquadronWiped()
+        {
+            for (int i = 0; i < _units.Count; i++)
+            {
+                Combatant unit = _units[i];
+                if (unit.IsPlayer && unit.InFight)
+                    return false;
+            }
+            return true;
+        }
+
         void OpenMenu()
         {
             _paused = true;
@@ -377,10 +441,132 @@ namespace SpaceMercsVibed
 
         void DrawShip(SpriteBatch spriteBatch, Combatant unit)
         {
-            if (!unit.InFight)
-                return;
-            spriteBatch.Draw(_chevron, unit.Position, null, ColorFor(unit), unit.Heading,
+            Color body = unit.HitFlash > 0f ? Color.Yellow : ColorFor(unit);
+            spriteBatch.Draw(_chevron, unit.Position, null, body, unit.Heading,
                 new Vector2(16, 16), 1f, SpriteEffects.None, 0f);
+            if (unit.IonStackCount() > 0)
+                DrawIonOutline(spriteBatch, unit.Position);
+            if (unit.MarkRemaining > 0f)
+                DrawCrosshair(spriteBatch, unit.Position);
+        }
+
+        void DrawCrosshair(SpriteBatch spriteBatch, Vector2 position)
+        {
+            spriteBatch.Draw(_ring, position, null, Color.Red, 0f,
+                new Vector2(_ring.Width * 0.5f, _ring.Height * 0.5f), 1.15f, SpriteEffects.None, 0f);
+            DrawLine(spriteBatch, position + new Vector2(-16f, 0f), position + new Vector2(16f, 0f), Color.Red);
+            DrawLine(spriteBatch, position + new Vector2(0f, -16f), position + new Vector2(0f, 16f), Color.Red);
+        }
+
+        void DrawIonOutline(SpriteBatch spriteBatch, Vector2 position)
+        {
+            const int steps = 28;
+            const float radius = 22f;
+            const float amplitude = 3.5f;
+            for (int i = 0; i < steps; i++)
+            {
+                float a0 = i * MathF.PI * 2f / steps;
+                float a1 = (i + 1) * MathF.PI * 2f / steps;
+                float r0 = radius + MathF.Sin(a0 * 4f + _statusWave * 5f) * amplitude;
+                float r1 = radius + MathF.Sin(a1 * 4f + _statusWave * 5f) * amplitude;
+                Vector2 from = position + new Vector2(MathF.Cos(a0) * r0, MathF.Sin(a0) * r0);
+                Vector2 to = position + new Vector2(MathF.Cos(a1) * r1, MathF.Sin(a1) * r1);
+                DrawLine(spriteBatch, from, to, Color.DeepSkyBlue);
+            }
+        }
+
+        void DrawDamageFloats(SpriteBatch spriteBatch)
+        {
+            for (int i = 0; i < _units.Count; i++)
+            {
+                List<DamageFloat> floats = _units[i].DamageFloats;
+                for (int n = 0; n < floats.Count; n++)
+                {
+                    DamageFloat floater = floats[n];
+                    float alpha = floater.Remaining / DamageFloat.Lifetime;
+                    if (alpha < 0f)
+                        alpha = 0f;
+                    else if (alpha > 1f)
+                        alpha = 1f;
+                    Vector2 size = _fonts[1].MeasureString(floater.Text);
+                    Vector2 origin = new Vector2(floater.Position.X - size.X * 0.5f, floater.Position.Y - size.Y);
+                    spriteBatch.DrawString(_fonts[1], floater.Text, origin, Color.Yellow * alpha);
+                }
+            }
+        }
+
+        void DrawResults(SpriteBatch spriteBatch, Viewport viewport)
+        {
+            Rectangle panel = ResultsPanel(viewport);
+            spriteBatch.Draw(_pixel, viewport.Bounds, Color.Black * 0.45f);
+            spriteBatch.Draw(_pixel, panel, new Color(12, 16, 28) * 0.94f);
+            DrawRect(spriteBatch, panel, Color.LightGray);
+
+            int playerDisabled = 0;
+            int enemyDisabled = 0;
+            bool victory = false;
+            for (int i = 0; i < _units.Count; i++)
+            {
+                Combatant unit = _units[i];
+                if (unit.IsPlayer)
+                {
+                    if (unit.InFight)
+                        victory = true;
+                    else
+                        playerDisabled++;
+                }
+                else if (unit.Allegiance == NpcPilot.ALLEGIANCE_HOSTILE && !unit.InFight)
+                {
+                    enemyDisabled++;
+                }
+            }
+
+            string verdict = victory ? "VICTORY" : "DEFEAT";
+            Color verdictColor = victory ? Color.LimeGreen : Color.OrangeRed;
+            float y = panel.Y + 36f;
+            y = DrawCentered(spriteBatch, _fonts[0], "BATTLE RESULTS", y, Color.White);
+            y += 18f;
+            y = DrawCentered(spriteBatch, _fonts[0], verdict, y, verdictColor);
+            y += 28f;
+            y = DrawCentered(spriteBatch, _fonts[1], "Your ships disabled: " + playerDisabled, y, Color.White);
+            y += 8f;
+            DrawCentered(spriteBatch, _fonts[1], "Enemy ships disabled: " + enemyDisabled, y, Color.White);
+
+            Rectangle button = ContinueBounds();
+            Color buttonColor = button.Contains(Mouse.GetState().Position) ? Color.Yellow : Color.White;
+            spriteBatch.DrawString(_fonts[0], "CONTINUE", new Vector2(button.X, button.Y), buttonColor);
+            Vector2 hintSize = _fonts[1].MeasureString("Enter or Escape");
+            spriteBatch.DrawString(_fonts[1], "Enter or Escape",
+                new Vector2(panel.X + (panel.Width - hintSize.X) * 0.5f, button.Bottom + 6f), Color.Gray);
+        }
+
+        static float DrawCentered(SpriteBatch spriteBatch, SpriteFont font, string text, float y, Color color)
+        {
+            Vector2 size = font.MeasureString(text);
+            Viewport viewport = spriteBatch.GraphicsDevice.Viewport;
+            spriteBatch.DrawString(font, text, new Vector2((viewport.Width - size.X) * 0.5f, y), color);
+            return y + size.Y;
+        }
+
+        Rectangle ResultsPanel(Viewport viewport)
+        {
+            const int width = 560;
+            const int height = 340;
+            return new Rectangle(
+                (viewport.Width - width) / 2,
+                (viewport.Height - height) / 2,
+                width,
+                height);
+        }
+
+        Rectangle ContinueBounds()
+        {
+            Viewport viewport = _game.GraphicsDevice.Viewport;
+            Rectangle panel = ResultsPanel(viewport);
+            Vector2 size = _fonts[0].MeasureString("CONTINUE");
+            float x = panel.X + (panel.Width - size.X) * 0.5f;
+            float y = panel.Bottom - 56f - size.Y;
+            return UiPointer.Measure(_fonts[0], "CONTINUE", x, y);
         }
 
         void DrawLabel(SpriteBatch spriteBatch, Combatant unit)
@@ -402,6 +588,17 @@ namespace SpaceMercsVibed
             spriteBatch.DrawString(_fonts[1], "!", point - markSize * 0.5f, color);
         }
 
+        void DrawLine(SpriteBatch spriteBatch, Vector2 from, Vector2 to, Color color)
+        {
+            Vector2 delta = to - from;
+            float length = delta.Length();
+            if (length < 1f)
+                return;
+            float angle = MathF.Atan2(delta.Y, delta.X);
+            spriteBatch.Draw(_pixel, from, null, color, angle, new Vector2(0f, 0.5f),
+                new Vector2(length, 2f), SpriteEffects.None, 0f);
+        }
+
         void DrawRect(SpriteBatch spriteBatch, Rectangle rect, Color color)
         {
             if (rect.Width < 1 || rect.Height < 1)
@@ -420,6 +617,8 @@ namespace SpaceMercsVibed
 
         static Color ColorFor(Combatant unit)
         {
+            if (!unit.InFight)
+                return Color.Gray;
             if (unit.IsPlayer)
                 return Color.White;
             if (unit.Allegiance == NpcPilot.ALLEGIANCE_ALLIED)

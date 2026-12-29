@@ -26,7 +26,7 @@
     
 - Name: Pulse Cannon
   SizeClass: 2
-  Damage: 4
+  Damage: 3
   Range: 64
   Cooldown: 5
   TypeStr: Plasma

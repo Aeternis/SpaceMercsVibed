@@ -226,7 +226,7 @@ namespace SpaceMercsVibed
             int fudged_pay = BasePay + ((BasePay / 100) * (g.RollDie(30)-15));
             int fudged_difficulty = Difficulty + c.DifficultyVariance();
             int cards = g.RollNDice(fudged_duration, 4);
-            return new Mission(Name, Description, fudged_duration, cards, fudged_pay, fudged_difficulty, MaxShips, c.CurrentDay, c.CurrentDay+PostDuration, CardPool, g);
+            return new Mission(Name, Description, fudged_duration, cards, fudged_pay, BasePay, fudged_difficulty, MaxShips, c.CurrentDay, c.CurrentDay+PostDuration, CardPool, g);
         }
     }
     public class RewardCollection
@@ -271,6 +271,9 @@ namespace SpaceMercsVibed
         public string Name = "";
         public string Description = "";
         public int Pay = 0;
+        public int BasePay = 0;
+        public bool Failed = false;
+        public int FailureFee = 0;
         public int Difficulty = 0;
         public int Duration = 0;
         public int MaxShips = 6;
@@ -280,11 +283,12 @@ namespace SpaceMercsVibed
         public RewardCollection Reward = new();
         public List<MissionCard> CardDeck;
 
-        public Mission(string name, string description, int days, int cards, int pay, int difficulty, int maxships, int dayposted, int dayexpires, CardPool pool, Generator g)
+        public Mission(string name, string description, int days, int cards, int pay, int basePay, int difficulty, int maxships, int dayposted, int dayexpires, CardPool pool, Generator g)
         {
             Name = name;
             Duration = days;
             Pay = pay;
+            BasePay = basePay;
             Difficulty = difficulty;
             MaxShips = maxships;
             DayPosted = dayposted;
@@ -309,6 +313,14 @@ namespace SpaceMercsVibed
                 }
                 CardDeck.Add(newCard);
             }
+        }
+
+        public void Fail()
+        {
+            if (Failed)
+                return;
+            Failed = true;
+            FailureFee = BasePay * 10 / 100;
         }
     }
     public class MothershipProblem

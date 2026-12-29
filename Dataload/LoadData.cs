@@ -13,6 +13,7 @@ namespace SpaceMercsVibed
         public static void ResetLoadedCatalogs()
         {
             EffectRegistry.CompanyLevelEffects.Clear();
+            EffectRegistry.ShipLevelEffects.Clear();
             WeaponEffectDictionary.WeaponEffects.Clear();
             HullType.AllHullTypes.Clear();
             CardTemplate.AllCardTemplates.Clear();

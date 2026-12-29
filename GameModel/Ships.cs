@@ -21,6 +21,7 @@ namespace SpaceMercsVibed
         public int MaxArmor;
         public int Structure;
         public int MaxStructure;
+        public bool Destroyed;
         public List<ShipModule> Modules;
         public List<ShipWeapon> Weapons;
         public ShipComponent(string name, int slots)
@@ -35,7 +36,10 @@ namespace SpaceMercsVibed
             Name=template.Name;
             Slots=template.Slots;
             Armor = armor;
+            MaxArmor = armor;
             Structure = structure;
+            MaxStructure = structure;
+            Destroyed = false;
             Modules=new();
             foreach(ShipModule m in modules)
             {
@@ -139,12 +143,12 @@ namespace SpaceMercsVibed
         int CpuCost = 0;
         int EngCost = 0;
         int WepCost = 0;
-        int CritPips = 1;
-        int CriticalHits = 0;
+        public int CritPips = 1;
+        public int CriticalHits = 0;
         public int Rarity = 0;
         bool Removable = false;
-        bool Optional = false;
-        bool Broken = false;
+        public bool Optional = false;
+        public bool Broken = false;
         List<string> Tags = new();
         List<string> OnInstall = new();
         List<string> OnRemove = new();
@@ -191,6 +195,9 @@ namespace SpaceMercsVibed
         }
         public void Destroy()
         {
+            int slots = CritPips < 0 ? 0 : CritPips;
+            if (CriticalHits < slots)
+                CriticalHits = slots;
             this.Broken = true;
         }
         public String DisplayName()
@@ -218,6 +225,8 @@ namespace SpaceMercsVibed
         public string Name;
         public int SizeClass;
         public int Damage;
+        public int CriticalHits;
+        public bool Destroyed;
         public int Range;
         public float Cooldown = 10;
         public int Rarity;
@@ -226,7 +235,7 @@ namespace SpaceMercsVibed
 
         public string TypeStr = "";
         public List<string> EffectStrings;
-        public List<Action<CombatUnit>> WeaponEffects;
+        public List<Action<Combatant>> WeaponEffects;
         public List<string> Tags;
 
         public static Dictionary<string, ShipWeapon> AllWeapons = new();
@@ -235,7 +244,7 @@ namespace SpaceMercsVibed
         {
             Tags = new List<string>();
             EffectStrings = new List<string>();
-            WeaponEffects = new List<Action<CombatUnit>>();
+            WeaponEffects = new List<Action<Combatant>>();
             Damage=1;
             Range=1;
             SizeClass=1;
@@ -252,8 +261,8 @@ namespace SpaceMercsVibed
             cl.SizeClass = this.SizeClass;
             cl.Cooldown = this.Cooldown;
             cl.Tags = new List<string>();
-            cl.EffectStrings = new List<string>();
-            cl.WeaponEffects = new List<Action<CombatUnit>>();
+            cl.EffectStrings = new List<string>(this.EffectStrings);
+            cl.WeaponEffects = new List<Action<Combatant>>(this.WeaponEffects);
 
             return cl;
         }
@@ -265,6 +274,23 @@ namespace SpaceMercsVibed
                 ammoStr = "["+this.Ammunition+"/"+this.Ammunition+"]";
             }
             return this.Name + ammoStr + " - Size " + this.SizeClass;
+        }
+
+        public void Crit()
+        {
+            if (Destroyed)
+                return;
+            CriticalHits += 1;
+            if (CriticalHits >= SizeClass)
+                Destroy();
+        }
+
+        public void Destroy()
+        {
+            int slots = SizeClass < 0 ? 0 : SizeClass;
+            if (CriticalHits < slots)
+                CriticalHits = slots;
+            Destroyed = true;
         }
     }
     public class ShipType
