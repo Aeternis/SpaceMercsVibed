@@ -345,6 +345,7 @@ namespace SpaceMercsVibed
             _game.Company.CurrentDay = 1;
             _game.Company.ActiveMission = null;
             _game.Company.ActiveEvent = null;
+            DatasphereLibrary.EnsureFile();
             _game.Company.Generator.GenerateNewMissions(_game.Company);
             _game.Company.GenerateStartingLoadout();
 

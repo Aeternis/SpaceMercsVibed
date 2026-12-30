@@ -25,6 +25,7 @@ namespace SpaceMercsVibed
         public static Dictionary<string, Action<Combatant>> CombatantLevelEffects = new();
         public static Dictionary<string, Action<Ship>> ShipConfigurationEffects = new();
         public static Dictionary<string, Action<Mission>> MissionLevelEffects = new();
+        public const string CheckExplodeName = "Check Explode";
         private static Random Seed;
 
         private static List<EffectRecord> EffectBuffer = new();
@@ -65,6 +66,8 @@ namespace SpaceMercsVibed
             ShipConfigurationEffects.Add("Decrease Shielding", DecreaseShielding);
             ShipConfigurationEffects.Add("Increase Evasion", IncreaseEvasion);
             ShipConfigurationEffects.Add("Decrease Evasion", DecreaseEvasion);
+            ShipConfigurationEffects.Add("Increase Firing Arc", IncreaseFiringArc);
+            ShipConfigurationEffects.Add("Decrease Firing Arc", DecreaseFiringArc);
         }
 
         public static bool HasShipConfiguration(string name)
@@ -107,6 +110,40 @@ namespace SpaceMercsVibed
             return null;
         }
 
+        // Half the time the component that holds this module is destroyed.
+        // There is no inverse. A component that is already gone bails before
+        // the roll, so OnDestroy during the same explosion cannot chain another.
+        public static void CheckExplode(Ship ship, ShipModule module, Combatant combatant)
+        {
+            if (module == null || Seed == null)
+                return;
+            ShipComponent part = module.InstalledLocation;
+            if (part == null || part.Destroyed)
+                return;
+            if (ship != null && part.PartOf != null && !ReferenceEquals(part.PartOf, ship))
+                return;
+            int roll = (Seed.Next() % 100) + 1;
+            if (roll > 50)
+                return;
+            if (combatant != null)
+            {
+                combatant.EquipmentExplosion(module, Seed);
+                return;
+            }
+            part.Structure = 0;
+            part.Destroyed = true;
+            if (part.Weapons != null)
+            {
+                for (int i = 0; i < part.Weapons.Count; i++)
+                    part.Weapons[i]?.Destroy();
+            }
+            if (part.Modules != null)
+            {
+                for (int i = 0; i < part.Modules.Count; i++)
+                    part.Modules[i]?.Destroy(null);
+            }
+        }
+
         public static void RegisterEffect(string effectText, int polarity)
         {
             EffectBuffer.Add(new EffectRecord(effectText, polarity));
@@ -139,6 +176,14 @@ namespace SpaceMercsVibed
         private static void DecreaseEvasion(Ship s)
         {
             s.PermanentEvasionBonus--;
+        }
+        private static void IncreaseFiringArc(Ship s)
+        {
+            s.PermanentFiringArcBonus++;
+        }
+        private static void DecreaseFiringArc(Ship s)
+        {
+            s.PermanentFiringArcBonus--;
         }
         private static void IncreaseShielding(Ship s)
         {
@@ -195,10 +240,20 @@ namespace SpaceMercsVibed
             List<Ship> hostiles = new();
             List<Ship> allies = new();
             List<PlayerUnit> playerUnits = new();
-            hostiles.Add(new Ship(ShipType.AllShipTypes["ABT-A1"]));
-            for(int i = 0; i < c.ActiveMission.Difficulty; ++i)
+            // Seeing a hostile does not enter it in the Datasphere. Salvage does.
+            bool record = DatasphereLibrary.Recording;
+            DatasphereLibrary.Recording = false;
+            try
             {
-                hostiles.Add(new Ship(ShipType.AllShipTypes["SX-EM1"]));
+                hostiles.Add(new Ship(ShipType.AllShipTypes["ABT-A1"]));
+                for(int i = 0; i < c.ActiveMission.Difficulty; ++i)
+                {
+                    hostiles.Add(new Ship(ShipType.AllShipTypes["SX-EM1"]));
+                }
+            }
+            finally
+            {
+                DatasphereLibrary.Recording = record;
             }
             for(int i=0;i<c.DeployedShips.Count;++i)
             {
@@ -244,6 +299,7 @@ namespace SpaceMercsVibed
         private static void GainModule(CompanyRecord c)
         {
             ShipModule sm = c.Generator.RandomModule();
+            DatasphereLibrary.NoteModule(sm);
             RegisterEffect("Obtained module: "+sm.Name, POSITIVE_RESULT);
             if(c.HasActiveCard)
             {
@@ -257,6 +313,7 @@ namespace SpaceMercsVibed
         private static void GainWeapon(CompanyRecord c)
         {
             ShipWeapon sw = c.Generator.RandomWeapon();
+            DatasphereLibrary.NoteWeapon(sw);
             RegisterEffect("Obtained module: "+sw.Name, POSITIVE_RESULT);
             if(c.HasActiveCard)
             {

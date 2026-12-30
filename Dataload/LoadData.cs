@@ -24,6 +24,24 @@ namespace SpaceMercsVibed
             ShipType.AllShipTypes.Clear();
         }
 
+        // The codex screen needs names and completion totals. A live run already has them.
+        // NewRun replaces the seed and the company generator, so it runs only while the tables are empty.
+        public static void EnsureCatalogs()
+        {
+            bool ships = ShipType.AllShipTypes != null && ShipType.AllShipTypes.Count > 0;
+            bool weapons = ShipWeapon.AllWeapons != null && ShipWeapon.AllWeapons.Count > 0;
+            bool modules = ShipModule.AllShipModules != null && ShipModule.AllShipModules.Count > 0;
+            if (ships && weapons && modules)
+                return;
+            try
+            {
+                new DataLoader().NewRun();
+            }
+            catch (Exception)
+            {
+            }
+        }
+
         public CompanyRecord NewRun() 
         {
             // At startup

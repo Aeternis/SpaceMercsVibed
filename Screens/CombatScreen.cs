@@ -11,6 +11,10 @@ namespace SpaceMercsVibed
         const float DragThreshold = 6f;
         const float FormationSpacing = 40f;
         const float ResultsDelay = 3f;
+        const int LogPad = 8;
+        const int LogBarWidth = 16;
+        const int LogArrow = 16;
+        const int LogExtraWidth = 150;
 
         readonly SpaceMercsGame _game;
         readonly SpriteFont[] _fonts;
@@ -41,6 +45,15 @@ namespace SpaceMercsVibed
         Texture2D _ring;
         Texture2D _shieldOutline;
         readonly ShipSchematicView _schematic = new();
+        readonly CombatLog _log = new();
+        readonly List<LogVisual> _wrapped = new();
+        bool _logOpen;
+        int _logScroll;
+        int _logSeenRevision = -1;
+        bool _logDragging;
+        int _logDragGrab;
+        int _wrapRevision = -1;
+        int _wrapWidth = -1;
 
         public CombatScreen(SpaceMercsGame game, SpriteFont[] fonts)
         {
@@ -96,11 +109,14 @@ namespace SpaceMercsVibed
 
             if (_resultsReady)
             {
-                Rectangle panel = ResultsPanel(_game.GraphicsDevice.Viewport);
+                Viewport resultsView = _game.GraphicsDevice.Viewport;
+                UpdateActionLog(mouse, resultsView);
+                bool onLog = ActionLogBlocks(mouse.Position, resultsView);
+                Rectangle panel = ResultsPanel(resultsView);
                 BuildSalvage(panel);
                 bool clicked = mouse.LeftButton == ButtonState.Pressed
                     && _prevMouse.LeftButton == ButtonState.Released;
-                if (clicked)
+                if (clicked && !onLog)
                 {
                     for (int i = 0; i < _salvage.Count; i++)
                     {
@@ -112,7 +128,7 @@ namespace SpaceMercsVibed
                     StepSalvage(-1);
                 if (IsPressed(keyboard, Keys.Down) || IsPressed(keyboard, Keys.S))
                     StepSalvage(1);
-                bool continueClick = clicked && ContinueBounds().Contains(mouse.Position);
+                bool continueClick = clicked && !onLog && ContinueBounds().Contains(mouse.Position);
                 if (continueClick || IsPressed(keyboard, Keys.Enter) || IsPressed(keyboard, Keys.Escape))
                 {
                     CommitSalvage();
@@ -142,11 +158,13 @@ namespace SpaceMercsVibed
             }
 
             Viewport combatView = _game.GraphicsDevice.Viewport;
-            bool schematicShown = TryCompactLayout(combatView, null, out Rectangle schematicPanel, out _, out _, out _);
+            UpdateActionLog(mouse, combatView);
+            bool schematicShown = TryCompactLayout(combatView, null, out Rectangle schematicPanel, out Combatant schematicUnit, out _, out _);
             bool overSchematic = schematicShown && schematicPanel.Contains(mouse.Position);
-            UpdateSelection(mouse, menu, overSchematic);
-            UpdateOrders(mouse, menu, overSchematic);
-            if (schematicShown)
+            bool overLog = ActionLogBlocks(mouse.Position, combatView);
+            UpdateSelection(mouse, menu, overSchematic || overLog);
+            UpdateOrders(mouse, menu, overSchematic || overLog);
+            if (schematicShown && schematicUnit != null && schematicUnit.IsPlayer)
                 _schematic.UpdateTip(gameTime, mouse);
             else
                 _schematic.Hide();
@@ -171,6 +189,7 @@ namespace SpaceMercsVibed
                     for (int i = 0; i < _units.Count; i++)
                         _units[i].UpdateWeapons(dt, random);
                 }
+                ResolvePendingExplosions();
                 ApplyPilotDeaths();
                 TickExplosions(dt);
 
@@ -266,6 +285,8 @@ namespace SpaceMercsVibed
 
             if (_resultsReady)
                 DrawResults(spriteBatch, viewport);
+
+            DrawActionLog(spriteBatch, viewport);
         }
 
         void Deploy(CombatEncounter encounter)
@@ -300,7 +321,7 @@ namespace SpaceMercsVibed
                 Pilot pilot = encounter.squadron[i].Pilot;
                 if (pilot != null)
                     _squadPilots.Add(pilot);
-                _units.Add(Combatant.FromPlayer(encounter.squadron[i], position, HeadingToward(position, center)));
+                AddUnit(Combatant.FromPlayer(encounter.squadron[i], position, HeadingToward(position, center)));
             }
 
             float allyY = 120 + ((playerCount + 2) / 3) * 48 + 36;
@@ -324,14 +345,14 @@ namespace SpaceMercsVibed
                 float t = onRight == 1 ? 0.5f : i / (float)(onRight - 1);
                 float y = MathHelper.Lerp(top, onBottom > 0 ? bottom - 70f : bottom, t);
                 Vector2 position = new Vector2(right, y);
-                _units.Add(Combatant.FromNpc(enemies[i], position, HeadingToward(position, center)));
+                AddUnit(Combatant.FromNpc(enemies[i], position, HeadingToward(position, center)));
             }
             for (int i = 0; i < onBottom; i++)
             {
                 float t = onBottom == 1 ? 0.5f : i / (float)(onBottom - 1);
                 float x = MathHelper.Lerp(right - 70f, 360f, t);
                 Vector2 position = new Vector2(x, bottom);
-                _units.Add(Combatant.FromNpc(enemies[onRight + i], position, HeadingToward(position, center)));
+                AddUnit(Combatant.FromNpc(enemies[onRight + i], position, HeadingToward(position, center)));
             }
         }
 
@@ -341,7 +362,7 @@ namespace SpaceMercsVibed
             {
                 float t = units.Count == 1 ? 0.5f : i / (float)(units.Count - 1);
                 Vector2 position = Vector2.Lerp(from, to, t);
-                _units.Add(Combatant.FromNpc(units[i], position, HeadingToward(position, center)));
+                AddUnit(Combatant.FromNpc(units[i], position, HeadingToward(position, center)));
             }
         }
 
@@ -452,13 +473,19 @@ namespace SpaceMercsVibed
             if (hostile != null)
             {
                 for (int i = 0; i < squadron.Count; i++)
-                    squadron[i].IssueAttack(hostile);
+                    squadron[i].IssueAttack(hostile, true);
                 return;
             }
 
             Vector2 destination = mouse.Position.ToVector2();
             for (int i = 0; i < squadron.Count; i++)
-                squadron[i].IssueMove(destination + FormationOffset(i, squadron.Count));
+                squadron[i].IssueMove(destination + FormationOffset(i, squadron.Count), true);
+        }
+
+        void AddUnit(Combatant unit)
+        {
+            unit.AttachLog(_log);
+            _units.Add(unit);
         }
 
         Combatant HitHostile(Point cursor)
@@ -513,6 +540,7 @@ namespace SpaceMercsVibed
         void EndCombat()
         {
             AwardCombatExperience();
+            _log.Clear();
             _game.Company.ActiveEncounter = null;
             _game.ChangeScreen(new OperationsScreen(_game, _fonts));
         }
@@ -631,6 +659,29 @@ namespace SpaceMercsVibed
             }
         }
 
+        void ResolvePendingExplosions()
+        {
+            for (int i = _units.Count - 1; i >= 0; i--)
+            {
+                Combatant unit = _units[i];
+                Combatant.ExplosionRequest request = unit.PendingExplosion;
+                if (request == Combatant.ExplosionRequest.None)
+                    continue;
+                unit.PendingExplosion = Combatant.ExplosionRequest.None;
+                if (request == Combatant.ExplosionRequest.Ship)
+                {
+                    Explode(unit);
+                    continue;
+                }
+                _bursts.Add(new ExplosionBurst
+                {
+                    Position = unit.Position,
+                    Remaining = ExplosionBurst.Lifetime,
+                    Scale = ExplosionBurst.ComponentScale
+                });
+            }
+        }
+
         void ApplyPilotDeaths()
         {
             CompanyRecord company = _game.Company;
@@ -738,7 +789,8 @@ namespace SpaceMercsVibed
                 else if (t > 1f)
                     t = 1f;
                 float alpha = 1f - t;
-                float scale = 1.4f + t * 5f;
+                float burstScale = burst.Scale > 0f ? burst.Scale : 1f;
+                float scale = (1.4f + t * 5f) * burstScale;
                 spriteBatch.Draw(_ring, burst.Position, null, Color.Yellow * alpha, 0f, origin, scale, SpriteEffects.None, 0f);
                 spriteBatch.Draw(_ring, burst.Position, null, Color.White * alpha, 0f, origin, scale * 0.45f, SpriteEffects.None, 0f);
             }
@@ -879,6 +931,7 @@ namespace SpaceMercsVibed
             if (company.Ships == null)
                 company.Ships = new List<Ship>();
             company.Ships.Add(row.Unit.Vessel);
+            DatasphereLibrary.Observe(row.Unit.Vessel);
         }
 
         float SalvageTop(Rectangle panel)
@@ -987,6 +1040,14 @@ namespace SpaceMercsVibed
             return new Rectangle(40, 25, (int)Math.Ceiling(size.X), (int)Math.Ceiling(size.Y));
         }
 
+        static string FiringArcLabel(int steps)
+        {
+            int percent = steps * 10;
+            if (percent > 0)
+                return "+" + percent + "%";
+            return percent + "%";
+        }
+
         static Color ColorFor(Combatant unit)
         {
             if (!unit.InFight)
@@ -1073,6 +1134,7 @@ namespace SpaceMercsVibed
             {
                 built.Add(("Shield " + unit.CurrentShielding() + "    Evasion " + unit.CurrentEvasion(), Color.LightGray));
                 built.Add(("Stealth " + unit.Vessel.PermanentStealthBonus + "    Sensors " + unit.Vessel.PermanentSensorBonus, Color.LightGray));
+                built.Add(("Firing arc " + FiringArcLabel(unit.Vessel.PermanentFiringArcBonus), Color.LightGray));
                 Pilot pilot = unit.Pilot;
                 if (pilot != null)
                 {
@@ -1161,7 +1223,8 @@ namespace SpaceMercsVibed
             float centerX = panel.X + panel.Width * 0.5f;
             float centerY = schematicTop + side * 0.5f;
             _schematic.Draw(spriteBatch, unit.Vessel, centerX, centerY, side, true);
-            _schematic.DrawTips(spriteBatch, viewport);
+            if (unit.IsPlayer)
+                _schematic.DrawTips(spriteBatch, viewport);
         }
 
         void EnsureTextures()
@@ -1312,11 +1375,525 @@ namespace SpaceMercsVibed
             return current.IsKeyDown(key) && _prevKeyboard.IsKeyUp(key);
         }
 
+        bool LogFontReady()
+        {
+            return _fonts != null && _fonts.Length > 1 && _fonts[1] != null;
+        }
+
+        bool LogInteractive()
+        {
+            return _paused || _resultsReady;
+        }
+
+        int LogSide(Viewport viewport)
+        {
+            int side = ShipSchematicView.HangarChevronSide(viewport.Width, viewport.Height) / 2;
+            if (side < 140)
+                side = 140;
+            return side;
+        }
+
+        Rectangle ActionLogButtonBounds(Viewport viewport)
+        {
+            Vector2 size = _fonts[1].MeasureString("Action Log");
+            int width = (int)Math.Ceiling(size.X);
+            int height = (int)Math.Ceiling(size.Y);
+            return new Rectangle(viewport.Width - 12 - width, 25, width, height);
+        }
+
+        Rectangle ActionLogPanel(Viewport viewport)
+        {
+            int height = LogSide(viewport);
+            int width = height + LogExtraWidth;
+            int maxWidth = viewport.Width - 16;
+            if (maxWidth < 40)
+                maxWidth = 40;
+            if (width > maxWidth)
+                width = maxWidth;
+            Rectangle button = ActionLogButtonBounds(viewport);
+            int x = viewport.Width - 12 - width;
+            int y = button.Bottom + 8;
+            if (y + height > viewport.Height - 8)
+                y = viewport.Height - 8 - height;
+            if (y < 8)
+                y = 8;
+            if (x < 8)
+                x = 8;
+            return new Rectangle(x, y, width, height);
+        }
+
+        bool ActionLogBlocks(Point point, Viewport viewport)
+        {
+            if (!LogFontReady())
+                return false;
+            if (ActionLogButtonBounds(viewport).Contains(point))
+                return true;
+            if (!_logOpen || !LogInteractive())
+                return false;
+            if (_logDragging)
+                return true;
+            return ActionLogPanel(viewport).Contains(point);
+        }
+
+        void UpdateActionLog(MouseState mouse, Viewport viewport)
+        {
+            if (!LogFontReady())
+                return;
+
+            bool clicked = mouse.LeftButton == ButtonState.Pressed
+                && _prevMouse.LeftButton == ButtonState.Released;
+            if (clicked && ActionLogButtonBounds(viewport).Contains(mouse.Position))
+                _logOpen = !_logOpen;
+
+            Rectangle panel = ActionLogPanel(viewport);
+            EnsureLogView(panel, out _, out int visible, out bool overflow);
+
+            if (!_logOpen || !LogInteractive())
+            {
+                _logDragging = false;
+                return;
+            }
+
+            int wheel = mouse.ScrollWheelValue - _prevMouse.ScrollWheelValue;
+            if (panel.Contains(mouse.Position) && wheel != 0)
+            {
+                int notches = wheel / 120;
+                if (notches != 0)
+                    ScrollLogMessages(-notches, visible);
+            }
+
+            if (!overflow)
+            {
+                _logDragging = false;
+                return;
+            }
+
+            Rectangle up = LogUpArrow(panel);
+            Rectangle down = LogDownArrow(panel);
+            Rectangle thumb = LogThumb(panel, visible);
+            if (clicked && up.Contains(mouse.Position))
+                ScrollLogLines(-3, visible);
+            else if (clicked && down.Contains(mouse.Position))
+                ScrollLogLines(3, visible);
+            else if (clicked && thumb.Contains(mouse.Position))
+            {
+                _logDragging = true;
+                _logDragGrab = mouse.Y - thumb.Y;
+            }
+
+            if (!_logDragging)
+                return;
+            if (mouse.LeftButton != ButtonState.Pressed)
+            {
+                _logDragging = false;
+                return;
+            }
+            DragLogThumb(mouse.Y - _logDragGrab, panel, visible);
+        }
+
+        void DrawActionLog(SpriteBatch spriteBatch, Viewport viewport)
+        {
+            if (!LogFontReady())
+                return;
+
+            Rectangle button = ActionLogButtonBounds(viewport);
+            Color buttonColor = button.Contains(Mouse.GetState().Position) ? Color.Yellow : Color.Gray;
+            spriteBatch.DrawString(_fonts[1], "Action Log", new Vector2(button.X, button.Y), buttonColor);
+            if (!_logOpen || _pixel == null)
+                return;
+
+            Rectangle panel = ActionLogPanel(viewport);
+            EnsureLogView(panel, out int lineH, out int visible, out bool overflow);
+            bool interactive = LogInteractive();
+            // Background only: 25% transparent while paused, 75% transparent while running.
+            float fill = interactive ? 0.75f : 0.25f;
+            float edge = fill;
+            spriteBatch.Draw(_pixel, panel, new Color(8, 10, 16) * fill);
+            DrawRect(spriteBatch, panel, new Color(96, 108, 124) * edge);
+
+            float indent = LogIndent();
+            int y = panel.Y + LogPad;
+            int shown = 0;
+            for (int i = _logScroll; i < _wrapped.Count && shown < visible; i++)
+            {
+                LogVisual visual = _wrapped[i];
+                float x = panel.X + LogPad;
+                if (visual.First)
+                    spriteBatch.DrawString(_fonts[1], "- ", new Vector2(x, y), Color.Yellow);
+                x += indent;
+                List<LogRun> runs = visual.Runs;
+                for (int r = 0; r < runs.Count; r++)
+                {
+                    LogRun run = runs[r];
+                    if (run.Text.Length == 0)
+                        continue;
+                    spriteBatch.DrawString(_fonts[1], run.Text, new Vector2(x, y), run.Color);
+                    x += _fonts[1].MeasureString(run.Text).X;
+                }
+                y += lineH;
+                shown++;
+            }
+
+            if (overflow)
+                DrawLogScrollbar(spriteBatch, panel, visible, interactive, fill);
+        }
+
+        void EnsureLogView(Rectangle panel, out int lineH, out int visible, out bool overflow)
+        {
+            lineH = LogLineHeight();
+            int innerH = panel.Height - LogPad * 2;
+            visible = innerH / lineH;
+            if (visible < 1)
+                visible = 1;
+
+            int textWidth = panel.Width - LogPad * 2;
+            if (textWidth < 8)
+                textWidth = 8;
+            RebuildWrap(textWidth);
+            overflow = _wrapped.Count > visible;
+            if (overflow)
+            {
+                textWidth -= LogBarWidth + 6;
+                if (textWidth < 8)
+                    textWidth = 8;
+                RebuildWrap(textWidth);
+            }
+
+            int max = _wrapped.Count - visible;
+            if (max < 0)
+                max = 0;
+            if (_log.Revision != _logSeenRevision)
+            {
+                _logSeenRevision = _log.Revision;
+                _logScroll = max;
+            }
+            if (_logScroll < 0)
+                _logScroll = 0;
+            if (_logScroll > max)
+                _logScroll = max;
+        }
+
+        int LogLineHeight()
+        {
+            int height = (int)Math.Ceiling(_fonts[1].MeasureString("Ag").Y);
+            if (height < 1)
+                height = 1;
+            return height;
+        }
+
+        float LogIndent()
+        {
+            return _fonts[1].MeasureString("- ").X;
+        }
+
+        void RebuildWrap(int width)
+        {
+            if (_wrapRevision == _log.Revision && _wrapWidth == width)
+                return;
+            _wrapRevision = _log.Revision;
+            _wrapWidth = width;
+            _wrapped.Clear();
+            float maxWidth = width < 8 ? 8f : width;
+            for (int i = 0; i < _log.Lines.Count; i++)
+                AppendWrapped(i, _log.Lines[i], maxWidth);
+        }
+
+        void AppendWrapped(int message, LogLine line, float maxWidth)
+        {
+            float bodyWidth = maxWidth - LogIndent();
+            if (bodyWidth < 8f)
+                bodyWidth = 8f;
+            string text = line != null ? line.Text : "";
+            List<string> parts = WrapParts(text, bodyWidth);
+            if (parts.Count == 0)
+                parts.Add("");
+            int cursor = 0;
+            for (int p = 0; p < parts.Count; p++)
+            {
+                string part = parts[p];
+                _wrapped.Add(new LogVisual
+                {
+                    Message = message,
+                    First = p == 0,
+                    Runs = SliceRuns(line, cursor, part.Length)
+                });
+                cursor += part.Length;
+                if (cursor < text.Length && text[cursor] == ' ')
+                    cursor++;
+            }
+        }
+
+        List<string> WrapParts(string text, float bodyWidth)
+        {
+            var parts = new List<string>();
+            if (string.IsNullOrEmpty(text))
+                return parts;
+
+            string[] words = text.Split(' ');
+            string current = "";
+            for (int w = 0; w < words.Length; w++)
+            {
+                string word = words[w];
+                string trial = current.Length == 0 ? word : current + " " + word;
+                if (_fonts[1].MeasureString(trial).X <= bodyWidth)
+                {
+                    current = trial;
+                    continue;
+                }
+                if (current.Length > 0)
+                {
+                    parts.Add(current);
+                    current = "";
+                }
+                if (_fonts[1].MeasureString(word).X <= bodyWidth)
+                {
+                    current = word;
+                    continue;
+                }
+
+                string chunk = "";
+                for (int c = 0; c < word.Length; c++)
+                {
+                    string next = chunk + word[c];
+                    if (chunk.Length > 0 && _fonts[1].MeasureString(next).X > bodyWidth)
+                    {
+                        parts.Add(chunk);
+                        chunk = word[c].ToString();
+                    }
+                    else
+                        chunk = next;
+                }
+                current = chunk;
+            }
+
+            if (current.Length > 0)
+                parts.Add(current);
+            return parts;
+        }
+
+        static List<LogRun> SliceRuns(LogLine line, int start, int length)
+        {
+            var runs = new List<LogRun>();
+            if (line == null || line.Text == null || line.Colors == null || length <= 0)
+                return runs;
+            int end = start + length;
+            if (start < 0)
+                start = 0;
+            if (end > line.Text.Length)
+                end = line.Text.Length;
+            int i = start;
+            while (i < end)
+            {
+                if (i >= line.Colors.Length)
+                    break;
+                Color color = line.Colors[i];
+                uint packed = color.PackedValue;
+                int j = i + 1;
+                while (j < end && j < line.Colors.Length && line.Colors[j].PackedValue == packed)
+                    j++;
+                runs.Add(new LogRun(line.Text.Substring(i, j - i), color));
+                i = j;
+            }
+            return runs;
+        }
+
+        void ScrollLogLines(int delta, int visible)
+        {
+            int max = _wrapped.Count - visible;
+            if (max < 0)
+                max = 0;
+            int next = _logScroll + delta;
+            if (next < 0)
+                next = 0;
+            if (next > max)
+                next = max;
+            _logScroll = next;
+        }
+
+        void ScrollLogMessages(int steps, int visible)
+        {
+            if (steps == 0 || _wrapped.Count == 0)
+                return;
+            int direction = steps > 0 ? 1 : -1;
+            int count = steps > 0 ? steps : -steps;
+            for (int n = 0; n < count; n++)
+            {
+                int max = _wrapped.Count - visible;
+                if (max < 0)
+                    max = 0;
+                if (_logScroll < 0)
+                    _logScroll = 0;
+                if (_logScroll > max)
+                    _logScroll = max;
+                if (_logScroll >= _wrapped.Count)
+                    return;
+
+                int message = _wrapped[_logScroll].Message;
+                if (direction < 0)
+                {
+                    int start = MessageLine(message);
+                    if (_logScroll > start)
+                        _logScroll = start;
+                    else if (message > 0)
+                        _logScroll = MessageLine(message - 1);
+                }
+                else
+                {
+                    int nextMessage = message + 1;
+                    if (nextMessage >= _log.Lines.Count)
+                        _logScroll = max;
+                    else
+                        _logScroll = MessageLine(nextMessage);
+                }
+                if (_logScroll > max)
+                    _logScroll = max;
+                if (_logScroll < 0)
+                    _logScroll = 0;
+            }
+        }
+
+        int MessageLine(int message)
+        {
+            for (int i = 0; i < _wrapped.Count; i++)
+            {
+                if (_wrapped[i].Message == message)
+                    return i;
+            }
+            return 0;
+        }
+
+        void DragLogThumb(int thumbTop, Rectangle panel, int visible)
+        {
+            int max = _wrapped.Count - visible;
+            if (max < 0)
+                max = 0;
+            if (max == 0)
+            {
+                _logScroll = 0;
+                return;
+            }
+
+            Rectangle track = LogTrack(panel);
+            int thumbH = LogThumbHeight(track.Height, visible);
+            int travel = track.Height - thumbH;
+            if (travel < 1)
+            {
+                _logScroll = 0;
+                return;
+            }
+
+            float t = (thumbTop - track.Y) / (float)travel;
+            if (t < 0f)
+                t = 0f;
+            if (t > 1f)
+                t = 1f;
+            _logScroll = (int)MathF.Round(t * max);
+        }
+
+        Rectangle LogColumn(Rectangle panel)
+        {
+            return new Rectangle(panel.Right - LogPad - LogBarWidth, panel.Y + LogPad, LogBarWidth, panel.Height - LogPad * 2);
+        }
+
+        Rectangle LogUpArrow(Rectangle panel)
+        {
+            Rectangle column = LogColumn(panel);
+            return new Rectangle(column.X, column.Y, column.Width, LogArrow);
+        }
+
+        Rectangle LogDownArrow(Rectangle panel)
+        {
+            Rectangle column = LogColumn(panel);
+            return new Rectangle(column.X, column.Bottom - LogArrow, column.Width, LogArrow);
+        }
+
+        Rectangle LogTrack(Rectangle panel)
+        {
+            Rectangle up = LogUpArrow(panel);
+            Rectangle down = LogDownArrow(panel);
+            int height = down.Y - up.Bottom;
+            if (height < 1)
+                height = 1;
+            return new Rectangle(up.X, up.Bottom, up.Width, height);
+        }
+
+        int LogThumbHeight(int trackHeight, int visible)
+        {
+            if (trackHeight < 1)
+                return 1;
+            if (_wrapped.Count < 1)
+                return trackHeight;
+            int height = (int)MathF.Round(trackHeight * (visible / (float)_wrapped.Count));
+            if (height < LogArrow)
+                height = LogArrow;
+            if (height > trackHeight)
+                height = trackHeight;
+            return height;
+        }
+
+        Rectangle LogThumb(Rectangle panel, int visible)
+        {
+            Rectangle track = LogTrack(panel);
+            int max = _wrapped.Count - visible;
+            if (max < 0)
+                max = 0;
+            int thumbH = LogThumbHeight(track.Height, visible);
+            int travel = track.Height - thumbH;
+            int y = track.Y;
+            if (max > 0 && travel > 0)
+                y += (int)MathF.Round(travel * (_logScroll / (float)max));
+            return new Rectangle(track.X, y, track.Width, thumbH);
+        }
+
+        void DrawLogScrollbar(SpriteBatch spriteBatch, Rectangle panel, int visible, bool interactive, float alpha)
+        {
+            Rectangle up = LogUpArrow(panel);
+            Rectangle down = LogDownArrow(panel);
+            Rectangle track = LogTrack(panel);
+            Rectangle thumb = LogThumb(panel, visible);
+            Point mouse = Mouse.GetState().Position;
+            spriteBatch.Draw(_pixel, track, new Color(20, 24, 32) * alpha);
+            Color thumbColor = interactive && thumb.Contains(mouse) ? Color.White : new Color(168, 176, 188);
+            spriteBatch.Draw(_pixel, thumb, thumbColor * alpha);
+            Color upColor = interactive && up.Contains(mouse) ? Color.Yellow : new Color(200, 206, 214);
+            Color downColor = interactive && down.Contains(mouse) ? Color.Yellow : new Color(200, 206, 214);
+            DrawArrow(spriteBatch, up, true, upColor * alpha);
+            DrawArrow(spriteBatch, down, false, downColor * alpha);
+        }
+
+        void DrawArrow(SpriteBatch spriteBatch, Rectangle rect, bool up, Color color)
+        {
+            int top = rect.Y + 3;
+            int bottom = rect.Bottom - 4;
+            if (bottom <= top)
+                return;
+            int cx = rect.X + rect.Width / 2;
+            int span = bottom - top;
+            for (int y = top; y <= bottom; y++)
+            {
+                float t = (y - top) / (float)span;
+                float widthT = up ? t : 1f - t;
+                int half = (int)MathF.Round(widthT * (rect.Width * 0.5f - 2f));
+                if (half < 0)
+                    half = 0;
+                spriteBatch.Draw(_pixel, new Rectangle(cx - half, y, half * 2 + 1, 1), color);
+            }
+        }
+
+        sealed class LogVisual
+        {
+            public int Message;
+            public bool First;
+            public List<LogRun> Runs = new();
+        }
+
         sealed class ExplosionBurst
         {
             public const float Lifetime = 0.4f;
+            public const float ComponentScale = 0.4f;
             public Vector2 Position;
             public float Remaining;
+            public float Scale = 1f;
         }
 
         sealed class SalvageRow

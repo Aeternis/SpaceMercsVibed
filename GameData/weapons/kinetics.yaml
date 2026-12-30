@@ -1,8 +1,8 @@
 - Name: Gatling
   SizeClass: 1
   Damage: 2
-  Range: 64
-  Cooldown: 2
+  Range: 56
+  Cooldown: 1.8
   TypeStr: Kinetic
   Rarity: 20
   Ammunition: -1

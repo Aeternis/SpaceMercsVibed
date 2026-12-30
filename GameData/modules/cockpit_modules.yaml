@@ -3,6 +3,7 @@
   EngCost: 0
   WepCost: 0
   CritPips: 1
+  Rarity: 10
   Removable: false
   Optional: false
   EssentialType: Cockpit
@@ -17,6 +18,7 @@
   EngCost: 0
   WepCost: 0
   CritPips: 2
+  Rarity: 15
   Removable: false
   Optional: false
   EssentialType: Cockpit
@@ -31,6 +33,7 @@
   EngCost: 0
   WepCost: 0
   CritPips: 3
+  Rarity: 5
   Removable: false
   Optional: false
   EssentialType: Cockpit

@@ -9,6 +9,14 @@ using System.Threading;
 
 namespace SpaceMercsVibed
 {
+    public sealed class ScrapOffer
+    {
+        public int Credits;
+        public string Blocked;
+        public readonly List<ShipModule> Modules = new();
+        public readonly List<ShipWeapon> Weapons = new();
+    }
+
     public class CompanyRecord
     {
         public int CurrentDay { get; set; } = 1;
@@ -188,6 +196,109 @@ namespace SpaceMercsVibed
                 Ship ship = Generator.StartingShip(this);
                 this.Ships.Add(ship);
             }
+            AddStartingWeapon("Gatling", 3);
+            AddStartingWeapon("Combat Laser", 1);
+        }
+
+        void AddStartingWeapon(string name, int count)
+        {
+            if (count < 1 || WeaponInventory == null || string.IsNullOrEmpty(name))
+                return;
+            if (!ShipWeapon.AllWeapons.TryGetValue(name, out ShipWeapon template) || template == null)
+                return;
+            DatasphereLibrary.NoteWeapon(name);
+            for (int i = 0; i < count; i++)
+                WeaponInventory.Add(template.Clone());
+        }
+
+        public ScrapOffer InspectScrap(Ship ship)
+        {
+            ScrapOffer offer = new ScrapOffer();
+            if (ship == null || Ships == null || !Ships.Contains(ship))
+            {
+                offer.Blocked = "That ship is not in the hangar.";
+                return offer;
+            }
+            if (DeployedShips != null && DeployedShips.Contains(ship))
+                offer.Blocked = "Deployed ships cannot be scrapped.";
+            else if (ActiveRepair != null && ReferenceEquals(ActiveRepair.Ship, ship))
+                offer.Blocked = "Cancel repairs before scrapping this ship.";
+            offer.Credits = ship.ScrapValue();
+            if (ship.components == null)
+                return offer;
+            for (int i = 0; i < ship.components.Count; i++)
+            {
+                ShipComponent part = ship.components[i];
+                if (part == null)
+                    continue;
+                if (part.Modules != null)
+                {
+                    for (int m = 0; m < part.Modules.Count; m++)
+                    {
+                        ShipModule module = part.Modules[m];
+                        if (module != null && !module.Broken)
+                            offer.Modules.Add(module);
+                    }
+                }
+                if (part.Weapons != null)
+                {
+                    for (int w = 0; w < part.Weapons.Count; w++)
+                    {
+                        ShipWeapon weapon = part.Weapons[w];
+                        if (weapon != null && !weapon.Destroyed)
+                            offer.Weapons.Add(weapon);
+                    }
+                }
+            }
+            return offer;
+        }
+
+        public bool CommitScrap(Ship ship)
+        {
+            ScrapOffer offer = InspectScrap(ship);
+            if (offer.Blocked != null)
+                return false;
+            if (ModuleInventory == null)
+                ModuleInventory = new List<ShipModule>();
+            if (WeaponInventory == null)
+                WeaponInventory = new List<ShipWeapon>();
+            for (int i = 0; i < offer.Modules.Count; i++)
+                DetachModule(offer.Modules[i]);
+            for (int i = 0; i < offer.Weapons.Count; i++)
+                DetachWeapon(offer.Weapons[i]);
+            for (int i = 0; i < offer.Modules.Count; i++)
+                ModuleInventory.Add(offer.Modules[i]);
+            for (int i = 0; i < offer.Weapons.Count; i++)
+                WeaponInventory.Add(offer.Weapons[i]);
+            Credits += offer.Credits;
+            if (LastSquadronShips != null)
+            {
+                for (int i = 0; i < LastSquadronShips.Length; i++)
+                {
+                    if (ReferenceEquals(LastSquadronShips[i], ship))
+                        LastSquadronShips[i] = null;
+                }
+            }
+            Ships.Remove(ship);
+            return true;
+        }
+
+        static void DetachModule(ShipModule module)
+        {
+            ShipComponent part = module.InstalledLocation;
+            module.Remove();
+            if (module.OnRemove != null)
+                module.OnRemove.Clear();
+            if (part != null && part.Modules != null)
+                part.Modules.Remove(module);
+        }
+
+        static void DetachWeapon(ShipWeapon weapon)
+        {
+            ShipComponent part = weapon.InstalledLocation;
+            weapon.Remove();
+            if (part != null && part.Weapons != null)
+                part.Weapons.Remove(weapon);
         }
         public int DifficultyVariance()
         {

@@ -1,0 +1,958 @@
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+using Microsoft.Xna.Framework.Input;
+using System;
+using System.Collections.Generic;
+
+namespace SpaceMercsVibed
+{
+    public class RefitScreen : IScreen
+    {
+        enum HitKind { Repair, Stock, Reset, Cancel, Start, QuoteAccept, QuoteCancel, Discard, Keep, ResetYes }
+        enum Popup { None, Cancel, Reset, Work }
+
+        const int FocusRepair = 0;
+        const int FocusStock = 1;
+        const int FocusReset = 2;
+        const int FocusCancel = 3;
+        const int FocusStart = 4;
+
+        struct HitButton
+        {
+            public Rectangle Area;
+            public HitKind Kind;
+        }
+
+        struct InvRow
+        {
+            public Rectangle Area;
+            public string Text;
+            public Color Color;
+            public ShipWeapon Weapon;
+            public ShipModule Module;
+        }
+
+        readonly SpaceMercsGame _game;
+        readonly SpriteFont[] _fonts;
+        readonly Ship _ship;
+        readonly ShipSchematicView _schematic = new();
+        readonly List<HitButton> _buttons = new();
+        readonly List<HitButton> _popupButtons = new();
+        readonly List<InvRow> _rows = new();
+        readonly List<string> _notes = new();
+
+        RefitSession _session;
+        Texture2D _pixel;
+        KeyboardState _prevKeyboard;
+        MouseState _prevMouse;
+        int _focus = FocusRepair;
+        Popup _popup;
+        RepairOrder _quote;
+        int _popupFocus;
+        bool _notesWarn = true;
+        int _scroll;
+        int _contentHeight;
+        Rectangle _inventoryPanel;
+        Rectangle _listView;
+        Vector2 _schematicCenter;
+        int _schematicSide;
+        bool _dragArmed;
+        bool _dragLifted;
+        RefitDrag _drag;
+        MouseCursor _dragCursor;
+        ShipWeapon _pressWeapon;
+        ShipModule _pressModule;
+        Point _pressAt;
+        int _invTab;
+        readonly Rectangle[] _tabRects = new Rectangle[3];
+        static readonly string[] TabNames = { "Weapons", "Modules", "Removed" };
+
+        public RefitScreen(SpaceMercsGame game, SpriteFont[] fonts, Ship ship)
+        {
+            _game = game;
+            _fonts = fonts;
+            _ship = ship;
+        }
+
+        public void Load()
+        {
+            _prevKeyboard = Keyboard.GetState();
+            _prevMouse = Mouse.GetState();
+            _pixel?.Dispose();
+            _pixel = new Texture2D(_game.GraphicsDevice, 1, 1);
+            _pixel.SetData(new[] { Color.White });
+            _schematic.Attach(_pixel, _fonts[1]);
+            _schematic.EnsureChevron(_game.GraphicsDevice);
+            _schematic.ClearTip();
+            if (_ship != null)
+                _session = RefitSession.Open(_game.Company, _ship);
+        }
+
+        public void Unload()
+        {
+            RestoreCursor();
+            _schematic.DisposeChevron();
+            _pixel?.Dispose();
+            _pixel = null;
+        }
+
+        public void Update(GameTime gameTime)
+        {
+            KeyboardState kb = Keyboard.GetState();
+            MouseState mouse = Mouse.GetState();
+            Layout();
+
+            if (_popup != Popup.None)
+            {
+                _schematic.ClearTip();
+                UpdatePopup(kb, mouse);
+                _prevKeyboard = kb;
+                _prevMouse = mouse;
+                return;
+            }
+
+            if (_inventoryPanel.Contains(mouse.Position))
+            {
+                int wheel = mouse.ScrollWheelValue - _prevMouse.ScrollWheelValue;
+                if (wheel != 0)
+                {
+                    _scroll -= wheel / 120 * 28;
+                    Layout();
+                }
+            }
+
+            bool released = mouse.LeftButton == ButtonState.Released && _prevMouse.LeftButton == ButtonState.Pressed;
+            if (released && (_dragArmed || _dragLifted))
+                FinishDrag(mouse);
+
+            int hit = UiPointer.HitTest(_buttons, button => button.Area, mouse.Position);
+            bool overButton = hit >= 0;
+            if (overButton && !_dragArmed)
+                _focus = FocusOf(_buttons[hit].Kind);
+
+            bool pressed = UiPointer.LeftPressed(mouse, _prevMouse);
+            int tab = TabAt(mouse.Position);
+            if (_session != null && !_dragArmed && pressed && overButton)
+                Activate(_buttons[hit].Kind);
+            else if (_session != null && !_dragArmed && pressed && tab >= 0)
+            {
+                if (_invTab != tab)
+                {
+                    _invTab = tab;
+                    _scroll = 0;
+                }
+            }
+            else if (_session != null && !_dragArmed && pressed)
+                ArmDrag(mouse.Position);
+            else if (_dragArmed && !_dragLifted && mouse.LeftButton == ButtonState.Pressed)
+                TryBeginDrag(mouse.Position);
+
+            if (!_dragArmed)
+            {
+                if (IsPressed(kb, Keys.Escape))
+                    _popup = Popup.Cancel;
+                else if (IsPressed(kb, Keys.Up) || IsPressed(kb, Keys.W) || IsPressed(kb, Keys.Left) || IsPressed(kb, Keys.A))
+                    _focus = Math.Max(0, _focus - 1);
+                else if (IsPressed(kb, Keys.Down) || IsPressed(kb, Keys.S) || IsPressed(kb, Keys.Right) || IsPressed(kb, Keys.D) || IsPressed(kb, Keys.Tab))
+                    _focus = Math.Min(FocusStart, _focus + 1);
+                else if (IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space))
+                    Activate(KindOf(_focus));
+            }
+
+            if (_dragLifted || _popup != Popup.None)
+                _schematic.ClearTip();
+            else
+                _schematic.UpdateTip(gameTime, mouse, true);
+
+            _prevKeyboard = kb;
+            _prevMouse = mouse;
+        }
+
+        void UpdatePopup(KeyboardState kb, MouseState mouse)
+        {
+            LayoutPopup();
+            int hit = UiPointer.HitTest(_popupButtons, button => button.Area, mouse.Position);
+            bool hover = hit >= 0;
+            if (hover)
+                _popupFocus = PopupFocusOf(_popupButtons[hit].Kind);
+
+            bool clicked = UiPointer.LeftPressed(mouse, _prevMouse) && hover;
+            if (IsPressed(kb, Keys.Escape) || IsPressed(kb, Keys.Back))
+            {
+                ClosePopup();
+                return;
+            }
+            if (IsPressed(kb, Keys.Left) || IsPressed(kb, Keys.A) || IsPressed(kb, Keys.Up) || IsPressed(kb, Keys.W))
+                _popupFocus = 0;
+            else if (IsPressed(kb, Keys.Right) || IsPressed(kb, Keys.D) || IsPressed(kb, Keys.Down) || IsPressed(kb, Keys.S) || IsPressed(kb, Keys.Tab))
+                _popupFocus = 1;
+            else if (IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space))
+            {
+                if (_popupFocus == 0)
+                    ConfirmPopup();
+                else
+                    ClosePopup();
+            }
+            else if (clicked)
+            {
+                HitKind kind = _popupButtons[hit].Kind;
+                if (kind == HitKind.QuoteAccept || kind == HitKind.Discard || kind == HitKind.ResetYes)
+                    ConfirmPopup();
+                else
+                    ClosePopup();
+            }
+        }
+
+        void ConfirmPopup()
+        {
+            if (_popup == Popup.Cancel)
+            {
+                _game.ChangeScreen(new HangarScreen(_game, _fonts));
+                return;
+            }
+            if (_popup == Popup.Reset)
+            {
+                if (_ship != null)
+                    _session = RefitSession.Open(_game.Company, _ship);
+                _scroll = 0;
+                _schematic.ClearTip();
+                ClosePopup();
+                SetNotes(new List<string> { "Changes discarded. The ship matches the hangar." }, false);
+                return;
+            }
+            if (_quote != null && CanAccept(out _) && _quote.TryAccept(_game.Company))
+                _game.ChangeScreen(new HangarScreen(_game, _fonts));
+        }
+
+        void ClosePopup()
+        {
+            _popup = Popup.None;
+            _quote = null;
+        }
+
+        void Activate(HitKind kind)
+        {
+            if (_session == null)
+                return;
+            if (kind == HitKind.Repair)
+            {
+                _session.RepairWorking();
+                SetNotes(new List<string> { "Hull, armor, structure, and critical hits repaired. Destroyed systems were left in place." }, false);
+            }
+            else if (kind == HitKind.Stock)
+            {
+                List<string> warnings = new();
+                _session.StockWorking(warnings);
+                if (warnings.Count == 0)
+                    SetNotes(new List<string> { "Class loadout restored." }, false);
+                else
+                    SetNotes(warnings, true);
+            }
+            else if (kind == HitKind.Reset)
+            {
+                _popup = Popup.Reset;
+                _popupFocus = 1;
+            }
+            else if (kind == HitKind.Cancel)
+            {
+                _popup = Popup.Cancel;
+                _popupFocus = 1;
+            }
+            else if (kind == HitKind.Start)
+            {
+                _quote = _session.Quote(_game.Company);
+                if (_quote == null)
+                {
+                    SetNotes(new List<string> { "No changes to commit." }, false);
+                    return;
+                }
+                _popup = Popup.Work;
+                _popupFocus = CanAccept(out _) ? 0 : 1;
+            }
+        }
+
+        void ArmDrag(Point point)
+        {
+            _pressWeapon = null;
+            _pressModule = null;
+            if (_schematic.TryPick(point, out _, out ShipWeapon weapon, out ShipModule module) && (weapon != null || module != null))
+            {
+                _pressWeapon = weapon;
+                _pressModule = module;
+                _pressAt = point;
+                _dragArmed = true;
+                return;
+            }
+            for (int i = 0; i < _rows.Count; i++)
+            {
+                InvRow row = _rows[i];
+                if ((row.Weapon == null && row.Module == null) || !row.Area.Contains(point) || !_listView.Contains(point))
+                    continue;
+                _pressWeapon = row.Weapon;
+                _pressModule = row.Module;
+                _pressAt = point;
+                _dragArmed = true;
+                return;
+            }
+        }
+
+        void TryBeginDrag(Point point)
+        {
+            int dx = point.X - _pressAt.X;
+            int dy = point.Y - _pressAt.Y;
+            if (dx * dx + dy * dy < 36)
+                return;
+            string error = null;
+            bool ok = false;
+            RefitDrag drag = default;
+            if (_pressWeapon != null)
+                ok = _session.TryLiftWeapon(_pressWeapon, out drag, out error);
+            else if (_pressModule != null)
+                ok = _session.TryLiftModule(_pressModule, out drag, out error);
+            if (!ok)
+            {
+                _dragArmed = false;
+                if (!string.IsNullOrEmpty(error))
+                    SetNotes(new List<string> { error }, true);
+                return;
+            }
+            _drag = drag;
+            _dragLifted = true;
+            ShowDragCursor();
+        }
+
+        void FinishDrag(MouseState mouse)
+        {
+            if (!_dragLifted)
+            {
+                ClearDrag();
+                return;
+            }
+            string error;
+            if (_schematic.TryPick(mouse.Position, out ShipComponent part, out _, out _) && part != null)
+                error = _drag.Module != null ? _session.DropModule(_drag, part) : _session.DropWeapon(_drag, part);
+            else if (_inventoryPanel.Contains(mouse.Position))
+                error = _session.DropToInventory(_drag);
+            else
+            {
+                _session.Restore(_drag);
+                error = null;
+            }
+            ClearDrag();
+            if (string.IsNullOrEmpty(error))
+                _notes.Clear();
+            else
+                SetNotes(new List<string> { error }, true);
+        }
+
+        void ClearDrag()
+        {
+            _dragArmed = false;
+            _dragLifted = false;
+            _drag = default;
+            _pressWeapon = null;
+            _pressModule = null;
+            RestoreCursor();
+        }
+
+        void ShowDragCursor()
+        {
+            ShipSchematicView.SystemColors(_drag.Weapon, _drag.Module, out Color fill, out Color light, out Color dark);
+            Texture2D texture = MakeDragCursor(_game.GraphicsDevice, fill, light, dark);
+            MouseCursor next = MouseCursor.FromTexture2D(texture, 0, 0);
+            texture.Dispose();
+            Mouse.SetCursor(next);
+            _dragCursor?.Dispose();
+            _dragCursor = next;
+        }
+
+        void RestoreCursor()
+        {
+            if (_dragCursor == null)
+                return;
+            _game.UseDefaultCursor();
+            _dragCursor.Dispose();
+            _dragCursor = null;
+        }
+
+        static Texture2D MakeDragCursor(GraphicsDevice device, Color fill, Color light, Color dark)
+        {
+            const int size = 32;
+            const int chamfer = 7;
+            const int lip = 2;
+            Color[] pixels = new Color[size * size];
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    if (!CursorInside(x, y, size, chamfer))
+                    {
+                        pixels[y * size + x] = Color.Transparent;
+                        continue;
+                    }
+                    bool onTop = y < lip || !CursorInside(x, y - lip, size, chamfer);
+                    bool onLeft = x < lip || !CursorInside(x - lip, y, size, chamfer);
+                    bool onBottom = y >= size - lip || !CursorInside(x, y + lip, size, chamfer);
+                    bool onRight = x >= size - lip || !CursorInside(x + lip, y, size, chamfer);
+                    Color color = fill;
+                    if (onTop || onLeft)
+                        color = light;
+                    if (onBottom || onRight)
+                        color = dark;
+                    pixels[y * size + x] = color;
+                }
+            }
+            Texture2D texture = new Texture2D(device, size, size);
+            texture.SetData(pixels);
+            return texture;
+        }
+
+        static bool CursorInside(int x, int y, int size, int chamfer)
+        {
+            if (x < 0 || y < 0 || x >= size || y >= size)
+                return false;
+            int max = size - 1;
+            if (x + y < chamfer)
+                return false;
+            if ((max - x) + y < chamfer)
+                return false;
+            if (x + (max - y) < chamfer)
+                return false;
+            if ((max - x) + (max - y) < chamfer)
+                return false;
+            return true;
+        }
+
+        int TabAt(Point point)
+        {
+            for (int i = 0; i < _tabRects.Length; i++)
+            {
+                if (_tabRects[i].Contains(point))
+                    return i;
+            }
+            return -1;
+        }
+
+        bool CanAccept(out string reason)
+        {
+            reason = null;
+            if (_quote == null || _quote.Tasks.Count == 0)
+            {
+                reason = "No work can be started.";
+                return false;
+            }
+            if (_game.Company.ActiveRepair != null)
+            {
+                reason = "The hangar is already repairing a ship.";
+                return false;
+            }
+            if (_session != null && _game.Company.DeployedShips != null && _game.Company.DeployedShips.Contains(_session.Real))
+            {
+                reason = "Deployed ships cannot be refit.";
+                return false;
+            }
+            if (_quote.TotalCredits > _game.Company.Credits)
+            {
+                reason = "Not enough credits.";
+                return false;
+            }
+            return true;
+        }
+
+        void SetNotes(List<string> lines, bool warn)
+        {
+            _notes.Clear();
+            _notesWarn = warn;
+            if (lines == null)
+                return;
+            for (int i = 0; i < lines.Count; i++)
+            {
+                if (!string.IsNullOrWhiteSpace(lines[i]))
+                    _notes.Add(lines[i]);
+            }
+        }
+
+        void Layout()
+        {
+            Viewport viewport = _game.GraphicsDevice.Viewport;
+            _buttons.Clear();
+            int x = 40;
+            int y = 192;
+            AddButton("Repair", HitKind.Repair, x, y);
+            y += 40;
+            AddButton("Stock Configuration", HitKind.Stock, x, y);
+            y += 40;
+            AddButton("Reset", HitKind.Reset, x, y);
+            y += 40;
+            AddButton("Cancel Refit", HitKind.Cancel, x, y);
+            y += 40;
+            AddButton("Start Work", HitKind.Start, x, y);
+
+            int panelW = 340;
+            int panelX = viewport.Width - panelW - 20;
+            int panelY = 96;
+            int panelH = viewport.Height - panelY - 48;
+            if (panelH < 200)
+                panelH = 200;
+            _inventoryPanel = new Rectangle(panelX, panelY, panelW, panelH);
+            int tabY = panelY + 10;
+            int tabH = 32;
+            int tabGap = 6;
+            int tabW = (panelW - 24 - tabGap * 2) / 3;
+            for (int i = 0; i < _tabRects.Length; i++)
+                _tabRects[i] = new Rectangle(panelX + 12 + i * (tabW + tabGap), tabY, tabW, tabH);
+            int listTop = tabY + tabH + 8;
+            _listView = new Rectangle(panelX + 12, listTop, panelW - 24, panelY + panelH - listTop - 12);
+
+            int centerLeft = 300;
+            int centerRight = panelX - 16;
+            int top = 84;
+            int bottom = viewport.Height - 44;
+            int availW = centerRight - centerLeft;
+            int availH = bottom - top;
+            if (availW < 160)
+                availW = 160;
+            if (availH < 160)
+                availH = 160;
+            _schematicSide = availW < availH ? availW : availH;
+            _schematicCenter = new Vector2(centerLeft + (centerRight - centerLeft) / 2f, top + (bottom - top) / 2f);
+            LayoutInventory();
+        }
+
+        void AddButton(string label, HitKind kind, int x, int y)
+        {
+            _buttons.Add(new HitButton
+            {
+                Area = UiPointer.MeasureStable(_fonts[1], "> " + label + " <", "  " + label + "  ", x, y),
+                Kind = kind
+            });
+        }
+
+        void LayoutInventory()
+        {
+            _rows.Clear();
+            if (_session == null)
+                return;
+            int y = 0;
+            if (_invTab == 0)
+            {
+                if (_session.Weapons.Count == 0)
+                    y = AddRow("(none)", Color.DarkGray, null, null, y);
+                for (int i = 0; i < _session.Weapons.Count; i++)
+                {
+                    ShipWeapon weapon = _session.Weapons[i];
+                    if (weapon == null)
+                        continue;
+                    y = AddRow(weapon.DisplayName(), Color.White, weapon, null, y);
+                }
+            }
+            else if (_invTab == 1)
+            {
+                if (_session.Modules.Count == 0)
+                    y = AddRow("(none)", Color.DarkGray, null, null, y);
+                for (int i = 0; i < _session.Modules.Count; i++)
+                {
+                    ShipModule module = _session.Modules[i];
+                    if (module == null)
+                        continue;
+                    y = AddRow(ModuleRow(module), Color.White, null, module, y);
+                }
+            }
+            else
+            {
+                bool any = false;
+                for (int i = 0; i < _session.RemovedWeapons.Count; i++)
+                {
+                    ShipWeapon weapon = _session.RemovedWeapons[i];
+                    if (weapon == null)
+                        continue;
+                    any = true;
+                    y = AddRow(weapon.DisplayName(), Color.White, weapon, null, y);
+                }
+                for (int i = 0; i < _session.RemovedModules.Count; i++)
+                {
+                    ShipModule module = _session.RemovedModules[i];
+                    if (module == null)
+                        continue;
+                    any = true;
+                    y = AddRow(ModuleRow(module), Color.White, null, module, y);
+                }
+                if (!any)
+                    y = AddRow("(none)", Color.DarkGray, null, null, y);
+            }
+            _contentHeight = y;
+            int maxScroll = _contentHeight - _listView.Height;
+            if (maxScroll < 0)
+                maxScroll = 0;
+            if (_scroll < 0)
+                _scroll = 0;
+            if (_scroll > maxScroll)
+                _scroll = maxScroll;
+
+            for (int i = 0; i < _rows.Count; i++)
+            {
+                InvRow row = _rows[i];
+                row.Area.Y += _listView.Y - _scroll;
+                row.Area.X = _listView.X;
+                _rows[i] = row;
+            }
+        }
+
+        static string ModuleRow(ShipModule module)
+        {
+            string text = module.DisplayName();
+            if (!module.Optional)
+                text += "  [" + RefitSession.EssentialLabel(module.EssentialType) + "]";
+            return text;
+        }
+
+        int AddRow(string text, Color color, ShipWeapon weapon, ShipModule module, int y)
+        {
+            _rows.Add(new InvRow
+            {
+                Area = new Rectangle(0, y, _listView.Width, 24),
+                Text = text,
+                Color = color,
+                Weapon = weapon,
+                Module = module
+            });
+            return y + 26;
+        }
+
+        void LayoutPopup()
+        {
+            _popupButtons.Clear();
+            if (_popup == Popup.None)
+                return;
+            Rectangle panel = _popup == Popup.Work ? WorkPanel() : ConfirmPanel();
+            int y = panel.Bottom - 52;
+            if (_popup == Popup.Work)
+            {
+                _popupButtons.Add(new HitButton
+                {
+                    Area = UiPointer.MeasureStable(_fonts[1], "> Accept Work Order <", "  Accept Work Order  ", panel.X + 36, y),
+                    Kind = HitKind.QuoteAccept
+                });
+                _popupButtons.Add(new HitButton
+                {
+                    Area = UiPointer.MeasureStable(_fonts[1], "> Cancel <", "  Cancel  ", panel.X + 420, y),
+                    Kind = HitKind.QuoteCancel
+                });
+                return;
+            }
+            if (_popup == Popup.Reset)
+            {
+                _popupButtons.Add(new HitButton
+                {
+                    Area = UiPointer.MeasureStable(_fonts[1], "> Reset <", "  Reset  ", panel.X + 36, y),
+                    Kind = HitKind.ResetYes
+                });
+                _popupButtons.Add(new HitButton
+                {
+                    Area = UiPointer.MeasureStable(_fonts[1], "> Keep Editing <", "  Keep Editing  ", panel.X + 280, y),
+                    Kind = HitKind.Keep
+                });
+                return;
+            }
+            _popupButtons.Add(new HitButton
+            {
+                Area = UiPointer.MeasureStable(_fonts[1], "> Discard <", "  Discard  ", panel.X + 36, y),
+                Kind = HitKind.Discard
+            });
+            _popupButtons.Add(new HitButton
+            {
+                Area = UiPointer.MeasureStable(_fonts[1], "> Keep Editing <", "  Keep Editing  ", panel.X + 280, y),
+                Kind = HitKind.Keep
+            });
+        }
+
+        Rectangle WorkPanel()
+        {
+            Viewport viewport = _game.GraphicsDevice.Viewport;
+            int w = 860;
+            int h = Math.Min(860, viewport.Height - 80);
+            if (h < 320)
+                h = 320;
+            return new Rectangle((viewport.Width - w) / 2, (viewport.Height - h) / 2, w, h);
+        }
+
+        Rectangle ConfirmPanel()
+        {
+            Viewport viewport = _game.GraphicsDevice.Viewport;
+            int w = 640;
+            int h = 240;
+            return new Rectangle((viewport.Width - w) / 2, (viewport.Height - h) / 2, w, h);
+        }
+
+        static int FocusOf(HitKind kind)
+        {
+            if (kind == HitKind.Stock)
+                return FocusStock;
+            if (kind == HitKind.Reset || kind == HitKind.ResetYes)
+                return FocusReset;
+            if (kind == HitKind.Cancel)
+                return FocusCancel;
+            if (kind == HitKind.Start)
+                return FocusStart;
+            return FocusRepair;
+        }
+
+        static HitKind KindOf(int focus)
+        {
+            if (focus == FocusStock)
+                return HitKind.Stock;
+            if (focus == FocusReset)
+                return HitKind.Reset;
+            if (focus == FocusCancel)
+                return HitKind.Cancel;
+            if (focus == FocusStart)
+                return HitKind.Start;
+            return HitKind.Repair;
+        }
+
+        static int PopupFocusOf(HitKind kind)
+        {
+            if (kind == HitKind.QuoteCancel || kind == HitKind.Keep)
+                return 1;
+            return 0;
+        }
+
+        bool IsPressed(KeyboardState current, Keys key)
+        {
+            return current.IsKeyDown(key) && _prevKeyboard.IsKeyUp(key);
+        }
+
+        public void Draw(SpriteBatch spriteBatch)
+        {
+            Viewport viewport = _game.GraphicsDevice.Viewport;
+            Layout();
+            spriteBatch.DrawString(_fonts[0], "REFIT", new Vector2(viewport.Width / 2f - 40, 24), Color.White);
+
+            Ship ship = _session != null ? _session.Working : _ship;
+            if (ship != null)
+            {
+                string name = ship.DisplayName();
+                float scale = 1f;
+                float width = _fonts[1].MeasureString(name).X;
+                if (width > 250f && width > 1f)
+                    scale = 250f / width;
+                spriteBatch.DrawString(_fonts[1], name, new Vector2(40, 96), Color.White, 0f, Vector2.Zero, scale, SpriteEffects.None, 0f);
+                string pools = "WEP " + ship.WeaponPower + "/" + ship.MaxWeaponPower
+                    + "   ENG " + ship.EnginePower + "/" + ship.MaxEnginePower
+                    + "   CPU " + ship.ComputerPower + "/" + ship.MaxComputerPower;
+                spriteBatch.DrawString(_fonts[1], pools, new Vector2(40, 124), Color.LightGray, 0f, Vector2.Zero, 0.85f, SpriteEffects.None, 0f);
+                spriteBatch.DrawString(_fonts[1], OptionalLine(ship), new Vector2(40, 148), Color.LightGray, 0f, Vector2.Zero, 0.85f, SpriteEffects.None, 0f);
+            }
+
+            for (int i = 0; i < _buttons.Count; i++)
+            {
+                HitButton button = _buttons[i];
+                bool hot = FocusOf(button.Kind) == _focus;
+                string label = LabelOf(button.Kind);
+                string text = hot ? "> " + label + " <" : "  " + label + "  ";
+                spriteBatch.DrawString(_fonts[1], text, new Vector2(button.Area.X, button.Area.Y), hot ? Color.Yellow : Color.LightGray);
+            }
+            DrawNotes(spriteBatch);
+
+            if (_session != null)
+                _schematic.DrawRefit(spriteBatch, _session.Working, _schematicCenter.X, _schematicCenter.Y, _schematicSide);
+
+            DrawInventory(spriteBatch, Mouse.GetState().Position);
+            spriteBatch.DrawString(_fonts[1], "Drag systems   |   Arrows move   |   Enter activates   |   Esc cancels",
+                new Vector2(40, viewport.Height - 30), Color.DarkGray, 0f, Vector2.Zero, 0.75f, SpriteEffects.None, 0f);
+
+            if (_popup == Popup.None && !_dragLifted)
+                _schematic.DrawTips(spriteBatch, viewport);
+            else if (_popup == Popup.Work && _quote != null)
+                DrawWork(spriteBatch, viewport);
+            else if (_popup == Popup.Cancel || _popup == Popup.Reset)
+                DrawConfirm(spriteBatch, viewport);
+        }
+
+        void DrawNotes(SpriteBatch spriteBatch)
+        {
+            if (_notes.Count == 0 || _fonts[1] == null)
+                return;
+            int x = 40;
+            int y = 400;
+            int bottom = _game.GraphicsDevice.Viewport.Height - 70;
+            Color color = _notesWarn ? Color.Orange : Color.LightGray;
+            for (int i = 0; i < _notes.Count && y < bottom; i++)
+                DrawWrapped(spriteBatch, _notes[i], x, ref y, 250, color);
+        }
+
+        void DrawWrapped(SpriteBatch spriteBatch, string text, int x, ref int y, int maxWidth, Color color)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+                return;
+            string[] words = text.Split(' ');
+            string line = "";
+            for (int i = 0; i < words.Length; i++)
+            {
+                string word = words[i];
+                if (word.Length == 0)
+                    continue;
+                string trial = line.Length == 0 ? word : line + " " + word;
+                if (line.Length == 0 || _fonts[1].MeasureString(trial).X <= maxWidth)
+                    line = trial;
+                else
+                {
+                    spriteBatch.DrawString(_fonts[1], line, new Vector2(x, y), color);
+                    y += 22;
+                    line = word;
+                }
+            }
+            if (line.Length > 0)
+            {
+                spriteBatch.DrawString(_fonts[1], line, new Vector2(x, y), color);
+                y += 22;
+            }
+        }
+
+        void DrawInventory(SpriteBatch spriteBatch, Point mouse)
+        {
+            if (_pixel == null)
+                return;
+            spriteBatch.Draw(_pixel, _inventoryPanel, new Color(12, 16, 28) * 0.94f);
+            DrawRect(spriteBatch, _inventoryPanel, new Color(96, 108, 124));
+            DrawTabs(spriteBatch, mouse);
+            for (int i = 0; i < _rows.Count; i++)
+            {
+                InvRow row = _rows[i];
+                if (row.Area.Bottom < _listView.Y || row.Area.Y > _listView.Bottom)
+                    continue;
+                bool hot = row.Area.Contains(mouse) && _listView.Contains(mouse) && (row.Weapon != null || row.Module != null);
+                Color color = hot ? Color.Yellow : row.Color;
+                spriteBatch.DrawString(_fonts[1], row.Text, new Vector2(row.Area.X, row.Area.Y), color);
+            }
+        }
+
+        void DrawTabs(SpriteBatch spriteBatch, Point mouse)
+        {
+            for (int i = 0; i < _tabRects.Length; i++)
+            {
+                Rectangle tab = _tabRects[i];
+                bool selected = i == _invTab;
+                bool hot = tab.Contains(mouse);
+                spriteBatch.Draw(_pixel, tab, selected ? new Color(36, 48, 72) : new Color(18, 22, 32));
+                DrawRect(spriteBatch, tab, selected ? Color.CornflowerBlue : new Color(72, 80, 96));
+                string label = TabNames[i];
+                Vector2 size = _fonts[1].MeasureString(label);
+                float x = tab.X + (tab.Width - size.X) / 2f;
+                float y = tab.Y + (tab.Height - size.Y) / 2f;
+                Color color = selected || hot ? Color.Yellow : Color.LightGray;
+                spriteBatch.DrawString(_fonts[1], label, new Vector2(x, y), color);
+            }
+        }
+
+        void DrawWork(SpriteBatch spriteBatch, Viewport viewport)
+        {
+            Rectangle panel = WorkPanel();
+            spriteBatch.Draw(_pixel, viewport.Bounds, Color.Black * 0.55f);
+            spriteBatch.Draw(_pixel, panel, new Color(12, 16, 28) * 0.96f);
+            DrawRect(spriteBatch, panel, Color.LightGray);
+
+            int x = panel.X + 28;
+            int y = panel.Y + 24;
+            spriteBatch.DrawString(_fonts[0], "REFIT ORDER", new Vector2(x, y), Color.White);
+            y += 40;
+            string shipName = _quote.Ship != null ? _quote.Ship.DisplayName() : "Ship";
+            spriteBatch.DrawString(_fonts[1], shipName, new Vector2(x, y), Color.CornflowerBlue);
+            y += 34;
+
+            int daysX = panel.X + 520;
+            int creditsX = panel.X + 660;
+            spriteBatch.DrawString(_fonts[1], "Work", new Vector2(x, y), Color.Gray);
+            spriteBatch.DrawString(_fonts[1], "Days", new Vector2(daysX, y), Color.Gray);
+            spriteBatch.DrawString(_fonts[1], "Credits", new Vector2(creditsX, y), Color.Gray);
+            y += 28;
+
+            int listBottom = panel.Bottom - 168;
+            for (int i = 0; i < _quote.Tasks.Count && y <= listBottom; i++)
+            {
+                RepairTask task = _quote.Tasks[i];
+                spriteBatch.DrawString(_fonts[1], task.Label, new Vector2(x, y), Color.White);
+                spriteBatch.DrawString(_fonts[1], RepairWork.DayLabel(task.Days), new Vector2(daysX, y), Color.LightGray);
+                spriteBatch.DrawString(_fonts[1], task.Credits + " cr", new Vector2(creditsX, y), Color.LightGray);
+                y += 24;
+            }
+
+            int footerY = panel.Bottom - 132;
+            bool canAccept = CanAccept(out string reason);
+            string total = "Total: " + RepairWork.DayLabel(_quote.TotalDays) + ", " + _quote.TotalCredits + " credits";
+            spriteBatch.DrawString(_fonts[1], total, new Vector2(x, footerY), Color.White);
+            Color creditColor = _quote.TotalCredits <= _game.Company.Credits ? Color.LightGreen : Color.Orange;
+            spriteBatch.DrawString(_fonts[1], "Credits on hand: " + _game.Company.Credits, new Vector2(x, footerY + 26), creditColor);
+            if (!string.IsNullOrEmpty(reason))
+                spriteBatch.DrawString(_fonts[1], reason, new Vector2(x + 280, footerY + 26), Color.Orange);
+
+            LayoutPopup();
+            bool acceptHot = _popupFocus == 0;
+            bool cancelHot = _popupFocus == 1;
+            Color acceptColor = !canAccept ? Color.DarkGray : (acceptHot ? Color.Yellow : Color.LightGreen);
+            spriteBatch.DrawString(_fonts[1], acceptHot ? "> Accept Work Order <" : "  Accept Work Order  ",
+                new Vector2(panel.X + 36, panel.Bottom - 52), acceptColor);
+            spriteBatch.DrawString(_fonts[1], cancelHot ? "> Cancel <" : "  Cancel  ",
+                new Vector2(panel.X + 420, panel.Bottom - 52), cancelHot ? Color.Yellow : Color.LightGray);
+        }
+
+        void DrawConfirm(SpriteBatch spriteBatch, Viewport viewport)
+        {
+            Rectangle panel = ConfirmPanel();
+            spriteBatch.Draw(_pixel, viewport.Bounds, Color.Black * 0.55f);
+            spriteBatch.Draw(_pixel, panel, new Color(12, 16, 28) * 0.96f);
+            DrawRect(spriteBatch, panel, Color.LightGray);
+            bool reset = _popup == Popup.Reset;
+            int x = panel.X + 28;
+            spriteBatch.DrawString(_fonts[0], reset ? "RESET REFIT" : "CANCEL REFIT", new Vector2(x, panel.Y + 24), Color.White);
+            spriteBatch.DrawString(_fonts[1], reset
+                ? "Discard these changes and restore the ship?"
+                : "Discard these changes and return to the hangar?", new Vector2(x, panel.Y + 84), Color.White);
+            spriteBatch.DrawString(_fonts[1], reset
+                ? "The refit screen stays open."
+                : "The ship in the hangar stays as it is.", new Vector2(x, panel.Y + 112), Color.LightGray);
+            LayoutPopup();
+            bool discardHot = _popupFocus == 0;
+            bool keepHot = _popupFocus == 1;
+            string yes = reset ? "Reset" : "Discard";
+            spriteBatch.DrawString(_fonts[1], discardHot ? "> " + yes + " <" : "  " + yes + "  ",
+                new Vector2(panel.X + 36, panel.Bottom - 52), discardHot ? Color.Yellow : Color.LightGray);
+            spriteBatch.DrawString(_fonts[1], keepHot ? "> Keep Editing <" : "  Keep Editing  ",
+                new Vector2(panel.X + 280, panel.Bottom - 52), keepHot ? Color.Yellow : Color.LightGray);
+        }
+
+        static string OptionalLine(Ship ship)
+        {
+            int shipTier = ship.Tier < 1 ? 1 : ship.Tier;
+            if (shipTier <= 1)
+                return "Optional modules " + ship.OptionalTierCount(1, null) + "/" + ship.OptionalTierCap(1);
+            string text = "Optional modules";
+            for (int tier = 1; tier <= shipTier; tier++)
+                text += "  T" + tier + " " + ship.OptionalTierCount(tier, null) + "/" + ship.OptionalTierCap(tier);
+            return text;
+        }
+
+        static string LabelOf(HitKind kind)
+        {
+            if (kind == HitKind.Stock)
+                return "Stock Configuration";
+            if (kind == HitKind.Reset)
+                return "Reset";
+            if (kind == HitKind.Cancel)
+                return "Cancel Refit";
+            if (kind == HitKind.Start)
+                return "Start Work";
+            return "Repair";
+        }
+
+        void DrawRect(SpriteBatch spriteBatch, Rectangle rect, Color color)
+        {
+            if (_pixel == null || rect.Width < 1 || rect.Height < 1)
+                return;
+            spriteBatch.Draw(_pixel, new Rectangle(rect.X, rect.Y, rect.Width, 1), color);
+            spriteBatch.Draw(_pixel, new Rectangle(rect.X, rect.Bottom - 1, rect.Width, 1), color);
+            spriteBatch.Draw(_pixel, new Rectangle(rect.X, rect.Y, 1, rect.Height), color);
+            spriteBatch.Draw(_pixel, new Rectangle(rect.Right - 1, rect.Y, 1, rect.Height), color);
+        }
+    }
+}

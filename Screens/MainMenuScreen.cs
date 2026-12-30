@@ -53,20 +53,16 @@ namespace SpaceMercsVibed
             var mouse = Mouse.GetState();
             LayoutButtons();
 
-            if (IsKeyPressed(keyboard, Keys.Up) || IsKeyPressed(keyboard, Keys.W))
-            {
-                _selectedIndex--;
-                if (_selectedIndex < 0)
-                    _selectedIndex = _options.Length - 1;
-            }
-            else if (IsKeyPressed(keyboard, Keys.Down) || IsKeyPressed(keyboard, Keys.S))
-            {
-                _selectedIndex++;
-                if (_selectedIndex >= _options.Length)
-                    _selectedIndex = 0;
-            }
+            if (!IsEnabled(_selectedIndex))
+                _selectedIndex = NextEnabled(_selectedIndex, 1);
 
-            _hoveredIndex = HitTest(mouse.Position);
+            if (IsKeyPressed(keyboard, Keys.Up) || IsKeyPressed(keyboard, Keys.W))
+                _selectedIndex = NextEnabled(_selectedIndex, -1);
+            else if (IsKeyPressed(keyboard, Keys.Down) || IsKeyPressed(keyboard, Keys.S))
+                _selectedIndex = NextEnabled(_selectedIndex, 1);
+
+            int hover = HitTest(mouse.Position);
+            _hoveredIndex = hover >= 0 && IsEnabled(hover) ? hover : -1;
             if (_hoveredIndex >= 0)
                 _selectedIndex = _hoveredIndex;
 
@@ -141,8 +137,29 @@ namespace SpaceMercsVibed
             return current.IsKeyDown(key) && _previousKeyboard.IsKeyUp(key);
         }
 
+        private bool IsEnabled(int index)
+        {
+            if (index == 1)
+                return SaveLibrary.HasAny();
+            return index >= 0 && index < _options.Length;
+        }
+
+        private int NextEnabled(int from, int direction)
+        {
+            int index = from;
+            for (int step = 0; step < _options.Length; step++)
+            {
+                index = (index + direction + _options.Length) % _options.Length;
+                if (IsEnabled(index))
+                    return index;
+            }
+            return from;
+        }
+
         private void SelectOption(int index)
         {
+            if (!IsEnabled(index))
+                return;
             switch (index)
             {
                 case 0: // New Game
@@ -179,8 +196,9 @@ namespace SpaceMercsVibed
 
             for (int i = 0; i < _options.Length; i++)
             {
-                bool hot = IsHot(i);
-                Color color = hot ? Color.Yellow : Color.Gray;
+                bool enabled = IsEnabled(i);
+                bool hot = enabled && IsHot(i);
+                Color color = !enabled ? Color.DarkGray : hot ? Color.Yellow : Color.Gray;
                 string text = hot ? $"> {_options[i]} <" : $"  {_options[i]}  ";
                 Vector2 size = _fonts[0].MeasureString(text);
                 Rectangle area = _buttonAreas[i];

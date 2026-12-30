@@ -182,3 +182,4 @@ C:\Users\micha\AppData\Local\Temp\spacemercs-build-check\GameData\ships\bobcat.y
 C:\Users\micha\AppData\Local\Temp\spacemercs-build-check\GameData\weapons\kinetics.yaml
 C:\Users\micha\AppData\Local\Temp\spacemercs-build-check\GameData\modules\comms_modules.yaml
 C:\Users\micha\Documents\SpaceMercsVibed\bin\Debug\net9.0\GameData\modules\comms_modules.yaml
+C:\Users\micha\Documents\SpaceMercsVibed\bin\Debug\net9.0\GameData\systems\zeta_geminorum.yaml

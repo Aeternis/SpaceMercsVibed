@@ -12,9 +12,16 @@ namespace SpaceMercsVibed
         struct SlotHit
         {
             public Rectangle Area;
+            public ShipComponent Component;
             public ShipWeapon Weapon;
             public ShipModule Module;
             public int SystemBox;
+        }
+
+        struct ComponentZone
+        {
+            public Rectangle Area;
+            public ShipComponent Component;
         }
 
         struct HullBarHit
@@ -44,6 +51,7 @@ namespace SpaceMercsVibed
 
         readonly List<SlotHit> _slotHits = new();
         readonly List<HullBarHit> _barHits = new();
+        readonly List<ComponentZone> _zones = new();
         readonly List<TipLine> _tipLines = new();
         Texture2D _pixel;
         Texture2D _chevron;
@@ -76,6 +84,7 @@ namespace SpaceMercsVibed
             ClearTip();
             _slotHits.Clear();
             _barHits.Clear();
+            _zones.Clear();
         }
 
         public void ClearTip()
@@ -110,13 +119,44 @@ namespace SpaceMercsVibed
             int side = panelW < panelH ? panelW : panelH;
             float centerX = left + panelW / 2f;
             float centerY = top + panelH / 2f;
-            Draw(spriteBatch, ship, centerX, centerY, side, false);
+            Draw(spriteBatch, ship, centerX, centerY, side, false, false);
         }
 
-        public void Draw(SpriteBatch spriteBatch, Ship ship, float centerX, float centerY, int side, bool keepLabelSize)
+        public void DrawRefit(SpriteBatch spriteBatch, Ship ship, float centerX, float centerY, int side)
+        {
+            Draw(spriteBatch, ship, centerX, centerY, side, false, true);
+        }
+
+        public bool TryPick(Point point, out ShipComponent component, out ShipWeapon weapon, out ShipModule module)
+        {
+            component = null;
+            weapon = null;
+            module = null;
+            for (int i = 0; i < _slotHits.Count; i++)
+            {
+                SlotHit slot = _slotHits[i];
+                if (!slot.Area.Contains(point))
+                    continue;
+                component = slot.Component;
+                weapon = slot.Weapon;
+                module = slot.Module;
+                return component != null || weapon != null || module != null;
+            }
+            for (int i = 0; i < _zones.Count; i++)
+            {
+                if (!_zones[i].Area.Contains(point))
+                    continue;
+                component = _zones[i].Component;
+                return component != null;
+            }
+            return false;
+        }
+
+        public void Draw(SpriteBatch spriteBatch, Ship ship, float centerX, float centerY, int side, bool keepLabelSize, bool verticalSlots = false)
         {
             _slotHits.Clear();
             _barHits.Clear();
+            _zones.Clear();
             if (spriteBatch == null || ship == null || ship.components == null || side < 8)
                 return;
             int count = ship.components.Count;
@@ -136,6 +176,11 @@ namespace SpaceMercsVibed
             string[] names = count == 5 ? Names5 : count == 6 ? Names6 : Names4;
             float[] xs = count == 5 ? X5 : count == 6 ? X6 : X4;
             float[] ys = count == 5 ? Y5 : count == 6 ? Y6 : Y4;
+            ShipComponent[] placed = new ShipComponent[names.Length];
+            float[] placeX = new float[names.Length];
+            float[] placeY = new float[names.Length];
+            bool[] centerColumn = new bool[names.Length];
+            int placedCount = 0;
             bool[] used = new bool[count];
             for (int s = 0; s < names.Length && s < count; s++)
             {
@@ -164,12 +209,183 @@ namespace SpaceMercsVibed
                 }
                 if (part == null)
                     continue;
-                Vector2 anchor = new Vector2(hullLeft + xs[s] * side, hullTop + ys[s] * side);
-                DrawSlotCluster(spriteBatch, part, anchor, side, keepLabelSize);
+                placed[placedCount] = part;
+                placeX[placedCount] = hullLeft + xs[s] * side;
+                placeY[placedCount] = hullTop + ys[s] * side;
+                centerColumn[placedCount] = Math.Abs(xs[s] - 0.50f) < 0.02f;
+                placedCount++;
+            }
+            if (verticalSlots)
+                SpreadCenterColumn(placed, placeY, centerColumn, placedCount, side);
+            for (int i = 0; i < placedCount; i++)
+                DrawSlotCluster(spriteBatch, placed[i], new Vector2(placeX[i], placeY[i]), side, keepLabelSize, verticalSlots);
+        }
+
+        // Refit bars are tall, so the hulls stacked on x = 0.5 need extra room for the title and pips.
+        void SpreadCenterColumn(ShipComponent[] placed, float[] placeY, bool[] centerColumn, int count, int hullSide)
+        {
+            int[] column = new int[count];
+            int columnCount = 0;
+            for (int i = 0; i < count; i++)
+            {
+                if (centerColumn[i])
+                    column[columnCount++] = i;
+            }
+            if (columnCount < 2)
+                return;
+            for (int a = 0; a < columnCount; a++)
+            {
+                for (int b = a + 1; b < columnCount; b++)
+                {
+                    if (placeY[column[b]] < placeY[column[a]])
+                    {
+                        int swap = column[a];
+                        column[a] = column[b];
+                        column[b] = swap;
+                    }
+                }
+            }
+
+            int pin = 0;
+            float best = float.MaxValue;
+            bool foundWing = false;
+            for (int c = 0; c < columnCount; c++)
+            {
+                for (int i = 0; i < count; i++)
+                {
+                    if (centerColumn[i])
+                        continue;
+                    foundWing = true;
+                    float distance = Math.Abs(placeY[column[c]] - placeY[i]);
+                    if (distance < best)
+                    {
+                        best = distance;
+                        pin = c;
+                    }
+                }
+            }
+            if (!foundWing)
+                pin = columnCount / 2;
+
+            const float pad = 20f;
+            for (int c = pin - 1; c >= 0; c--)
+            {
+                int upper = column[c];
+                int lower = column[c + 1];
+                float gap = HalfStack(placed[upper], hullSide) + HeaderAbove(placed[lower], hullSide) + HalfStack(placed[lower], hullSide) + pad;
+                float limit = placeY[lower] - gap;
+                if (placeY[upper] > limit)
+                    placeY[upper] = limit;
+            }
+            for (int c = pin + 1; c < columnCount; c++)
+            {
+                int upper = column[c - 1];
+                int lower = column[c];
+                float gap = HalfStack(placed[upper], hullSide) + HeaderAbove(placed[lower], hullSide) + HalfStack(placed[lower], hullSide) + pad;
+                float limit = placeY[upper] + gap;
+                if (placeY[lower] < limit)
+                    placeY[lower] = limit;
             }
         }
 
-        public void UpdateTip(GameTime gameTime, MouseState mouse)
+        float HalfStack(ShipComponent part, int hullSide)
+        {
+            VerticalSlotSize(VerticalCellCount(part), hullSide, out _, out int stackH);
+            return stackH / 2f;
+        }
+
+        float HeaderAbove(ShipComponent part, int hullSide)
+        {
+            string name = part == null || string.IsNullOrEmpty(part.Name) ? "Component" : part.Name;
+            float nameH = 22f;
+            if (_font != null)
+            {
+                Vector2 measured = _font.MeasureString(name);
+                float scale = 1f;
+                float maxLabel = hullSide * 0.32f;
+                if (measured.X > maxLabel && measured.X > 1f)
+                    scale = maxLabel / measured.X;
+                nameH = measured.Y * scale;
+            }
+            float above = 3f + nameH;
+            WeaponSlotMetrics(part, hullSide, out _, out _, out float slotsBlock);
+            above += slotsBlock;
+            const float pip = 6f;
+            if (part != null && part.MaxStructure > 0)
+                above += 2f + pip;
+            if (part != null && part.MaxArmor > 0)
+                above += 2f + pip;
+            return above;
+        }
+
+        const float WeaponSlotScale = 0.75f;
+
+        static string WeaponSlotLabel(ShipComponent part)
+        {
+            if (part == null || part.WeaponHardpoints < 1)
+                return null;
+            int installed = 0;
+            if (part.Weapons != null)
+            {
+                for (int i = 0; i < part.Weapons.Count; i++)
+                {
+                    if (part.Weapons[i] != null)
+                        installed++;
+                }
+            }
+            return "Weapon Slots: " + installed + "/" + part.WeaponHardpoints;
+        }
+
+        void WeaponSlotMetrics(ShipComponent part, int hullSide, out string label, out float scale, out float block)
+        {
+            label = WeaponSlotLabel(part);
+            scale = WeaponSlotScale;
+            block = 0f;
+            if (label == null || _font == null)
+                return;
+            Vector2 measured = _font.MeasureString(label);
+            float maxLabel = hullSide * 0.46f;
+            if (measured.X * scale > maxLabel && measured.X > 1f)
+                scale = maxLabel / measured.X;
+            block = measured.Y * scale + 2f;
+        }
+
+        static int VerticalCellCount(ShipComponent part)
+        {
+            if (part == null)
+                return 0;
+            int n = 0;
+            if (part.Weapons != null)
+            {
+                for (int i = 0; i < part.Weapons.Count; i++)
+                    n += ShipComponent.CritSlotsOf(part.Weapons[i]);
+            }
+            if (part.Modules != null)
+            {
+                for (int i = 0; i < part.Modules.Count; i++)
+                    n += ShipComponent.CritSlotsOf(part.Modules[i]);
+            }
+            int capacity = part.Slots < 0 ? 0 : part.Slots;
+            if (n < capacity)
+                n = capacity;
+            return n;
+        }
+
+        static void VerticalSlotSize(int cellCount, int hullSide, out int slotH, out int stackH)
+        {
+            int slots = cellCount < 1 ? 1 : cellCount;
+            int maxStack = (int)(hullSide * 0.30f);
+            if (maxStack < 48)
+                maxStack = 48;
+            slotH = maxStack / slots;
+            if (slotH > 22)
+                slotH = 22;
+            if (slotH < 8)
+                slotH = 8;
+            stackH = cellCount * slotH;
+        }
+
+        public void UpdateTip(GameTime gameTime, MouseState mouse, bool expandedNow = false)
         {
             if (!TrySlotUnderMouse(mouse.Position, out SlotHit hit))
             {
@@ -181,7 +397,12 @@ namespace SpaceMercsVibed
             {
                 _tipWeapon = hit.Weapon;
                 _tipModule = hit.Module;
-                _tipSeconds = 0f;
+                _tipSeconds = expandedNow ? TipExpandSeconds : 0f;
+                return;
+            }
+            if (expandedNow)
+            {
+                _tipSeconds = TipExpandSeconds;
                 return;
             }
             float dt = gameTime == null ? 0f : (float)gameTime.ElapsedGameTime.TotalSeconds;
@@ -196,7 +417,7 @@ namespace SpaceMercsVibed
             return false;
         }
 
-        void DrawSlotCluster(SpriteBatch spriteBatch, ShipComponent part, Vector2 anchor, int hullSide, bool keepLabelSize)
+        void DrawSlotCluster(SpriteBatch spriteBatch, ShipComponent part, Vector2 anchor, int hullSide, bool keepLabelSize, bool vertical)
         {
             List<SlotHit> cells = new List<SlotHit>();
             if (part.Weapons != null)
@@ -222,6 +443,12 @@ namespace SpaceMercsVibed
             int capacity = part.Slots < 0 ? 0 : part.Slots;
             while (cells.Count < capacity)
                 cells.Add(new SlotHit());
+
+            if (vertical)
+            {
+                DrawVerticalStack(spriteBatch, part, cells, anchor, hullSide);
+                return;
+            }
 
             int count = cells.Count;
             int cols = count < 1 ? 1 : (count < 5 ? count : 5);
@@ -330,13 +557,13 @@ namespace SpaceMercsVibed
             if (structureMax > 0)
             {
                 below -= pip;
-                structureArea = DrawPipRow(spriteBatch, centerX, below, structureMax, structure, pip, gap, new Color(230, 138, 32));
+                structureArea = DrawPipRow(spriteBatch, centerX, below, structureMax, structure, pip, gap, StructurePip);
                 below -= 2f;
             }
             if (armorMax > 0)
             {
                 below -= pip;
-                armorArea = DrawPipRow(spriteBatch, centerX, below, armorMax, armor, pip, gap, new Color(90, 94, 100));
+                armorArea = DrawPipRow(spriteBatch, centerX, below, armorMax, armor, pip, gap, ArmorPip);
             }
             if (armorMax <= 0 && structureMax <= 0)
                 return;
@@ -457,10 +684,32 @@ namespace SpaceMercsVibed
                 y = 8;
         }
 
-        void BuildTip(SlotHit hit, bool expanded)
+        // The codex draws the same lines as an expanded hover, inside its own panel.
+        public void DrawExpandedStats(SpriteBatch spriteBatch, Rectangle area, ShipWeapon weapon, ShipModule module)
+        {
+            if (spriteBatch == null || _font == null || (weapon == null && module == null))
+                return;
+            float wrap = area.Width - 28f;
+            if (wrap < 80f)
+                wrap = 80f;
+            var hit = new SlotHit { Weapon = weapon, Module = module };
+            BuildTip(hit, true, wrap);
+            const int lineH = 22;
+            int x = area.X + 14;
+            int y = area.Y + 14;
+            int limit = area.Bottom - 8;
+            for (int i = 0; i < _tipLines.Count; i++)
+            {
+                if (y + lineH > limit)
+                    break;
+                spriteBatch.DrawString(_font, _tipLines[i].Text, new Vector2(x, y), _tipLines[i].Color);
+                y += lineH;
+            }
+        }
+
+        void BuildTip(SlotHit hit, bool expanded, float wrap = 420f)
         {
             _tipLines.Clear();
-            const float wrap = 420f;
             if (hit.Weapon != null)
             {
                 ShipWeapon weapon = hit.Weapon;
@@ -609,6 +858,76 @@ namespace SpaceMercsVibed
             return false;
         }
 
+        public static readonly Color ArmorPip = new Color(90, 94, 100);
+        public static readonly Color StructurePip = new Color(230, 138, 32);
+
+        public static void SystemColors(ShipWeapon weapon, ShipModule module, out Color fill, out Color light, out Color dark)
+        {
+            if (module != null && weapon == null)
+            {
+                ModuleSlotColors(module, out fill, out light, out dark);
+                return;
+            }
+            fill = new Color(214, 176, 42);
+            light = new Color(255, 236, 150);
+            dark = new Color(110, 78, 8);
+        }
+
+        void DrawBarName(SpriteBatch spriteBatch, Rectangle rect, string name, Color fill)
+        {
+            if (_font == null || string.IsNullOrEmpty(name) || rect.Width < 8 || rect.Height < 4)
+                return;
+            const int padX = 4;
+            int availW = rect.Width - padX * 2;
+            int availH = rect.Height - 2;
+            if (availW < 6 || availH < 3)
+                return;
+            Vector2 measured = _font.MeasureString(name);
+            if (measured.Y < 1f)
+                return;
+            // Paragraph font is 14pt. Two points smaller keeps the name off the bevel.
+            float scale = 12f / 14f;
+            if (measured.Y * scale > availH)
+                scale = availH / measured.Y;
+            float maxWidth = availW / scale;
+            string shown = Ellipsize(name, maxWidth);
+            if (shown.Length == 0)
+                return;
+            Vector2 shownSize = _font.MeasureString(shown);
+            float y = rect.Y + (rect.Height - shownSize.Y * scale) / 2f;
+            int lum = fill.R * 3 + fill.G * 6 + fill.B;
+            Color text = lum > 1200 ? new Color(16, 18, 22) : Color.White;
+            spriteBatch.DrawString(_font, shown, new Vector2(rect.X + padX, y), text,
+                0f, Vector2.Zero, scale, SpriteEffects.None, 0f);
+        }
+
+        string Ellipsize(string name, float maxWidth)
+        {
+            if (_font.MeasureString(name).X <= maxWidth)
+                return name;
+            const string dots = "...";
+            if (_font.MeasureString(dots).X > maxWidth)
+                return "";
+            int lo = 0;
+            int hi = name.Length;
+            int best = 0;
+            while (lo <= hi)
+            {
+                int mid = (lo + hi) / 2;
+                string trial = mid == 0 ? dots : name.Substring(0, mid) + dots;
+                if (_font.MeasureString(trial).X <= maxWidth)
+                {
+                    best = mid;
+                    lo = mid + 1;
+                }
+                else
+                    hi = mid - 1;
+            }
+            if (best <= 0)
+                return dots;
+            return name.Substring(0, best) + dots;
+        }
+
         static void ModuleSlotColors(ShipModule module, out Color fill, out Color light, out Color dark)
         {
             int cpu = ShipModule.PowerCost(module.CpuCost);
@@ -640,14 +959,132 @@ namespace SpaceMercsVibed
             dark = new Color(58, 60, 66);
         }
 
-        void DrawWearMarks(SpriteBatch spriteBatch, Rectangle rect, bool destroyed, int boxIndex, int criticalHits)
+        void DrawVerticalStack(SpriteBatch spriteBatch, ShipComponent part, List<SlotHit> cells, Vector2 anchor, int hullSide)
+        {
+            VerticalSlotSize(cells.Count, hullSide, out int slotH, out int stackH);
+            int barW = (int)(hullSide * 0.22f);
+            if (barW < 88)
+                barW = 88;
+            if (barW > 210)
+                barW = 210;
+            int left = (int)(anchor.X - barW / 2f);
+            int top = (int)(anchor.Y - stackH / 2f);
+
+            string name = part == null || string.IsNullOrEmpty(part.Name) ? "Component" : part.Name;
+            bool wrecked = part != null && (part.Destroyed || (part.MaxStructure > 0 && part.Structure <= 0));
+            Color nameColor = wrecked ? Color.OrangeRed : Color.White;
+            if (_font != null && part != null)
+            {
+                Vector2 measured = _font.MeasureString(name);
+                float labelScale = 1f;
+                float maxLabel = hullSide * 0.32f;
+                if (measured.X > maxLabel && measured.X > 1f)
+                    labelScale = maxLabel / measured.X;
+                WeaponSlotMetrics(part, hullSide, out string slotsLabel, out float slotsScale, out float slotsBlock);
+                float nameTop = top - 3f - slotsBlock - measured.Y * labelScale;
+                DrawHullBars(spriteBatch, part, anchor.X, nameTop, hullSide, false);
+                spriteBatch.DrawString(_font, name, new Vector2(anchor.X, top - 3f - slotsBlock), nameColor,
+                    0f, new Vector2(measured.X / 2f, measured.Y), labelScale, SpriteEffects.None, 0f);
+                if (slotsLabel != null)
+                {
+                    Vector2 slotsSize = _font.MeasureString(slotsLabel);
+                    spriteBatch.DrawString(_font, slotsLabel, new Vector2(anchor.X, top - 3f), Color.LightGray,
+                        0f, new Vector2(slotsSize.X / 2f, slotsSize.Y), slotsScale, SpriteEffects.None, 0f);
+                }
+            }
+
+            if (_pixel == null || cells.Count < 1)
+                return;
+            Rectangle union = Rectangle.Empty;
+            bool any = false;
+            int y = top;
+            int i = 0;
+            while (i < cells.Count)
+            {
+                SlotHit cell = cells[i];
+                int span = 1;
+                if (cell.Weapon != null || cell.Module != null)
+                {
+                    while (i + span < cells.Count && SameSystem(cells[i + span], cell))
+                        span++;
+                }
+                Rectangle rect = new Rectangle(left, y, barW, slotH * span);
+                y += rect.Height;
+                i += span;
+                if (!any)
+                {
+                    union = rect;
+                    any = true;
+                }
+                else
+                    union = Rectangle.Union(union, rect);
+
+                if (cell.Weapon != null)
+                {
+                    SystemColors(cell.Weapon, null, out Color fill, out Color light, out Color dark);
+                    DrawBeveledBox(spriteBatch, rect, fill, light, dark);
+                    DrawWearMarks(spriteBatch, rect, cell.Weapon.Destroyed, 0, cell.Weapon.CriticalHits, span);
+                    DrawBarName(spriteBatch, rect, cell.Weapon.Name, fill);
+                    cell.Area = rect;
+                    cell.Component = part;
+                    _slotHits.Add(cell);
+                }
+                else if (cell.Module != null)
+                {
+                    SystemColors(null, cell.Module, out Color fill, out Color light, out Color dark);
+                    DrawBeveledBox(spriteBatch, rect, fill, light, dark);
+                    DrawWearMarks(spriteBatch, rect, cell.Module.Broken, 0, cell.Module.CriticalHits, span);
+                    DrawBarName(spriteBatch, rect, cell.Module.Name, fill);
+                    cell.Area = rect;
+                    cell.Component = part;
+                    _slotHits.Add(cell);
+                }
+                else
+                {
+                    spriteBatch.Draw(_pixel, rect, Color.Black);
+                    DrawRect(spriteBatch, rect, Color.White);
+                }
+            }
+            if (!any)
+                return;
+            if (wrecked)
+                DrawHashMarks(spriteBatch, union, new Color(220, 40, 32), 2);
+            Rectangle zone = union;
+            zone.Inflate(4, 4);
+            _zones.Add(new ComponentZone { Area = zone, Component = part });
+        }
+
+        static bool SameSystem(SlotHit a, SlotHit b)
+        {
+            if (a.Weapon != null || b.Weapon != null)
+                return ReferenceEquals(a.Weapon, b.Weapon);
+            if (a.Module != null || b.Module != null)
+                return ReferenceEquals(a.Module, b.Module);
+            return false;
+        }
+
+        void DrawWearMarks(SpriteBatch spriteBatch, Rectangle rect, bool destroyed, int boxIndex, int criticalHits, int span = 1)
         {
             if (destroyed)
             {
                 DrawHashMarks(spriteBatch, rect, Color.Black, 2);
                 return;
             }
-            if (criticalHits > 0 && boxIndex < criticalHits)
+            if (criticalHits <= 0)
+                return;
+            if (span > 1)
+            {
+                if (criticalHits > span)
+                    criticalHits = span;
+                int hashed = rect.Height * criticalHits / span;
+                if (hashed < 3)
+                    hashed = 3;
+                if (hashed > rect.Height)
+                    hashed = rect.Height;
+                DrawHashMarks(spriteBatch, new Rectangle(rect.X, rect.Y, rect.Width, hashed), new Color(255, 36, 28), 1);
+                return;
+            }
+            if (boxIndex < criticalHits)
                 DrawHashMarks(spriteBatch, rect, new Color(255, 36, 28), 1);
         }
 

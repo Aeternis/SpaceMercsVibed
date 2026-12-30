@@ -239,10 +239,12 @@ namespace SpaceMercsVibed
         public void Add(ShipWeapon w)
         {
             this.weapons.Add(w);
+            DatasphereLibrary.NoteWeapon(w);
         }
         public void Add(ShipModule m)
         {
             this.modules.Add(m);
+            DatasphereLibrary.NoteModule(m);
         }
         public void AddCredits(int value)
         {
@@ -282,6 +284,12 @@ namespace SpaceMercsVibed
         public int NumCards = 0;
         public RewardCollection Reward = new();
         public List<MissionCard> CardDeck;
+
+        public Mission()
+        {
+            CardDeck = new List<MissionCard>();
+            Reward ??= new RewardCollection();
+        }
 
         public Mission(string name, string description, int days, int cards, int pay, int basePay, int difficulty, int maxships, int dayposted, int dayexpires, CardPool pool, Generator g)
         {

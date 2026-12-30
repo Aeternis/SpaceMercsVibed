@@ -3,6 +3,7 @@
   EngCost: 0
   WepCost: 0
   CritPips: 2
+  Rarity: 15
   Removable: false
   Optional: false
   EssentialType: Sensors

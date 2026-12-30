@@ -8,13 +8,14 @@ namespace SpaceMercsVibed
 {
     public class HangarScreen : IScreen
     {
-        private enum HitKind { Menu, Ship, Refit, Back, Repair, CancelRepair, QuoteAccept, QuoteCancel }
+        private enum HitKind { Menu, Ship, Refit, Back, Repair, CancelRepair, QuoteAccept, QuoteCancel, Scrap, ScrapAccept, ScrapCancel }
 
         private const int FocusShips = 0;
         private const int FocusRefit = 1;
         private const int FocusBack = 2;
         private const int FocusRepair = 3;
         private const int FocusCancel = 4;
+        private const int FocusScrap = 5;
 
         private struct HitButton
         {
@@ -25,12 +26,18 @@ namespace SpaceMercsVibed
 
         private struct DetailActions
         {
+            public int NameY;
+            public int ButtonY;
             public int StatsY;
             public bool ShowRepair;
+            public bool ShowRefit;
+            public bool ShowScrap;
             public bool ShowCancel;
             public string Status;
             public string Note;
             public Rectangle RepairRect;
+            public Rectangle RefitRect;
+            public Rectangle ScrapRect;
             public Rectangle CancelRect;
         }
 
@@ -39,6 +46,7 @@ namespace SpaceMercsVibed
 
         private readonly List<HitButton> _buttons = new();
         private readonly List<HitButton> _quoteButtons = new();
+        private readonly List<HitButton> _scrapButtons = new();
         private int _selectedIndex = 0;
         private int _focusedControl = 0; // 0 = ship list, 1 = Refit, 2 = Back, 3 = Repair, 4 = Cancel repairs
         private bool _hasHover;
@@ -50,6 +58,8 @@ namespace SpaceMercsVibed
         private bool _quoteOpen;
         private RepairOrder _quote;
         private int _quoteFocus;
+        private bool _scrapOpen;
+        private int _scrapFocus;
 
         public HangarScreen(SpaceMercsGame game, SpriteFont[] fonts)
         {
@@ -92,6 +102,15 @@ namespace SpaceMercsVibed
             {
                 _schematic.ClearTip();
                 UpdateQuote(kb, mouse);
+                _prevKeyboard = kb;
+                _prevMouse = mouse;
+                return;
+            }
+
+            if (_scrapOpen)
+            {
+                _schematic.ClearTip();
+                UpdateScrap(kb, mouse);
                 _prevKeyboard = kb;
                 _prevMouse = mouse;
                 return;
@@ -144,6 +163,8 @@ namespace SpaceMercsVibed
                     _focusedControl = FocusBack;
                 else if (_hover.Kind == HitKind.Repair)
                     _focusedControl = FocusRepair;
+                else if (_hover.Kind == HitKind.Scrap)
+                    _focusedControl = FocusScrap;
                 else if (_hover.Kind == HitKind.CancelRepair)
                     _focusedControl = FocusCancel;
             }
@@ -164,6 +185,8 @@ namespace SpaceMercsVibed
                 ActivateRefit();
             else if (clicked && _hover.Kind == HitKind.Repair)
                 OpenQuote();
+            else if (clicked && _hover.Kind == HitKind.Scrap)
+                OpenScrap();
             else if (clicked && _hover.Kind == HitKind.CancelRepair)
                 CancelActiveRepair();
             else if (clicked && _hover.Kind == HitKind.Back)
@@ -218,15 +241,18 @@ namespace SpaceMercsVibed
                 _game.ChangeScreen(new OverviewScreen(_game, _fonts));
             else if (_focusedControl == FocusRepair)
                 OpenQuote();
+            else if (_focusedControl == FocusScrap)
+                OpenScrap();
             else if (_focusedControl == FocusCancel)
                 CancelActiveRepair();
         }
 
         private void ActivateRefit()
         {
-            var ships = _game.Company.Ships;
-            if (ships.Count > 0 && _selectedIndex >= 0)
-                _game.ChangeScreen(new PlaceholderScreen(_game, _fonts, "Refit Ship", this));
+            Ship ship = SelectedShip();
+            if (ship == null)
+                return;
+            _game.ChangeScreen(new RefitScreen(_game, _fonts, ship));
         }
 
         private void OpenQuote()
@@ -259,6 +285,77 @@ namespace SpaceMercsVibed
             _quote = null;
         }
 
+        private void OpenScrap()
+        {
+            if (SelectedShip() == null)
+                return;
+            _scrapOpen = true;
+            ScrapOffer offer = _game.Company.InspectScrap(SelectedShip());
+            _scrapFocus = offer != null && offer.Blocked == null ? 0 : 1;
+        }
+
+        private void UpdateScrap(KeyboardState kb, MouseState mouse)
+        {
+            LayoutScrapButtons();
+            int hit = UiPointer.HitTest(_scrapButtons, button => button.Area, mouse.Position);
+            bool hover = hit >= 0;
+            if (hover)
+            {
+                if (_scrapButtons[hit].Kind == HitKind.ScrapAccept)
+                    _scrapFocus = 0;
+                else if (_scrapButtons[hit].Kind == HitKind.ScrapCancel)
+                    _scrapFocus = 1;
+            }
+
+            bool clicked = UiPointer.LeftPressed(mouse, _prevMouse) && hover;
+            if (IsPressed(kb, Keys.Escape) || IsPressed(kb, Keys.Back) || (clicked && _scrapButtons[hit].Kind == HitKind.ScrapCancel))
+            {
+                CloseScrap();
+                return;
+            }
+
+            if (IsPressed(kb, Keys.Left) || IsPressed(kb, Keys.A) || IsPressed(kb, Keys.Up) || IsPressed(kb, Keys.W))
+                _scrapFocus = 0;
+            else if (IsPressed(kb, Keys.Right) || IsPressed(kb, Keys.D) || IsPressed(kb, Keys.Down) || IsPressed(kb, Keys.S) || IsPressed(kb, Keys.Tab))
+                _scrapFocus = _scrapFocus == 0 ? 1 : 0;
+            else if (IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space))
+            {
+                if (_scrapFocus == 0)
+                    ConfirmScrap();
+                else
+                    CloseScrap();
+            }
+            else if (clicked && _scrapButtons[hit].Kind == HitKind.ScrapAccept)
+                ConfirmScrap();
+        }
+
+        private void ConfirmScrap()
+        {
+            Ship ship = SelectedShip();
+            if (ship == null)
+            {
+                CloseScrap();
+                return;
+            }
+            ScrapOffer offer = _game.Company.InspectScrap(ship);
+            if (offer == null || offer.Blocked != null)
+                return;
+            if (!_game.Company.CommitScrap(ship))
+                return;
+            CloseScrap();
+            var ships = _game.Company.Ships;
+            if (ships == null || ships.Count == 0)
+                _selectedIndex = -1;
+            else if (_selectedIndex >= ships.Count)
+                _selectedIndex = ships.Count - 1;
+            _focusedControl = FocusShips;
+        }
+
+        private void CloseScrap()
+        {
+            _scrapOpen = false;
+        }
+
         private void CancelActiveRepair()
         {
             RepairOrder order = _game.Company.ActiveRepair;
@@ -281,10 +378,14 @@ namespace SpaceMercsVibed
 
         private List<int> FocusCycle()
         {
-            List<int> cycle = new List<int> { FocusShips, FocusRefit };
+            List<int> cycle = new List<int> { FocusShips };
             DetailActions actions = DetailActionsFor(SelectedShip());
             if (actions.ShowRepair)
                 cycle.Add(FocusRepair);
+            if (actions.ShowRefit)
+                cycle.Add(FocusRefit);
+            if (actions.ShowScrap)
+                cycle.Add(FocusScrap);
             if (actions.ShowCancel)
                 cycle.Add(FocusCancel);
             cycle.Add(FocusBack);
@@ -294,40 +395,47 @@ namespace SpaceMercsVibed
         private DetailActions DetailActionsFor(Ship ship)
         {
             int rightX = _game.GraphicsDevice.Viewport.Width / 2 + 20;
-            DetailActions actions = new DetailActions { StatsY = 90 };
+            DetailActions actions = new DetailActions();
             if (ship == null)
                 return actions;
 
             RepairOrder active = _game.Company.ActiveRepair;
             RepairOrder quote = RepairWork.Quote(_game.Company, ship);
             bool needsWork = quote != null;
+            int y = 90;
             if (active != null && ReferenceEquals(active.Ship, ship))
             {
                 actions.Status = "In repair: " + RepairWork.DayLabel(active.DaysRemaining) + " remaining";
                 actions.ShowCancel = true;
-                actions.CancelRect = UiPointer.MeasureStable(_fonts[1], "> Cancel Repairs <", "  Cancel Repairs  ", rightX, 122);
-                actions.StatsY = 164;
-                return actions;
+                actions.CancelRect = UiPointer.MeasureStable(_fonts[1], "> Cancel Repairs <", "  Cancel Repairs  ", rightX, y + 32);
+                y = actions.CancelRect.Bottom + 16;
             }
-
-            if (!needsWork)
-                return actions;
-            if (_game.Company.DeployedShips.Contains(ship))
+            else if (needsWork && _game.Company.DeployedShips.Contains(ship))
             {
                 actions.Note = "Deployed ships cannot be repaired.";
-                actions.StatsY = 122;
-                return actions;
+                y = 122;
             }
-            if (active != null)
+            else if (needsWork && active != null)
             {
                 actions.Note = "The hangar is already repairing a ship.";
-                actions.StatsY = 122;
-                return actions;
+                y = 122;
             }
+            else if (needsWork)
+                actions.ShowRepair = true;
 
-            actions.ShowRepair = true;
-            actions.RepairRect = UiPointer.MeasureStable(_fonts[1], "> REPAIR <", "  REPAIR  ", rightX, 90);
-            actions.StatsY = 132;
+            actions.NameY = y;
+            actions.ButtonY = y + 32;
+            if (actions.ShowRepair)
+            {
+                actions.RepairRect = UiPointer.MeasureStable(_fonts[1], "> REPAIR <", "  REPAIR  ", rightX, actions.ButtonY);
+                actions.RefitRect = UiPointer.MeasureStable(_fonts[1], "> Refit Ship <", "  Refit Ship  ", actions.RepairRect.Right + 28, actions.ButtonY);
+            }
+            else
+                actions.RefitRect = UiPointer.MeasureStable(_fonts[1], "> Refit Ship <", "  Refit Ship  ", rightX, actions.ButtonY);
+            actions.ShowRefit = true;
+            actions.ScrapRect = UiPointer.MeasureStable(_fonts[1], "> Scrap <", "  Scrap  ", actions.RefitRect.Right + 28, actions.ButtonY);
+            actions.ShowScrap = true;
+            actions.StatsY = actions.ButtonY + 40;
             return actions;
         }
 
@@ -365,6 +473,22 @@ namespace SpaceMercsVibed
                     Kind = HitKind.Repair
                 });
             }
+            if (actions.ShowRefit)
+            {
+                _buttons.Add(new HitButton
+                {
+                    Area = actions.RefitRect,
+                    Kind = HitKind.Refit
+                });
+            }
+            if (actions.ShowScrap)
+            {
+                _buttons.Add(new HitButton
+                {
+                    Area = actions.ScrapRect,
+                    Kind = HitKind.Scrap
+                });
+            }
             if (actions.ShowCancel)
             {
                 _buttons.Add(new HitButton
@@ -377,12 +501,7 @@ namespace SpaceMercsVibed
             float buttonY = viewport.Height - 70;
             _buttons.Add(new HitButton
             {
-                Area = UiPointer.MeasureStable(_fonts[1], "> Refit Ship <", "  Refit Ship  ", 50, buttonY),
-                Kind = HitKind.Refit
-            });
-            _buttons.Add(new HitButton
-            {
-                Area = UiPointer.MeasureStable(_fonts[1], "> Back <", "  Back  ", 280, buttonY),
+                Area = UiPointer.MeasureStable(_fonts[1], "> Back <", "  Back  ", 50, buttonY),
                 Kind = HitKind.Back
             });
         }
@@ -412,6 +531,47 @@ namespace SpaceMercsVibed
                 Area = UiPointer.MeasureStable(_fonts[1], "> Cancel <", "  Cancel  ", panel.X + 420, y),
                 Kind = HitKind.QuoteCancel
             });
+        }
+
+        private Rectangle ScrapPanel(int lineCount)
+        {
+            Viewport viewport = _game.GraphicsDevice.Viewport;
+            int w = 720;
+            int h = 250 + lineCount * 24;
+            int max = viewport.Height - 80;
+            if (max < 320)
+                max = 320;
+            if (h > max)
+                h = max;
+            if (h < 320)
+                h = 320;
+            return new Rectangle((viewport.Width - w) / 2, (viewport.Height - h) / 2, w, h);
+        }
+
+        private void LayoutScrapButtons()
+        {
+            _scrapButtons.Clear();
+            ScrapOffer offer = _game.Company.InspectScrap(SelectedShip());
+            int lines = ScrapLineCount(offer);
+            Rectangle panel = ScrapPanel(lines);
+            int y = panel.Bottom - 56;
+            _scrapButtons.Add(new HitButton
+            {
+                Area = UiPointer.MeasureStable(_fonts[1], "> Scrap Ship <", "  Scrap Ship  ", panel.X + 36, y),
+                Kind = HitKind.ScrapAccept
+            });
+            _scrapButtons.Add(new HitButton
+            {
+                Area = UiPointer.MeasureStable(_fonts[1], "> Cancel <", "  Cancel  ", panel.X + 360, y),
+                Kind = HitKind.ScrapCancel
+            });
+        }
+
+        private static int ScrapLineCount(ScrapOffer offer)
+        {
+            int modules = offer == null || offer.Modules.Count == 0 ? 1 : offer.Modules.Count;
+            int weapons = offer == null || offer.Weapons.Count == 0 ? 1 : offer.Weapons.Count;
+            return modules + weapons + 4;
         }
 
         private bool IsPressed(KeyboardState current, Keys key)
@@ -472,19 +632,32 @@ namespace SpaceMercsVibed
                 {
                     bool hot = _focusedControl == FocusCancel;
                     spriteBatch.DrawString(_fonts[1], hot ? "> Cancel Repairs <" : "  Cancel Repairs  ",
-                        new Vector2(rightX, 122), hot ? Color.Yellow : Color.LightGray);
+                        new Vector2(actions.CancelRect.X, actions.CancelRect.Y), hot ? Color.Yellow : Color.LightGray);
                 }
                 if (actions.Note != null)
                     spriteBatch.DrawString(_fonts[1], actions.Note, new Vector2(rightX, 90), Color.Gray);
+                detailY = actions.NameY;
+                DrawStat(spriteBatch, "Name:", ship.DisplayName(), rightX, ref detailY);
                 if (actions.ShowRepair)
                 {
                     bool hot = _focusedControl == FocusRepair;
                     spriteBatch.DrawString(_fonts[1], hot ? "> REPAIR <" : "  REPAIR  ",
-                        new Vector2(rightX, 90), hot ? Color.Yellow : Color.LightGray);
+                        new Vector2(actions.RepairRect.X, actions.RepairRect.Y), hot ? Color.Yellow : Color.LightGray);
+                }
+                if (actions.ShowRefit)
+                {
+                    bool hot = _focusedControl == FocusRefit;
+                    spriteBatch.DrawString(_fonts[1], hot ? "> Refit Ship <" : "  Refit Ship  ",
+                        new Vector2(actions.RefitRect.X, actions.RefitRect.Y), hot ? Color.Yellow : Color.LightGray);
+                }
+                if (actions.ShowScrap)
+                {
+                    bool hot = _focusedControl == FocusScrap;
+                    spriteBatch.DrawString(_fonts[1], hot ? "> Scrap <" : "  Scrap  ",
+                        new Vector2(actions.ScrapRect.X, actions.ScrapRect.Y), hot ? Color.Yellow : Color.LightGray);
                 }
 
                 detailY = actions.StatsY;
-                DrawStat(spriteBatch, "Name:", ship.DisplayName(), rightX, ref detailY);
                 DrawStat(spriteBatch, "Identifier:", ship.Identifier, rightX, ref detailY);
 
                 detailY += 10;
@@ -530,26 +703,21 @@ namespace SpaceMercsVibed
 
             float buttonY = height - 70;
 
-            bool refitFocused = _focusedControl == FocusRefit;
-            bool refitEnabled = ships.Count > 0 && _selectedIndex >= 0;
-            Color refitColor = !refitEnabled ? Color.DarkGray :
-                               refitFocused ? Color.Yellow : Color.LightGray;
-            string refitText = refitFocused ? "> Refit Ship <" : "  Refit Ship  ";
-            spriteBatch.DrawString(_fonts[1], refitText, new Vector2(50, buttonY), refitColor);
-
             bool backFocused = _focusedControl == FocusBack;
             Color backColor = backFocused ? Color.Yellow : Color.LightGray;
             string backText = backFocused ? "> Back <" : "  Back  ";
-            spriteBatch.DrawString(_fonts[1], backText, new Vector2(280, buttonY), backColor);
+            spriteBatch.DrawString(_fonts[1], backText, new Vector2(50, buttonY), backColor);
 
             spriteBatch.DrawString(_fonts[1], "U/D Select Ship   |   Tab = Switch controls   |   Enter = Activate   |   Esc = Overview   |   M = Game Menu",
                 new Vector2(50, height - 30), Color.DarkGray, 0f, Vector2.Zero, 0.75f, SpriteEffects.None, 0f);
 
-            if (!_quoteOpen)
+            if (!_quoteOpen && !_scrapOpen)
                 _schematic.DrawTips(spriteBatch, viewport);
 
             if (_quoteOpen && _quote != null && _pixel != null)
                 DrawQuote(spriteBatch, viewport);
+            if (_scrapOpen && _pixel != null)
+                DrawScrap(spriteBatch, viewport);
         }
 
         private void DrawQuote(SpriteBatch spriteBatch, Viewport viewport)
@@ -618,6 +786,89 @@ namespace SpaceMercsVibed
                 new Vector2(panel.X + 36, panel.Bottom - 56), acceptColor);
             spriteBatch.DrawString(_fonts[1], cancelHot ? "> Cancel <" : "  Cancel  ",
                 new Vector2(panel.X + 420, panel.Bottom - 56), cancelHot ? Color.Yellow : Color.LightGray);
+        }
+
+        private void DrawScrap(SpriteBatch spriteBatch, Viewport viewport)
+        {
+            Ship ship = SelectedShip();
+            ScrapOffer offer = _game.Company.InspectScrap(ship);
+            int lines = ScrapLineCount(offer);
+            Rectangle panel = ScrapPanel(lines);
+            spriteBatch.Draw(_pixel, viewport.Bounds, Color.Black * 0.55f);
+            spriteBatch.Draw(_pixel, panel, new Color(12, 16, 28) * 0.96f);
+            DrawRect(spriteBatch, panel, Color.LightGray);
+
+            int x = panel.X + 28;
+            int y = panel.Y + 24;
+            spriteBatch.DrawString(_fonts[0], "SCRAP SHIP", new Vector2(x, y), Color.White);
+            y += 40;
+            string shipName = ship != null ? ship.DisplayName() : "Ship";
+            spriteBatch.DrawString(_fonts[1], shipName, new Vector2(x, y), Color.CornflowerBlue);
+            y += 32;
+            int credits = offer != null ? offer.Credits : 0;
+            spriteBatch.DrawString(_fonts[1], "Hull scrap value: " + credits + " credits", new Vector2(x, y), Color.White);
+            y += 32;
+
+            bool blocked = offer != null && offer.Blocked != null;
+            int listBottom = panel.Bottom - (blocked ? 124 : 96);
+            int rows = lines;
+            if (rows < 1)
+                rows = 1;
+            int step = 24;
+            int fit = (listBottom - y) / rows;
+            if (fit < step)
+                step = Math.Max(16, fit);
+
+            spriteBatch.DrawString(_fonts[1], "Modules returned", new Vector2(x, y), Color.Gray);
+            y += step;
+            if (offer == null || offer.Modules.Count == 0)
+            {
+                spriteBatch.DrawString(_fonts[1], "(none)", new Vector2(x + 16, y), Color.DarkGray);
+                y += step;
+            }
+            else
+            {
+                for (int i = 0; i < offer.Modules.Count && y <= listBottom; i++)
+                {
+                    ShipModule module = offer.Modules[i];
+                    string name = module != null ? module.DisplayName() : "Module";
+                    spriteBatch.DrawString(_fonts[1], name, new Vector2(x + 16, y), Color.White);
+                    y += step;
+                }
+            }
+
+            if (y <= listBottom)
+            {
+                spriteBatch.DrawString(_fonts[1], "Weapons returned", new Vector2(x, y), Color.Gray);
+                y += step;
+            }
+            if (offer == null || offer.Weapons.Count == 0)
+            {
+                if (y <= listBottom)
+                    spriteBatch.DrawString(_fonts[1], "(none)", new Vector2(x + 16, y), Color.DarkGray);
+            }
+            else
+            {
+                for (int i = 0; i < offer.Weapons.Count && y <= listBottom; i++)
+                {
+                    ShipWeapon weapon = offer.Weapons[i];
+                    string name = weapon != null ? weapon.DisplayName() : "Weapon";
+                    spriteBatch.DrawString(_fonts[1], name, new Vector2(x + 16, y), Color.White);
+                    y += step;
+                }
+            }
+
+            if (blocked)
+                spriteBatch.DrawString(_fonts[1], offer.Blocked, new Vector2(x, panel.Bottom - 96), Color.Orange);
+
+            LayoutScrapButtons();
+            bool acceptHot = _scrapFocus == 0;
+            bool cancelHot = _scrapFocus == 1;
+            Color acceptColor = blocked ? Color.DarkGray : (acceptHot ? Color.Yellow : Color.Orange);
+            spriteBatch.DrawString(_fonts[1], acceptHot ? "> Scrap Ship <" : "  Scrap Ship  ",
+                new Vector2(panel.X + 36, panel.Bottom - 56), acceptColor);
+            spriteBatch.DrawString(_fonts[1], cancelHot ? "> Cancel <" : "  Cancel  ",
+                new Vector2(panel.X + 360, panel.Bottom - 56), cancelHot ? Color.Yellow : Color.LightGray);
         }
 
         private void DrawRect(SpriteBatch spriteBatch, Rectangle rect, Color color)

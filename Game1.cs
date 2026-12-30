@@ -11,6 +11,7 @@ namespace SpaceMercsVibed
         private GraphicsDeviceManager _graphics;
         private SpriteBatch _spriteBatch;
         private SpriteFont[] _fonts;
+        private Texture2D _cursor;
 
 
         // Current active screen 
@@ -48,15 +49,19 @@ namespace SpaceMercsVibed
             ];
 
                         
-            var cursorTexture = Content.Load<Texture2D>("cursor2");
-
-            // hotspot = the exact pixel that is the “tip” of the cursor (usually near top-left)
-            Mouse.SetCursor(MouseCursor.FromTexture2D(cursorTexture, 6, 6));
+            _cursor = Content.Load<Texture2D>("cursor2");
+            UseDefaultCursor();
 
             IsMouseVisible = true;   // keep the (now custom) cursor visible
 
             // Start on the main menu
             ChangeScreen(new MainMenuScreen(this, _fonts));
+        }
+
+        public void UseDefaultCursor()
+        {
+            if (_cursor != null)
+                Mouse.SetCursor(MouseCursor.FromTexture2D(_cursor, 6, 6));
         }
 
         public void ChangeScreen(IScreen newScreen)

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Text;
 using Microsoft.Xna.Framework;
 using SpaceMercsVibed;
 
@@ -127,6 +128,77 @@ public class NpcPilot
     }
 }
 
+public readonly struct LogRun
+{
+    public readonly string Text;
+    public readonly Color Color;
+
+    public LogRun(string text, Color color)
+    {
+        Text = text ?? "";
+        Color = color;
+    }
+}
+
+/// <summary>
+/// One combat message. Each run is a colored span, recorded when the line is written.
+/// </summary>
+public sealed class LogLine
+{
+    public string Text = "";
+    public Color[] Colors = Array.Empty<Color>();
+    readonly StringBuilder _text = new();
+    readonly List<Color> _colors = new();
+
+    public void Add(string text, Color color)
+    {
+        if (string.IsNullOrEmpty(text))
+            return;
+        _text.Append(text);
+        for (int i = 0; i < text.Length; i++)
+            _colors.Add(color);
+    }
+
+    public void Yellow(string text)
+    {
+        Add(text, Color.Yellow);
+    }
+
+    public void Finish()
+    {
+        Text = _text.ToString();
+        Colors = _colors.ToArray();
+    }
+}
+
+/// <summary>
+/// Messages for the current fight. CombatScreen clears this when the fight ends.
+/// </summary>
+public sealed class CombatLog
+{
+    public readonly List<LogLine> Lines = new();
+    public int Revision { get; private set; }
+
+    public void Write(Action<LogLine> compose)
+    {
+        if (compose == null)
+            return;
+        LogLine line = new LogLine();
+        compose(line);
+        line.Finish();
+        if (line.Text.Length == 0)
+            return;
+        Lines.Add(line);
+        Revision++;
+    }
+
+    public void Clear()
+    {
+        Lines.Clear();
+        Revision++;
+    }
+}
+
 /// <summary>
 /// One ship on the combat field. Velocity is only along the nose: the ship can
 /// speed up, slow down, and turn. It cannot strafe.
@@ -138,10 +210,10 @@ public class Combatant
     // target sits in the front arc once per lobe.
     public const float OrbitLobeSeconds = 3f;
     public const float OrbitRadius = 96f;
-    // Ten degrees either side of the nose.
+    // Base bow arc is 20 degrees, ten either side of the nose. Each firing-arc step changes that by 10%.
     public const float WeaponBowArcDegrees = 20f;
+    public const float FiringArcStep = 0.10f;
     public const int DefaultHitChance = 80;
-    const float WeaponBowHalfArc = WeaponBowArcDegrees * 0.5f * MathF.PI / 180f;
     const float MissLateral = 48f;
     const float MissPast = 40f;
 
@@ -190,10 +262,17 @@ public class Combatant
     public int ShieldModifier;
     public int EvasionModifier;
     public float EngineExplosionTimer = -1f;
+    public enum ExplosionRequest { None, Component, Ship }
+    public ExplosionRequest PendingExplosion;
     public bool PilotKilled;
     public bool PilotDied;
     public bool PilotFateKnown;
     public bool EjectWhenDisabled;
+    public CombatLog Log;
+    string _disableName = "";
+    Color _disableNameColor = Color.Yellow;
+    string _disableTail = "";
+    bool _disableLogged;
     public int Behavior = NpcPilot.AI_ROOKIE;
     public float RetreatTimer;
     public Combatant RetreatFrom;
@@ -271,7 +350,7 @@ public class Combatant
             BehaviorCaptionTimer = 0f;
     }
 
-    public void IssueMove(Vector2 point)
+    public void IssueMove(Vector2 point, bool playerOrder = false)
     {
         if (!InFight)
             return;
@@ -279,9 +358,11 @@ public class Combatant
         MovePoint = point;
         AttackTarget = null;
         Orbiting = false;
+        if (playerOrder)
+            LogPlayerOrder("ordered to move.");
     }
 
-    public void IssueAttack(Combatant target)
+    public void IssueAttack(Combatant target, bool playerOrder = false)
     {
         if (!InFight || target == null || !target.InFight)
             return;
@@ -291,6 +372,193 @@ public class Combatant
         LeadTimer = 0f;
         HasLastVelocity = false;
         Orbiting = false;
+        if (playerOrder)
+            LogAttackOrder(target);
+    }
+
+    // Advance calls this every frame the ship is off the view. Log only when the point changes.
+    public void OrderBackToCenter(Vector2 center)
+    {
+        if (!InFight)
+            return;
+        bool same = Order == OrderKind.Move && MovePoint == center;
+        IssueMove(center);
+        if (!same)
+            LogPlayerOrder("ordered back to the center.");
+    }
+
+    public void AttachLog(CombatLog log)
+    {
+        Log = log;
+        // Damage already on the hull is applied before the log exists, so component
+        // lines from that pass are skipped. A disable from it is still recorded.
+        WriteDisableLog();
+    }
+
+    public string LogName()
+    {
+        string call = string.IsNullOrEmpty(Callsign) ? "Unknown" : Callsign;
+        string id = Vessel != null ? Vessel.Identifier : null;
+        if (string.IsNullOrEmpty(id))
+            return call;
+        return call + " (" + id + ")";
+    }
+
+    void LogPlayerOrder(string action)
+    {
+        if (!IsPlayer || Log == null)
+            return;
+        Log.Write(line =>
+        {
+            AppendName(line, this);
+            line.Yellow(" " + action);
+        });
+    }
+
+    void LogAttackOrder(Combatant target)
+    {
+        if (!IsPlayer || Log == null || target == null)
+            return;
+        Log.Write(line =>
+        {
+            AppendName(line, this);
+            line.Yellow(" ordered to attack ");
+            AppendName(line, target);
+            line.Yellow(".");
+        });
+    }
+
+    static string LabelOf(string name, string fallback)
+    {
+        return string.IsNullOrEmpty(name) ? fallback : name;
+    }
+
+    static void AppendName(LogLine line, Combatant who)
+    {
+        if (who == null)
+        {
+            line.Yellow("target");
+            return;
+        }
+        Color color = NameColor(who);
+        line.Add(string.IsNullOrEmpty(who.Callsign) ? "Unknown" : who.Callsign, color);
+        string id = who.Vessel != null ? who.Vessel.Identifier : null;
+        if (string.IsNullOrEmpty(id))
+            return;
+        line.Yellow(" (");
+        line.Add(id, color);
+        line.Yellow(")");
+    }
+
+    static Color NameColor(Combatant who)
+    {
+        if (who.IsPlayer)
+            return Color.White;
+        if (who.Allegiance == NpcPilot.ALLEGIANCE_ALLIED)
+            return Color.LimeGreen;
+        if (who.Allegiance == NpcPilot.ALLEGIANCE_NEUTRAL)
+            return Color.CornflowerBlue;
+        return Color.Red;
+    }
+
+    static Color WeaponFill(ShipWeapon weapon)
+    {
+        if (weapon == null)
+            return Color.Yellow;
+        ShipSchematicView.SystemColors(weapon, null, out Color fill, out _, out _);
+        return fill;
+    }
+
+    static Color ModuleFill(ShipModule module)
+    {
+        if (module == null)
+            return Color.Yellow;
+        ShipSchematicView.SystemColors(null, module, out Color fill, out _, out _);
+        return fill;
+    }
+
+    void LogAttack(ShipWeapon weapon, int chance, int roll, bool hit, ShipComponent struck, int armor, int structure)
+    {
+        if (Log == null)
+            return;
+        Log.Write(line =>
+        {
+            AppendName(line, this);
+            line.Yellow(" fires ");
+            line.Add(LabelOf(weapon != null ? weapon.Name : null, "weapon"), WeaponFill(weapon));
+            line.Yellow(" at ");
+            AppendName(line, AttackTarget);
+            line.Yellow(": " + chance + "% to hit, rolled " + roll + ", ");
+            if (!hit)
+                line.Yellow("miss.");
+            else if (struck == null)
+                line.Yellow("hit, but no component was struck.");
+            else
+            {
+                line.Yellow("hit " + LabelOf(struck.Name, "component") + " for ");
+                line.Add(armor.ToString(), ShipSchematicView.ArmorPip);
+                line.Yellow(" armor and ");
+                line.Add(structure.ToString(), ShipSchematicView.StructurePip);
+                line.Yellow(" structure.");
+            }
+        });
+    }
+
+    void WriteDisableLog()
+    {
+        if (_disableLogged || Log == null || InFight || !PilotFateKnown)
+            return;
+        _disableLogged = true;
+        Log.Write(line =>
+        {
+            AppendName(line, this);
+            line.Yellow(" disabled: ");
+            line.Add(_disableName, _disableNameColor);
+            line.Yellow(_disableTail + ".");
+        });
+        string fate = PilotFateLabel();
+        if (!string.IsNullOrEmpty(fate))
+        {
+            Log.Write(line =>
+            {
+                AppendName(line, this);
+                line.Yellow(" " + fate + ".");
+            });
+        }
+    }
+
+    public void LogModuleCrit(ShipModule module)
+    {
+        if (module == null)
+            return;
+        LogCrit("module", module.Name, ModuleFill(module), module.InstalledLocation, module.CriticalHits + "/" + module.CritPips);
+    }
+
+    void LogCrit(string kind, string name, Color nameColor, ShipComponent part, string hits)
+    {
+        if (Log == null)
+            return;
+        Log.Write(line =>
+        {
+            line.Yellow("Critical hit on ");
+            line.Add(LabelOf(name, kind), nameColor);
+            line.Yellow(" (" + LabelOf(part != null ? part.Name : null, "component") + ", ");
+            AppendName(line, this);
+            line.Yellow("): " + hits + ".");
+        });
+    }
+
+    void LogDestroyed(string kind, string name, Color nameColor)
+    {
+        if (Log == null)
+            return;
+        Log.Write(line =>
+        {
+            line.Add(LabelOf(name, kind), nameColor);
+            line.Yellow(" on ");
+            AppendName(line, this);
+            line.Yellow(" destroyed.");
+        });
     }
 
     public void Think(float dt, IReadOnlyList<Combatant> all)
@@ -389,7 +657,7 @@ public class Combatant
         }
 
         if (IsPlayer && !view.Contains(Position))
-            IssueMove(new Vector2(view.Width * 0.5f, view.Height * 0.5f));
+            OrderBackToCenter(new Vector2(view.Width * 0.5f, view.Height * 0.5f));
     }
 
     void UpdateLead(float dt)
@@ -982,7 +1250,7 @@ public class Combatant
             if (distance >= 1f)
             {
                 float aim = MathF.Atan2(toTarget.Y, toTarget.X);
-                canAim = MathF.Abs(WrapAngle(aim - Heading)) <= WeaponBowHalfArc;
+                canAim = MathF.Abs(WrapAngle(aim - Heading)) <= FiringHalfArc();
             }
         }
 
@@ -1018,10 +1286,14 @@ public class Combatant
 
     void FireOne(ShipWeapon weapon, Vector2 toTarget, float distance, Random random)
     {
-        bool hit = (random.Next() % 100) + 1 <= HitChanceAgainst(AttackTarget);
+        int roll = (random.Next() % 100) + 1;
+        int chance = HitChanceAgainst(AttackTarget);
+        bool hit = roll <= chance;
         Vector2 end = AttackTarget.Position;
         ShipComponent struck = null;
         int damage = weapon.Damage < 0 ? 0 : weapon.Damage;
+        int armorDealt = 0;
+        int structureDealt = 0;
         if (hit)
         {
             AttackTarget.IncomingBonusDamage = 0;
@@ -1041,6 +1313,18 @@ public class Combatant
                 damage = 0;
 
             struck = StrikeComponent(random);
+            if (struck != null && !struck.Destroyed && AttackTarget.InFight)
+            {
+                int incoming = damage < 0 ? 0 : damage;
+                armorDealt = struck.Armor < incoming ? struck.Armor : incoming;
+                if (armorDealt < 0)
+                    armorDealt = 0;
+                int leftover = incoming - armorDealt;
+                if (leftover < 0)
+                    leftover = 0;
+                structureDealt = leftover > struck.Structure ? struck.Structure : leftover;
+            }
+            LogAttack(weapon, chance, roll, true, struck, armorDealt, structureDealt);
             if (struck != null)
             {
                 AttackTarget.LastComponentHit = struck;
@@ -1055,6 +1339,7 @@ public class Combatant
             if (random.Next(2) == 0)
                 lateral = -lateral;
             end = AttackTarget.Position + lateral * MissLateral + forward * MissPast;
+            LogAttack(weapon, chance, roll, false, null, 0, 0);
         }
 
         Traces.Add(new WeaponTrace
@@ -1198,6 +1483,16 @@ public class Combatant
         return value;
     }
 
+    // Each PermanentFiringArcBonus step widens or narrows the base bow arc by 10%.
+    public float FiringHalfArc()
+    {
+        int steps = Vessel != null ? Vessel.PermanentFiringArcBonus : 0;
+        float scale = 1f + FiringArcStep * steps;
+        if (scale < 0f)
+            scale = 0f;
+        return WeaponBowArcDegrees * 0.5f * (MathF.PI / 180f) * scale;
+    }
+
     public int CurrentEvasion()
     {
         int value = EvasionModifier;
@@ -1317,6 +1612,9 @@ public class Combatant
                 if (pick == 0)
                 {
                     weapon.Crit();
+                    LogCrit("weapon", weapon.Name, WeaponFill(weapon), part, weapon.CriticalHits + "/" + weapon.SizeClass);
+                    if (weapon.Destroyed)
+                        LogDestroyed("weapon", weapon.Name, WeaponFill(weapon));
                     return;
                 }
                 pick--;
@@ -1333,26 +1631,100 @@ public class Combatant
             {
                 bool wasBroken = module.Broken;
                 module.Crit(this);
-                if (!wasBroken && module.Broken && module.IsCockpitModule())
+                // The component explosion already logged this module. A ship
+                // explosion also owns the pilot, so the cockpit roll stays out.
+                if (!wasBroken && module.Broken && !part.Destroyed)
+                    LogDestroyed("module", module.Name, ModuleFill(module));
+                if (!wasBroken && module.Broken && module.IsCockpitModule() && PendingExplosion != ExplosionRequest.Ship)
                     NoteCockpitDestroyed(random);
                 if (module.Broken && !module.Optional)
-                    Disable(attacker, random, module.IsEngineModule());
+                    Disable(attacker, random, module.IsEngineModule(), LabelOf(module.Name, "Module"), ModuleFill(module), " destroyed");
                 return;
             }
             pick--;
         }
     }
 
-    void DestroyComponent(ShipComponent part, Combatant attacker, Random random)
+    public void EquipmentExplosion(ShipModule module, Random random)
+    {
+        if (module == null)
+            return;
+        ShipComponent part = module.InstalledLocation;
+        if (part == null || part.Destroyed)
+            return;
+
+        bool essential = false;
+        if (part.Modules != null)
+        {
+            for (int i = 0; i < part.Modules.Count; i++)
+            {
+                ShipModule mounted = part.Modules[i];
+                if (mounted != null && !string.IsNullOrEmpty(mounted.EssentialType))
+                {
+                    essential = true;
+                    break;
+                }
+            }
+        }
+
+        if (Log != null)
+        {
+            Log.Write(line =>
+            {
+                line.Add(LabelOf(module.Name, "Module"), ModuleFill(module));
+                line.Yellow(" exploded, destroying " + LabelOf(part.Name, "component") + " on ");
+                AppendName(line, this);
+                line.Yellow(".");
+            });
+        }
+        // Destroy marks the triggering module before OnDestroy runs, so the
+        // component pass would otherwise skip its destroyed line.
+        if (module.Broken)
+            LogDestroyed("module", module.Name, ModuleFill(module));
+
+        if (essential)
+        {
+            InFight = false;
+            // Disable and the cockpit roll would resolve the pilot again.
+            DestroyComponent(part, null, random, true);
+            if (Log != null)
+            {
+                Log.Write(line =>
+                {
+                    AppendName(line, this);
+                    line.Yellow(" exploded.");
+                });
+            }
+            PendingExplosion = ExplosionRequest.Ship;
+            return;
+        }
+
+        DestroyComponent(part, null, random);
+        if (PendingExplosion != ExplosionRequest.Ship)
+            PendingExplosion = ExplosionRequest.Component;
+    }
+
+    void DestroyComponent(ShipComponent part, Combatant attacker, Random random, bool suppressShipLoss = false)
     {
         if (part == null)
             return;
+        bool fresh = !part.Destroyed;
         part.Structure = 0;
         part.Destroyed = true;
+        if (fresh)
+            LogDestroyed("component", part.Name, Color.Yellow);
         if (part.Weapons != null)
         {
             for (int i = 0; i < part.Weapons.Count; i++)
-                part.Weapons[i]?.Destroy();
+            {
+                ShipWeapon weapon = part.Weapons[i];
+                if (weapon == null)
+                    continue;
+                bool wasDestroyed = weapon.Destroyed;
+                weapon.Destroy();
+                if (fresh && !wasDestroyed)
+                    LogDestroyed("weapon", weapon.Name, WeaponFill(weapon));
+            }
         }
 
         bool requiredModule = false;
@@ -1367,6 +1739,8 @@ public class Combatant
                     continue;
                 bool wasBroken = module.Broken;
                 module.Destroy(this);
+                if (fresh && !wasBroken)
+                    LogDestroyed("module", module.Name, ModuleFill(module));
                 if (module.IsEngineModule())
                     engine = true;
                 if (!wasBroken && module.IsCockpitModule())
@@ -1375,10 +1749,10 @@ public class Combatant
                     requiredModule = true;
             }
         }
-        if (cockpit)
+        if (!suppressShipLoss && cockpit)
             NoteCockpitDestroyed(random);
-        if (!IsWing(part) || requiredModule)
-            Disable(attacker, random, engine);
+        if (!suppressShipLoss && (!IsWing(part) || requiredModule))
+            Disable(attacker, random, engine, LabelOf(part.Name, "Component"), Color.Yellow, " destroyed");
     }
 
     void ApplyCarriedDamage()
@@ -1402,7 +1776,7 @@ public class Combatant
             {
                 ShipModule module = part.Modules[m];
                 if (module != null && module.Broken && !module.Optional)
-                    Disable(null, null, false);
+                    Disable(null, null, false, LabelOf(module.Name, "System"), ModuleFill(module), " already destroyed");
             }
         }
     }
@@ -1413,10 +1787,21 @@ public class Combatant
             return;
         _cockpitFateRolled = true;
         int roll = (random.Next() % 100) + 1;
-        if (roll <= 95)
+        if (roll > 95)
+            return;
+        PilotKilled = true;
+        PilotDied = true;
+        if (!InFight && PilotFateKnown && Log != null)
         {
-            PilotKilled = true;
-            PilotDied = true;
+            string fate = PilotFateLabel();
+            if (!string.IsNullOrEmpty(fate))
+            {
+                Log.Write(line =>
+                {
+                    AppendName(line, this);
+                    line.Yellow(" " + fate + ".");
+                });
+            }
         }
     }
 
@@ -1459,7 +1844,7 @@ public class Combatant
         return true;
     }
 
-    void Disable(Combatant attacker, Random random, bool engineCause)
+    void Disable(Combatant attacker, Random random, bool engineCause, string causeName, Color causeColor, string causeTail)
     {
         if (!InFight)
             return;
@@ -1470,6 +1855,9 @@ public class Combatant
                 PilotDied = true;
             PilotFateKnown = true;
         }
+        _disableName = causeName ?? "";
+        _disableNameColor = causeColor;
+        _disableTail = causeTail ?? "";
         InFight = false;
         Order = OrderKind.None;
         AttackTarget = null;
@@ -1478,6 +1866,7 @@ public class Combatant
         StickTargetTimer = 0f;
         if (engineCause)
             ArmEngineExplosion(random);
+        WriteDisableLog();
         if (attacker == null || random == null || !attacker.IsPlayer || attacker.Pilot == null)
             return;
         if (Allegiance != NpcPilot.ALLEGIANCE_HOSTILE)

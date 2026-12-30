@@ -1,7 +1,7 @@
 - Name: "Centerline Cannon"
-  CpuCost: 1
+  CpuCost: 0
   EngCost: 0
-  WepCost: 2
+  WepCost: 4
   CritPips: 2
   Rarity: 10
   Removable: true
@@ -9,4 +9,22 @@
   OnInstall: []
   OnRemove: []
   OnCrit: []
-  OnDestroy: []
+  OnDestroy:
+    - Check Explode
+
+- Name: "Flexible Weapon Mounts"
+  CpuCost: 0
+  EngCost: 0
+  WepCost: 3
+  CritPips: 3
+  Rarity: 5
+  Removable: true
+  Optional: true
+  OnInstall:
+    - Increase Firing Arc
+    - Increase Firing Arc
+  OnRemove: []
+  OnCrit: []
+  OnDestroy:
+    - Decrease Firing Arc
+    - Decrease Firing Arc

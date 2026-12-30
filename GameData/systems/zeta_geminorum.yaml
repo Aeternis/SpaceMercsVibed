@@ -1,0 +1,12 @@
+- Name: Zeta Geminorum
+  Coordinates:
+    - 0.0
+    - 0.0
+    - 0.0
+  Stars: []
+  Planets: []
+  Stations:
+    - ZGA Observatory
+  AsteroidFields: []
+  WreckageFields: []
+  Anomalies: []

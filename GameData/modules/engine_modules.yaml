@@ -3,6 +3,7 @@
   EngCost: 0
   WepCost: 0
   CritPips: 2
+  Rarity: 10
   Removable: false
   Optional: false
   EssentialType: Drive
@@ -18,7 +19,7 @@
   CpuCost: 0
   EngCost: 2
   WepCost: 0
-  CritPips: 2
+  CritPips: 3
   Rarity: 5
   Removable: false
   Optional: false
@@ -38,7 +39,8 @@
   CpuCost: 0
   EngCost: 2 
   WepCost: 0
-  CritPips: 2
+  CritPips: 3
+  Rarity: 5
   Removable: false
   Optional: false
   EssentialType: Drive
@@ -49,6 +51,6 @@
     - Decrease Turn Speed
   OnCrit:
     - Decrease Acceleration
-    - Decrease Top Speed
+    - Check Explode
   OnDestroy: []
   Description: "Reaction drives use chemical propellant to propel the craft more quickly than the more modern gravitic drive, but require refueling."

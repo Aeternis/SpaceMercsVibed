@@ -3,6 +3,7 @@
   EngCost: 0
   WepCost: 0
   CritPips: 1
+  Rarity: 20
   Removable: false
   Optional: false
   EssentialType: Comms
@@ -10,12 +11,14 @@
   OnInstall: []
   OnCrit: []
   OnDestroy: []
+  Description: "A standard civilian-grade small craft communication system. Good communications is required for coordinating strike operations."
 
 - Name: "Hardened Communications Array"
   CpuCost: 0
   EngCost: 0
   WepCost: 0
   CritPips: 2
+  Rarity: 5
   Removable: false
   Optional: false
   EssentialType: Comms
@@ -23,3 +26,4 @@
   OnInstall: []
   OnCrit: []
   OnDestroy: []
+  Description: "A more robust, fault-tolerant small craft communication system. Good communications is required for coordinating strike operations."

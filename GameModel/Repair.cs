@@ -9,7 +9,13 @@ namespace SpaceMercsVibed
         Structure,
         RepairCrits,
         ReplaceWeapon,
-        ReplaceModule
+        ReplaceModule,
+        InstallWeapon,
+        InstallModule,
+        RemoveWeapon,
+        RemoveModule,
+        MoveWeapon,
+        MoveModule
     }
 
     public class RepairTask
@@ -23,6 +29,7 @@ namespace SpaceMercsVibed
         public ShipModule Module;
         public ShipWeapon ReplacementWeapon;
         public ShipModule ReplacementModule;
+        public ShipComponent Destination;
     }
 
     public class RepairOrder
@@ -73,13 +80,13 @@ namespace SpaceMercsVibed
             for (int i = 0; i < Tasks.Count; i++)
             {
                 RepairTask task = Tasks[i];
-                if (task.Kind == RepairKind.ReplaceWeapon)
+                if (ReservesWeapon(task.Kind))
                 {
                     if (task.ReplacementWeapon == null || company.WeaponInventory == null
                         || !company.WeaponInventory.Contains(task.ReplacementWeapon))
                         return false;
                 }
-                else if (task.Kind == RepairKind.ReplaceModule)
+                else if (ReservesModule(task.Kind))
                 {
                     if (task.ReplacementModule == null || company.ModuleInventory == null
                         || !company.ModuleInventory.Contains(task.ReplacementModule))
@@ -90,9 +97,9 @@ namespace SpaceMercsVibed
             for (int i = 0; i < Tasks.Count; i++)
             {
                 RepairTask task = Tasks[i];
-                if (task.Kind == RepairKind.ReplaceWeapon)
+                if (ReservesWeapon(task.Kind))
                     company.WeaponInventory.Remove(task.ReplacementWeapon);
-                else if (task.Kind == RepairKind.ReplaceModule)
+                else if (ReservesModule(task.Kind))
                     company.ModuleInventory.Remove(task.ReplacementModule);
             }
 
@@ -115,10 +122,10 @@ namespace SpaceMercsVibed
             for (int i = 0; i < Tasks.Count; i++)
             {
                 RepairTask task = Tasks[i];
-                if (task.Kind == RepairKind.ReplaceWeapon && task.ReplacementWeapon != null
+                if (ReservesWeapon(task.Kind) && task.ReplacementWeapon != null
                     && company.WeaponInventory != null && !company.WeaponInventory.Contains(task.ReplacementWeapon))
                     company.WeaponInventory.Add(task.ReplacementWeapon);
-                else if (task.Kind == RepairKind.ReplaceModule && task.ReplacementModule != null
+                else if (ReservesModule(task.Kind) && task.ReplacementModule != null
                     && company.ModuleInventory != null && !company.ModuleInventory.Contains(task.ReplacementModule))
                     company.ModuleInventory.Add(task.ReplacementModule);
             }
@@ -137,77 +144,186 @@ namespace SpaceMercsVibed
 
         void Apply(CompanyRecord company)
         {
-            for (int i = 0; i < Tasks.Count; i++)
+            for (int pass = 0; pass < 3; pass++)
             {
-                RepairTask task = Tasks[i];
-                if (task.Component == null)
-                    continue;
-                if (task.Kind == RepairKind.RebuildComponent)
+                for (int i = 0; i < Tasks.Count; i++)
                 {
-                    task.Component.Destroyed = false;
-                    task.Component.Armor = task.Component.MaxArmor;
-                    task.Component.Structure = task.Component.MaxStructure;
-                }
-                else if (task.Kind == RepairKind.Armor && !task.Component.Destroyed)
-                {
-                    task.Component.Armor = task.Component.MaxArmor;
-                }
-                else if (task.Kind == RepairKind.Structure && !task.Component.Destroyed)
-                {
-                    task.Component.Structure = task.Component.MaxStructure;
-                }
-                else if (task.Kind == RepairKind.RepairCrits)
-                {
-                    if (task.Weapon != null && !task.Weapon.Destroyed)
-                        task.Weapon.CriticalHits = 0;
-                    if (task.Module != null && !task.Module.Broken)
-                        task.Module.Repair();
-                }
-                else if (task.Kind == RepairKind.ReplaceWeapon && task.ReplacementWeapon != null)
-                {
-                    ShipComponent part = task.Component;
-                    bool lifted = part != null && part.Weapons != null && task.Weapon != null && part.Weapons.Remove(task.Weapon);
-                    if (lifted)
-                        task.Weapon.Remove();
-                    if (lifted && part.TryMountWeapon(task.ReplacementWeapon))
-                        continue;
-                    if (lifted)
-                    {
-                        part.Weapons.Add(task.Weapon);
-                        task.Weapon.Install(part);
-                    }
-                    ReturnSpare(company, task);
-                }
-                else if (task.Kind == RepairKind.ReplaceModule && task.ReplacementModule != null)
-                {
-                    ShipComponent part = task.Component;
-                    int freed = ShipComponent.CritSlotsOf(task.Module);
-                    int need = ShipComponent.CritSlotsOf(task.ReplacementModule);
-                    bool lifted = part != null && part.Modules != null && task.Module != null
-                        && part.Modules.Contains(task.Module)
-                        && part.CanFitSwap(freed, need)
-                        && (part.PartOf == null || part.PartOf.CanInstallModule(task.ReplacementModule, task.Module))
-                        && part.Modules.Remove(task.Module);
-                    if (!lifted)
-                    {
-                        ReturnSpare(company, task);
-                        continue;
-                    }
-                    task.Module.Remove();
-                    part.Modules.Add(task.ReplacementModule);
-                    task.ReplacementModule.Install(part);
+                    RepairTask task = Tasks[i];
+                    if (pass == 0)
+                        ApplyHull(task);
+                    else if (pass == 1)
+                        ApplyDetach(company, task);
+                    else
+                        ApplyMount(company, task);
                 }
             }
+        }
+
+        static void ApplyHull(RepairTask task)
+        {
+            if (task.Component == null)
+                return;
+            if (task.Kind == RepairKind.RebuildComponent)
+            {
+                task.Component.Destroyed = false;
+                task.Component.Armor = task.Component.MaxArmor;
+                task.Component.Structure = task.Component.MaxStructure;
+            }
+            else if (task.Kind == RepairKind.Armor && !task.Component.Destroyed)
+            {
+                task.Component.Armor = task.Component.MaxArmor;
+            }
+            else if (task.Kind == RepairKind.Structure && !task.Component.Destroyed)
+            {
+                task.Component.Structure = task.Component.MaxStructure;
+            }
+            else if (task.Kind == RepairKind.RepairCrits)
+            {
+                if (task.Weapon != null && !task.Weapon.Destroyed)
+                    task.Weapon.CriticalHits = 0;
+                if (task.Module != null && !task.Module.Broken)
+                    task.Module.Repair();
+            }
+        }
+
+        static void ApplyDetach(CompanyRecord company, RepairTask task)
+        {
+            if (task.Kind == RepairKind.ReplaceWeapon && task.ReplacementWeapon != null)
+            {
+                ShipComponent part = task.Component;
+                bool lifted = part != null && part.Weapons != null && task.Weapon != null && part.Weapons.Remove(task.Weapon);
+                if (lifted)
+                    task.Weapon.Remove();
+                if (lifted && part.TryMountWeapon(task.ReplacementWeapon))
+                    return;
+                if (lifted)
+                {
+                    part.Weapons.Add(task.Weapon);
+                    task.Weapon.Install(part);
+                }
+                ReturnSpare(company, task);
+                return;
+            }
+            if (task.Kind == RepairKind.ReplaceModule && task.ReplacementModule != null)
+            {
+                ShipComponent part = task.Component;
+                int freed = ShipComponent.CritSlotsOf(task.Module);
+                int need = ShipComponent.CritSlotsOf(task.ReplacementModule);
+                bool lifted = part != null && part.Modules != null && task.Module != null
+                    && part.Modules.Contains(task.Module)
+                    && part.CanFitSwap(freed, need)
+                    && (part.PartOf == null || part.PartOf.CanInstallModule(task.ReplacementModule, task.Module))
+                    && part.Modules.Remove(task.Module);
+                if (!lifted)
+                {
+                    ReturnSpare(company, task);
+                    return;
+                }
+                task.Module.Remove();
+                part.Modules.Add(task.ReplacementModule);
+                task.ReplacementModule.Install(part);
+                return;
+            }
+            if (task.Kind == RepairKind.RemoveWeapon || task.Kind == RepairKind.MoveWeapon)
+            {
+                ShipComponent part = task.Component;
+                if (part == null || part.Weapons == null || task.Weapon == null || !part.Weapons.Remove(task.Weapon))
+                    return;
+                task.Weapon.Remove();
+                if (task.Kind == RepairKind.RemoveWeapon && !task.Weapon.Destroyed)
+                    AddWeapon(company, task.Weapon);
+                return;
+            }
+            if (task.Kind == RepairKind.RemoveModule || task.Kind == RepairKind.MoveModule)
+            {
+                ShipComponent part = task.Component;
+                if (part == null || part.Modules == null || task.Module == null || !part.Modules.Remove(task.Module))
+                    return;
+                task.Module.Remove();
+                if (task.Kind == RepairKind.RemoveModule && !task.Module.Broken)
+                    AddModule(company, task.Module);
+            }
+        }
+
+        static void ApplyMount(CompanyRecord company, RepairTask task)
+        {
+            if (task.Kind == RepairKind.MoveWeapon && task.Weapon != null)
+            {
+                ShipComponent dest = task.Destination;
+                if (dest != null && dest.TryMountWeapon(task.Weapon))
+                    return;
+                if (task.Component != null)
+                {
+                    if (task.Component.Weapons == null)
+                        task.Component.Weapons = new List<ShipWeapon>();
+                    task.Component.Weapons.Add(task.Weapon);
+                    task.Weapon.Install(task.Component);
+                }
+                return;
+            }
+            if (task.Kind == RepairKind.MoveModule && task.Module != null)
+            {
+                ShipComponent dest = task.Destination;
+                if (dest != null && dest.TryMountModule(task.Module))
+                    return;
+                if (task.Component != null)
+                {
+                    if (task.Component.Modules == null)
+                        task.Component.Modules = new List<ShipModule>();
+                    task.Component.Modules.Add(task.Module);
+                    task.Module.Install(task.Component);
+                }
+                return;
+            }
+            if (task.Kind == RepairKind.InstallWeapon && task.ReplacementWeapon != null)
+            {
+                if (task.Component != null && task.Component.TryMountWeapon(task.ReplacementWeapon))
+                    return;
+                ReturnSpare(company, task);
+                return;
+            }
+            if (task.Kind == RepairKind.InstallModule && task.ReplacementModule != null)
+            {
+                if (task.Component != null && task.Component.TryMountModule(task.ReplacementModule))
+                    return;
+                ReturnSpare(company, task);
+            }
+        }
+
+        static void AddWeapon(CompanyRecord company, ShipWeapon weapon)
+        {
+            if (company == null || weapon == null || company.WeaponInventory == null)
+                return;
+            if (!company.WeaponInventory.Contains(weapon))
+                company.WeaponInventory.Add(weapon);
+        }
+
+        static void AddModule(CompanyRecord company, ShipModule module)
+        {
+            if (company == null || module == null || company.ModuleInventory == null)
+                return;
+            if (!company.ModuleInventory.Contains(module))
+                company.ModuleInventory.Add(module);
+        }
+
+        static bool ReservesWeapon(RepairKind kind)
+        {
+            return kind == RepairKind.ReplaceWeapon || kind == RepairKind.InstallWeapon;
+        }
+
+        static bool ReservesModule(RepairKind kind)
+        {
+            return kind == RepairKind.ReplaceModule || kind == RepairKind.InstallModule;
         }
 
         static void ReturnSpare(CompanyRecord company, RepairTask task)
         {
             if (company == null || task == null)
                 return;
-            if (task.Kind == RepairKind.ReplaceWeapon && task.ReplacementWeapon != null
+            if (ReservesWeapon(task.Kind) && task.ReplacementWeapon != null
                 && company.WeaponInventory != null && !company.WeaponInventory.Contains(task.ReplacementWeapon))
                 company.WeaponInventory.Add(task.ReplacementWeapon);
-            else if (task.Kind == RepairKind.ReplaceModule && task.ReplacementModule != null
+            else if (ReservesModule(task.Kind) && task.ReplacementModule != null
                 && company.ModuleInventory != null && !company.ModuleInventory.Contains(task.ReplacementModule))
                 company.ModuleInventory.Add(task.ReplacementModule);
         }
@@ -422,7 +538,7 @@ namespace SpaceMercsVibed
             return null;
         }
 
-        static int TierSquared(Ship ship)
+        public static int TierSquared(Ship ship)
         {
             int tier = ship.Tier;
             if (tier < 0)
@@ -431,7 +547,7 @@ namespace SpaceMercsVibed
         }
 
         // numerator / perDay, rounded up. perDay below 1 is treated as 1.
-        static int DaysFor(int numerator, int perDay)
+        public static int DaysFor(int numerator, int perDay)
         {
             if (numerator <= 0)
                 return 0;
