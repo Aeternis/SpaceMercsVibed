@@ -609,6 +609,13 @@ namespace SpaceMercsVibed
                 Restore(drag);
                 return error;
             }
+            string blocked = Working.RemovalBlockReason(match, mounting);
+            if (blocked != null)
+            {
+                AbandonSpawnedModule(spawned, mounting);
+                Restore(drag);
+                return blocked;
+            }
 
             to.Modules.Remove(match);
             DetachModule(match);
@@ -646,6 +653,15 @@ namespace SpaceMercsVibed
             }
             if (drag.Module != null)
             {
+                if (drag.From != null && Working != null)
+                {
+                    string blocked = Working.RemovalBlockReason(drag.Module, null);
+                    if (blocked != null)
+                    {
+                        Restore(drag);
+                        return blocked;
+                    }
+                }
                 SendModuleToInventory(drag.Module);
                 return null;
             }

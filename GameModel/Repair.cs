@@ -213,6 +213,7 @@ namespace SpaceMercsVibed
                     && part.Modules.Contains(task.Module)
                     && part.CanFitSwap(freed, need)
                     && (part.PartOf == null || part.PartOf.CanInstallModule(task.ReplacementModule, task.Module))
+                    && (part.PartOf == null || part.PartOf.RemovalBlockReason(task.Module, task.ReplacementModule) == null)
                     && part.Modules.Remove(task.Module);
                 if (!lifted)
                 {
@@ -237,7 +238,12 @@ namespace SpaceMercsVibed
             if (task.Kind == RepairKind.RemoveModule || task.Kind == RepairKind.MoveModule)
             {
                 ShipComponent part = task.Component;
-                if (part == null || part.Modules == null || task.Module == null || !part.Modules.Remove(task.Module))
+                if (part == null || part.Modules == null || task.Module == null)
+                    return;
+                if (task.Kind == RepairKind.RemoveModule && part.PartOf != null
+                    && part.PartOf.RemovalBlockReason(task.Module, null) != null)
+                    return;
+                if (!part.Modules.Remove(task.Module))
                     return;
                 task.Module.Remove();
                 if (task.Kind == RepairKind.RemoveModule && !task.Module.Broken)

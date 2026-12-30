@@ -1048,6 +1048,75 @@ namespace SpaceMercsVibed
             return null;
         }
 
+        // leaving is the module coming off. arriving is its replacement, or null when it is only being removed.
+        // A dependent that still has another provider, including arriving, does not block the removal.
+        public string RemovalBlockReason(ShipModule leaving, ShipModule arriving)
+        {
+            if (leaving == null || string.IsNullOrWhiteSpace(leaving.Satisfies) || components == null)
+                return null;
+            string value = leaving.Satisfies;
+            var names = new List<string>();
+            for (int i = 0; i < components.Count; i++)
+            {
+                ShipComponent part = components[i];
+                if (part == null || part.Modules == null)
+                    continue;
+                for (int m = 0; m < part.Modules.Count; m++)
+                {
+                    ShipModule other = part.Modules[m];
+                    if (other == null || ReferenceEquals(other, leaving) || ReferenceEquals(other, arriving))
+                        continue;
+                    if (!Requires(other, value) || ProviderRemains(value, leaving, arriving, other))
+                        continue;
+                    string name = string.IsNullOrWhiteSpace(other.Name) ? other.DisplayName() : other.Name;
+                    names.Add(name);
+                }
+            }
+            if (names.Count == 0)
+                return null;
+            if (names.Count == 1)
+                return names[0] + " depends on this module. Remove it first.";
+            string list = names[0];
+            for (int n = 1; n < names.Count - 1; n++)
+                list += ", " + names[n];
+            list += " and " + names[names.Count - 1];
+            return list + " depend on this module. Remove them first.";
+        }
+
+        bool ProviderRemains(string value, ShipModule leaving, ShipModule arriving, ShipModule dependent)
+        {
+            if (arriving != null && !ReferenceEquals(arriving, leaving) && !ReferenceEquals(arriving, dependent)
+                && string.Equals(arriving.Satisfies, value, StringComparison.Ordinal))
+                return true;
+            for (int i = 0; i < components.Count; i++)
+            {
+                ShipComponent part = components[i];
+                if (part == null || part.Modules == null)
+                    continue;
+                for (int m = 0; m < part.Modules.Count; m++)
+                {
+                    ShipModule other = part.Modules[m];
+                    if (other == null || ReferenceEquals(other, leaving) || ReferenceEquals(other, dependent))
+                        continue;
+                    if (string.Equals(other.Satisfies, value, StringComparison.Ordinal))
+                        return true;
+                }
+            }
+            return false;
+        }
+
+        static bool Requires(ShipModule module, string value)
+        {
+            if (module == null || module.Requirements == null)
+                return false;
+            for (int i = 0; i < module.Requirements.Count; i++)
+            {
+                if (string.Equals(module.Requirements[i], value, StringComparison.Ordinal))
+                    return true;
+            }
+            return false;
+        }
+
         bool OtherSatisfies(string value, ShipModule incoming, ShipModule removing)
         {
             return OtherMatch(incoming, removing, value, true);
