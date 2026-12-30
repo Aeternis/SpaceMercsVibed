@@ -158,10 +158,6 @@ namespace SpaceMercsVibed
         {
             switch (button.Kind)
             {
-                case HitKind.Tab:
-                    _focusArea = 0;
-                    _selectedTab = button.Index;
-                    break;
                 case HitKind.Pay:
                     _focusArea = 1;
                     _selectedTab = 0;
@@ -389,8 +385,9 @@ namespace SpaceMercsVibed
             {
                 bool selected = (i == _selectedTab);
                 bool focused = (_focusArea == 0 && selected);
+                bool hovered = _hasHover && _hover.Kind == HitKind.Tab && _hover.Index == i;
 
-                Color color = focused ? Color.Yellow :
+                Color color = (hovered || focused) ? Color.Yellow :
                               selected ? Color.White : Color.Gray;
 
                 string prefix = focused ? "> " : (selected ? "* " : "  ");

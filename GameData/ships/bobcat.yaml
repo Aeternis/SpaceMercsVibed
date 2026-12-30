@@ -24,6 +24,7 @@
     - Railgun-5|4
   DefaultModules:
     - Advanced Sensors|0
+    - Basic Communication Array|0
     - Crew Cabin|1
     - Compact Gravitic Drive|2
     - Extended ECM Suite|1
@@ -55,6 +56,7 @@
     - Railgun-5|4
   DefaultModules:
     - Advanced Sensors|0
+    - Basic Communication Array|0
     - Crew Cabin|1
     - Compact Gravitic Drive|2
     - Extended ECM Suite|0

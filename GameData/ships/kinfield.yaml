@@ -22,6 +22,7 @@
     - Target Painter|1
   DefaultModules:
     - Basic Sensors|1
+    - Basic Communication Array|1
     - Standard Cockpit|0
     - Compact Gravitic Drive|5
     - IFF Jammer|0
@@ -51,6 +52,7 @@
     - Target Painter|1
   DefaultModules:
     - Basic Sensors|1
+    - Basic Communication Array|1
     - Standard Cockpit|0
     - Compact Gravitic Drive|5
     - IFF Jammer|0

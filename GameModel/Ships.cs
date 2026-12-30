@@ -51,6 +51,82 @@ namespace SpaceMercsVibed
                 Weapons.Add(w);
             }
         }
+
+        public static int CritSlotsOf(ShipWeapon weapon)
+        {
+            if (weapon == null || weapon.SizeClass < 0)
+                return 0;
+            return weapon.SizeClass;
+        }
+
+        public static int CritSlotsOf(ShipModule module)
+        {
+            if (module == null || module.CritPips < 0)
+                return 0;
+            return module.CritPips;
+        }
+
+        public int UsedSlots()
+        {
+            int used = 0;
+            if (Weapons != null)
+            {
+                for (int i = 0; i < Weapons.Count; i++)
+                    used += CritSlotsOf(Weapons[i]);
+            }
+            if (Modules != null)
+            {
+                for (int i = 0; i < Modules.Count; i++)
+                    used += CritSlotsOf(Modules[i]);
+            }
+            return used;
+        }
+
+        public bool CanAccept(int critSlots)
+        {
+            if (critSlots < 0)
+                critSlots = 0;
+            return UsedSlots() + critSlots <= Slots;
+        }
+
+        // removedSlots is gear about to leave; addedSlots is the part that would take its place.
+        public bool CanFitSwap(int removedSlots, int addedSlots)
+        {
+            if (removedSlots < 0)
+                removedSlots = 0;
+            if (addedSlots < 0)
+                addedSlots = 0;
+            int used = UsedSlots() - removedSlots;
+            if (used < 0)
+                used = 0;
+            return used + addedSlots <= Slots;
+        }
+
+        public bool TryMountWeapon(ShipWeapon weapon)
+        {
+            if (weapon == null || !CanAccept(CritSlotsOf(weapon)))
+                return false;
+            if (PartOf != null && PartOf.WeaponPower < weapon.WepPowerCost())
+                return false;
+            if (Weapons == null)
+                Weapons = new List<ShipWeapon>();
+            Weapons.Add(weapon);
+            weapon.Install(this);
+            return true;
+        }
+
+        public bool TryMountModule(ShipModule module)
+        {
+            if (module == null || !CanAccept(CritSlotsOf(module)))
+                return false;
+            if (PartOf != null && !PartOf.CanInstallModule(module, null))
+                return false;
+            if (Modules == null)
+                Modules = new List<ShipModule>();
+            Modules.Add(module);
+            module.Install(this);
+            return true;
+        }
     }
     public class HullType
     {
@@ -114,8 +190,8 @@ namespace SpaceMercsVibed
                     componentConfig.Add(new ShipComponent("Starboard Bow", slots));
                     componentConfig.Add(new ShipComponent("Port Wing", slots));
                     componentConfig.Add(new ShipComponent("Starboard Wing", slots));
-                    componentConfig.Add(new ShipComponent("Main Hull", slots));
-                    componentConfig.Add(new ShipComponent("Stern Hull", slots));
+                    componentConfig.Add(new ShipComponent("Center Hull", slots));
+                    componentConfig.Add(new ShipComponent("Aft Hull", slots));
                     break;
                 default:
                     componentConfig.Add(new ShipComponent("Hull", slots));
@@ -140,9 +216,10 @@ namespace SpaceMercsVibed
     {
         public String Name;
         public ShipComponent InstalledLocation = null;
-        int CpuCost = 0;
-        int EngCost = 0;
-        int WepCost = 0;
+        public int CpuCost = 0;
+        public int EngCost = 0;
+        public int WepCost = 0;
+        public int Tier = 1;
         public int CritPips = 1;
         public int CriticalHits = 0;
         public int Rarity = 0;
@@ -150,11 +227,13 @@ namespace SpaceMercsVibed
         public bool Optional = false;
         public bool Broken = false;
         public string Description = "";
-        List<string> Tags = new();
+        public List<string> Tags = new();
+        bool _tagsOnShip;
         public List<string> OnInstall = new();
         public List<string> OnRemove = new();
         public List<string> OnCrit = new();
         public List<string> OnDestroy = new();
+        public string EssentialType = "";
 
 
         public static Dictionary<string, ShipModule> AllShipModules = new Dictionary<string, ShipModule>();
@@ -177,6 +256,7 @@ namespace SpaceMercsVibed
             sm.CpuCost = this.CpuCost;
             sm.EngCost = this.EngCost;
             sm.WepCost = this.WepCost;
+            sm.Tier = this.Tier;
             sm.Rarity = this.Rarity;
             sm.Description = this.Description;
             sm.Tags = CopyNames(this.Tags);
@@ -194,13 +274,72 @@ namespace SpaceMercsVibed
             return new List<string>(source);
         }
 
+        public bool IsEngineModule()
+        {
+            return Name != null && Name.Contains("Drive");
+        }
+
+        public bool IsCockpitModule()
+        {
+            return Name != null && (Name.Contains("Cockpit") || Name.Contains("Cabin"));
+        }
+
+        public bool DrawsPower()
+        {
+            if (Optional)
+                return true;
+            return PowerCost(CpuCost) + PowerCost(EngCost) + PowerCost(WepCost) > 0;
+        }
+
+        public static int PowerCost(int cost)
+        {
+            return cost < 0 ? 0 : cost;
+        }
+
+        public int ModuleTier()
+        {
+            return Tier < 1 ? 1 : Tier;
+        }
+
+        bool _powerSpent;
+
+        void SpendPower()
+        {
+            if (_powerSpent || !DrawsPower())
+                return;
+            Ship ship = InstalledLocation != null ? InstalledLocation.PartOf : null;
+            if (ship == null)
+                return;
+            ship.ComputerPower -= PowerCost(CpuCost);
+            ship.EnginePower -= PowerCost(EngCost);
+            ship.WeaponPower -= PowerCost(WepCost);
+            _powerSpent = true;
+        }
+
+        void RefundPower()
+        {
+            if (!_powerSpent)
+                return;
+            Ship ship = InstalledLocation != null ? InstalledLocation.PartOf : null;
+            _powerSpent = false;
+            if (ship == null)
+                return;
+            ship.ComputerPower += PowerCost(CpuCost);
+            ship.EnginePower += PowerCost(EngCost);
+            ship.WeaponPower += PowerCost(WepCost);
+        }
+
         public void Install(ShipComponent sc)
         {
             this.InstalledLocation = sc;
+            ContributeTags();
             ApplyEffects(OnInstall, null, true);
+            SpendPower();
         }
         public void Remove()
         {
+            RefundPower();
+            RetractTags();
             ApplyEffects(OnRemove, null, false);
             this.InstalledLocation = null;
         }
@@ -218,6 +357,7 @@ namespace SpaceMercsVibed
         {
             if (Broken)
                 return;
+            RetractTags();
             int slots = CritPips < 0 ? 0 : CritPips;
             if (CriticalHits < slots)
                 CriticalHits = slots;
@@ -266,12 +406,43 @@ namespace SpaceMercsVibed
                 OnRemove.Add(inverse);
             }
         }
+
+        void ContributeTags()
+        {
+            if (_tagsOnShip || Tags == null)
+                return;
+            Ship ship = InstalledLocation != null ? InstalledLocation.PartOf : null;
+            if (ship == null)
+                return;
+            for (int i = 0; i < Tags.Count; i++)
+                ship.AddEffectTag(Tags[i]);
+            _tagsOnShip = true;
+        }
+
+        void RetractTags()
+        {
+            if (!_tagsOnShip)
+                return;
+            Ship ship = InstalledLocation != null ? InstalledLocation.PartOf : null;
+            _tagsOnShip = false;
+            if (ship == null || Tags == null)
+                return;
+            for (int i = 0; i < Tags.Count; i++)
+                ship.RemoveEffectTag(Tags[i]);
+        }
+
         public String DisplayName()
         {
-            if(this.CriticalHits != 0)
+            if (this.CriticalHits >= this.CritPips)
             {
-                return "[!] "+this.Name+" CRIT: "+this.CriticalHits+"/"+this.CritPips;
-            }else {
+                return "[!] "+this.Name+" [DESTROYED]";
+            }
+            else if(this.CriticalHits != 0)
+            {
+                return "[!] "+this.Name+" [CRIT: "+this.CriticalHits+"/"+this.CritPips+"]";
+            }
+            else
+            {
                 return this.Name;
             }
         }
@@ -304,6 +475,7 @@ namespace SpaceMercsVibed
         public List<string> EffectStrings;
         public List<Action<Combatant>> WeaponEffects;
         public List<string> Tags;
+        public ShipComponent InstalledLocation;
 
         public static Dictionary<string, ShipWeapon> AllWeapons = new();
 
@@ -328,12 +500,54 @@ namespace SpaceMercsVibed
             cl.SizeClass = this.SizeClass;
             cl.Cooldown = this.Cooldown;
             cl.Tags = new List<string>();
+            if (this.Tags != null)
+            {
+                for (int i = 0; i < this.Tags.Count; i++)
+                {
+                    if (this.Tags[i] != null)
+                        cl.Tags.Add(this.Tags[i]);
+                }
+            }
             cl.Description = this.Description;
             cl.EffectStrings = new List<string>(this.EffectStrings);
             cl.WeaponEffects = new List<Action<Combatant>>(this.WeaponEffects);
 
             return cl;
         }
+
+        // Derived from size. A size 2 weapon draws 4 WEP.
+        public int WepPowerCost()
+        {
+            int size = SizeClass < 0 ? 0 : SizeClass;
+            return size * 2;
+        }
+
+        bool _powerSpent;
+
+        public void Install(ShipComponent part)
+        {
+            InstalledLocation = part;
+            if (_powerSpent)
+                return;
+            Ship ship = part != null ? part.PartOf : null;
+            if (ship == null)
+                return;
+            ship.WeaponPower -= WepPowerCost();
+            _powerSpent = true;
+        }
+
+        public void Remove()
+        {
+            if (_powerSpent)
+            {
+                Ship ship = InstalledLocation != null ? InstalledLocation.PartOf : null;
+                _powerSpent = false;
+                if (ship != null)
+                    ship.WeaponPower += WepPowerCost();
+            }
+            InstalledLocation = null;
+        }
+
         public String DisplayName()
         {
             String ammoStr = "";
@@ -341,7 +555,16 @@ namespace SpaceMercsVibed
             {
                 ammoStr = "["+this.Ammunition+"/"+this.Ammunition+"]";
             }
-            return this.Name + ammoStr + " - Size " + this.SizeClass;
+            if(this.Destroyed)
+            {
+                return "[!] "+ this.Name + ammoStr + " - Size " + this.SizeClass + "[DESTROYED]";
+            }
+            if(this.CriticalHits>0)
+            {
+                return "[!] "+ this.Name + ammoStr + " - Size " + this.SizeClass + "[CRITS: "+this.CriticalHits+"/"+this.SizeClass+"]";
+            } else {
+                return this.Name + ammoStr + " - Size " + this.SizeClass;
+            }
         }
 
         public void Crit()
@@ -470,6 +693,35 @@ namespace SpaceMercsVibed
         public Dictionary<ShipWeaponType, double> Resistances = new Dictionary<ShipWeaponType, double>();
         public List<ShipComponent> components;
         public HullType ShipClass = null;
+        public List<string> EffectTags = new();
+
+        public bool HasEffectTag(string tag)
+        {
+            if (tag == null || EffectTags == null)
+                return false;
+            for (int i = 0; i < EffectTags.Count; i++)
+            {
+                if (EffectTags[i] == tag)
+                    return true;
+            }
+            return false;
+        }
+
+        public void AddEffectTag(string tag)
+        {
+            if (string.IsNullOrEmpty(tag))
+                return;
+            if (EffectTags == null)
+                EffectTags = new List<string>();
+            EffectTags.Add(tag);
+        }
+
+        public void RemoveEffectTag(string tag)
+        {
+            if (tag == null || EffectTags == null)
+                return;
+            EffectTags.Remove(tag);
+        }
         public List<ShipWeapon> AvailableWeapons()
         {
             List<ShipWeapon> weapons = new();
@@ -486,6 +738,176 @@ namespace SpaceMercsVibed
         {
             return this.Symbol + " " + this.Name + " " + this.Identifier;
         }
+
+        // A destroyed component, or a destroyed module that is not optional, grounds the ship.
+        public bool IsFlightCapable()
+        {
+            if (components == null)
+                return true;
+            for (int i = 0; i < components.Count; i++)
+            {
+                ShipComponent part = components[i];
+                if (part == null)
+                    continue;
+                if (part.Destroyed || (part.MaxStructure > 0 && part.Structure <= 0))
+                    return false;
+                if (part.Modules == null)
+                    continue;
+                for (int m = 0; m < part.Modules.Count; m++)
+                {
+                    ShipModule module = part.Modules[m];
+                    if (module != null && module.Broken && !module.Optional)
+                        return false;
+                }
+            }
+            return true;
+        }
+
+        // Armor, structure, crits, or a broken optional system. A grounded ship is also worn.
+        public bool HasWearDamage()
+        {
+            if (components == null)
+                return false;
+            for (int i = 0; i < components.Count; i++)
+            {
+                ShipComponent part = components[i];
+                if (part == null)
+                    continue;
+                if (part.MaxArmor > 0 && part.Armor < part.MaxArmor)
+                    return true;
+                if (part.MaxStructure > 0 && part.Structure < part.MaxStructure)
+                    return true;
+                if (part.Modules != null)
+                {
+                    for (int m = 0; m < part.Modules.Count; m++)
+                    {
+                        ShipModule module = part.Modules[m];
+                        if (module != null && (module.Broken || module.CriticalHits > 0))
+                            return true;
+                    }
+                }
+                if (part.Weapons == null)
+                    continue;
+                for (int w = 0; w < part.Weapons.Count; w++)
+                {
+                    ShipWeapon weapon = part.Weapons[w];
+                    if (weapon != null && (weapon.Destroyed || weapon.CriticalHits > 0))
+                        return true;
+                }
+            }
+            return false;
+        }
+
+        void MountDefaultWeapon(int componentIndex, ShipWeapon weapon)
+        {
+            ShipComponent part = components[componentIndex];
+            if (!part.TryMountWeapon(weapon))
+                throw new InvalidOperationException(Identifier + " cannot mount " + weapon.Name + " on " + part.Name + " (" + WeaponRejectReason(part, weapon) + ").");
+        }
+
+        string WeaponRejectReason(ShipComponent part, ShipWeapon weapon)
+        {
+            if (part != null && !part.CanAccept(ShipComponent.CritSlotsOf(weapon)))
+                return "not enough slots";
+            if (weapon != null && WeaponPower < weapon.WepPowerCost())
+                return "power pool";
+            return "cannot mount";
+        }
+
+        void MountDefaultModule(int componentIndex, ShipModule module)
+        {
+            ShipComponent part = components[componentIndex];
+            if (!part.TryMountModule(module))
+                throw new InvalidOperationException(Identifier + " cannot mount " + module.Name + " on " + part.Name + " (" + ModuleRejectReason(part, module) + ").");
+        }
+
+        string ModuleRejectReason(ShipComponent part, ShipModule module)
+        {
+            if (part != null && !part.CanAccept(ShipComponent.CritSlotsOf(module)))
+                return "not enough slots";
+            if (!HasTierRoom(module, null))
+                return "tier limit";
+            if (!HasPowerFor(module, null))
+                return "power pool";
+            return "cannot mount";
+        }
+
+        // Optional modules of this tier already on the ship. removing is about to leave.
+        public int OptionalTierCount(int tier, ShipModule removing)
+        {
+            if (tier < 1)
+                tier = 1;
+            int count = 0;
+            if (components == null)
+                return 0;
+            for (int i = 0; i < components.Count; i++)
+            {
+                ShipComponent part = components[i];
+                if (part == null || part.Modules == null)
+                    continue;
+                for (int m = 0; m < part.Modules.Count; m++)
+                {
+                    ShipModule module = part.Modules[m];
+                    if (module == null || !module.Optional || module.ModuleTier() != tier)
+                        continue;
+                    if (removing != null && ReferenceEquals(module, removing))
+                        continue;
+                    count++;
+                }
+            }
+            return count;
+        }
+
+        public int OptionalTierCap(int tier)
+        {
+            int shipTier = Tier < 1 ? 1 : Tier;
+            if (tier <= 1)
+                return 2 * shipTier + 3;
+            if (tier > shipTier)
+                return 0;
+            return 3;
+        }
+
+        public bool HasTierRoom(ShipModule module, ShipModule removing)
+        {
+            if (module == null)
+                return false;
+            int tier = module.ModuleTier();
+            int shipTier = Tier < 1 ? 1 : Tier;
+            if (tier > shipTier)
+                return false;
+            if (!module.Optional)
+                return true;
+            return OptionalTierCount(tier, removing) < OptionalTierCap(tier);
+        }
+
+        public bool HasPowerFor(ShipModule module, ShipModule removing)
+        {
+            if (module == null)
+                return false;
+            int cpu = ComputerPower;
+            int eng = EnginePower;
+            int wep = WeaponPower;
+            if (removing != null && removing.DrawsPower())
+            {
+                cpu += ShipModule.PowerCost(removing.CpuCost);
+                eng += ShipModule.PowerCost(removing.EngCost);
+                wep += ShipModule.PowerCost(removing.WepCost);
+            }
+            if (module.DrawsPower())
+            {
+                cpu -= ShipModule.PowerCost(module.CpuCost);
+                eng -= ShipModule.PowerCost(module.EngCost);
+                wep -= ShipModule.PowerCost(module.WepCost);
+            }
+            return cpu >= 0 && eng >= 0 && wep >= 0;
+        }
+
+        public bool CanInstallModule(ShipModule module, ShipModule removing)
+        {
+            return HasTierRoom(module, removing) && HasPowerFor(module, removing);
+        }
+
         public Ship(string identifier, string name, int armor, int structure, ShipType shipclass, int cpu, int eng, int wep, int upkeep)
         {
             Identifier = identifier;
@@ -530,7 +952,7 @@ namespace SpaceMercsVibed
                 componentIndex = Int32.Parse(weaponConfig[1]);
 
                 ShipWeapon w = ShipWeapon.AllWeapons[weaponConfig[0]].Clone();
-                components[componentIndex].Weapons.Add(w);
+                MountDefaultWeapon(componentIndex, w);
             }
             foreach(String mod in shipclass.DefaultModules)
             {
@@ -539,8 +961,7 @@ namespace SpaceMercsVibed
                 componentIndex = Int32.Parse(moduleConfig[1]);
 
                 ShipModule m = ShipModule.AllShipModules[moduleConfig[0]].Clone();
-                components[componentIndex].Modules.Add(m);
-                m.Install(components[componentIndex]);
+                MountDefaultModule(componentIndex, m);
             }
 
         }
@@ -556,6 +977,8 @@ namespace SpaceMercsVibed
             MaxEnginePower=EnginePower;
             MaxWeaponPower=WeaponPower;
             Upkeep=s.Upkeep;
+            Tier = s.Tier;
+            Symbol = s.HullType != null ? s.HullType.Symbol : '?';
             components = new();
             Resistances = new();
             this.Acceleration = s.Acceleration;
@@ -586,7 +1009,7 @@ namespace SpaceMercsVibed
                 componentIndex = Int32.Parse(weaponConfig[1]);
 
                 ShipWeapon w = ShipWeapon.AllWeapons[weaponConfig[0]].Clone();
-                components[componentIndex].Weapons.Add(w);
+                MountDefaultWeapon(componentIndex, w);
             }
             foreach(String mod in s.DefaultModules)
             {
@@ -595,8 +1018,7 @@ namespace SpaceMercsVibed
                 componentIndex = Int32.Parse(moduleConfig[1]);
 
                 ShipModule m = ShipModule.AllShipModules[moduleConfig[0]].Clone();
-                components[componentIndex].Modules.Add(m);
-                m.Install(components[componentIndex]);
+                MountDefaultModule(componentIndex, m);
             }
         }
     }

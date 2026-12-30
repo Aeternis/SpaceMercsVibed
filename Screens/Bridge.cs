@@ -69,9 +69,9 @@ namespace SpaceMercsVibed
             _prevMouse = Mouse.GetState();
 
             if (_game.Company.HasActiveEvent)
-                _selectedTab = 2;   // jump straight to Events
+                _selectedTab = TAB_EVENT;
             else if (!IsTabUnlocked(_selectedTab))
-                _selectedTab = 1;   // fallback to Communications
+                _selectedTab = 1;
         }
 
         public void Unload() { }
@@ -139,7 +139,7 @@ namespace SpaceMercsVibed
                     MoveTab(1);
 
                 // When moving onto the Event tab
-                if (_selectedTab == 2)
+                if (_selectedTab == TAB_EVENT)
                     _eventChoiceIndex = 0;
             }
             else if (_selectedTab == TAB_COMMUNICATIONS)
@@ -195,11 +195,6 @@ namespace SpaceMercsVibed
         {
             switch (button.Kind)
             {
-                case ButtonKind.Tab:
-                    _focusArea = 0;
-                    if (IsTabUnlocked(button.Index))
-                        _selectedTab = button.Index;
-                    break;
                 case ButtonKind.Message:
                 case ButtonKind.Channel:
                     _focusArea = 1;
@@ -221,7 +216,10 @@ namespace SpaceMercsVibed
                     break;
                 case ButtonKind.Tab:
                     if (IsTabUnlocked(button.Index))
+                    {
+                        _focusArea = 0;
                         _selectedTab = button.Index;
+                    }
                     break;
                 case ButtonKind.Message:
                     _focusArea = 1;
@@ -459,7 +457,7 @@ namespace SpaceMercsVibed
                 Color color;
                 if (!unlocked)
                     color = hovered ? Color.Gray : Color.DarkGray;
-                else if (focused)
+                else if (hovered || focused)
                     color = Color.Yellow;
                 else if (selected)
                     color = Color.White;

@@ -24,6 +24,13 @@ namespace SpaceMercsVibed
         bool _resultsPending;
         bool _resultsReady;
         float _resultsTimer;
+        int _explodedPlayers;
+        int _explodedHostiles;
+        int _explodedHostileTiers;
+        readonly List<Pilot> _squadPilots = new();
+        int _salvageIndex;
+        readonly List<ExplosionBurst> _bursts = new();
+        readonly List<SalvageRow> _salvage = new();
         float _statusWave;
         bool _dragArmed;
         bool _dragging;
@@ -33,6 +40,7 @@ namespace SpaceMercsVibed
         Texture2D _chevron;
         Texture2D _ring;
         Texture2D _shieldOutline;
+        readonly ShipSchematicView _schematic = new();
 
         public CombatScreen(SpaceMercsGame game, SpriteFont[] fonts)
         {
@@ -61,6 +69,7 @@ namespace SpaceMercsVibed
 
         public void Unload()
         {
+            _schematic.DisposeChevron();
             _pixel?.Dispose();
             _chevron?.Dispose();
             _ring?.Dispose();
@@ -81,14 +90,32 @@ namespace SpaceMercsVibed
 
             KeyboardState keyboard = Keyboard.GetState();
             MouseState mouse = Mouse.GetState();
+            float frameDt = MathF.Min((float)gameTime.ElapsedGameTime.TotalSeconds, 0.05f);
+            for (int i = 0; i < _units.Count; i++)
+                _units[i].TickBehaviorCaption(frameDt);
 
             if (_resultsReady)
             {
+                Rectangle panel = ResultsPanel(_game.GraphicsDevice.Viewport);
+                BuildSalvage(panel);
                 bool clicked = mouse.LeftButton == ButtonState.Pressed
-                    && _prevMouse.LeftButton == ButtonState.Released
-                    && ContinueBounds().Contains(mouse.Position);
-                if (clicked || IsPressed(keyboard, Keys.Enter) || IsPressed(keyboard, Keys.Escape))
+                    && _prevMouse.LeftButton == ButtonState.Released;
+                if (clicked)
                 {
+                    for (int i = 0; i < _salvage.Count; i++)
+                    {
+                        if (_salvage[i].Affordable && _salvage[i].Bounds.Contains(mouse.Position))
+                            _salvageIndex = i;
+                    }
+                }
+                if (IsPressed(keyboard, Keys.Up) || IsPressed(keyboard, Keys.W))
+                    StepSalvage(-1);
+                if (IsPressed(keyboard, Keys.Down) || IsPressed(keyboard, Keys.S))
+                    StepSalvage(1);
+                bool continueClick = clicked && ContinueBounds().Contains(mouse.Position);
+                if (continueClick || IsPressed(keyboard, Keys.Enter) || IsPressed(keyboard, Keys.Escape))
+                {
+                    CommitSalvage();
                     EndCombat();
                     return;
                 }
@@ -114,8 +141,17 @@ namespace SpaceMercsVibed
                 return;
             }
 
-            UpdateSelection(mouse, menu);
-            UpdateOrders(mouse, menu);
+            Viewport combatView = _game.GraphicsDevice.Viewport;
+            bool schematicShown = TryCompactLayout(combatView, null, out Rectangle schematicPanel, out _, out _, out _);
+            bool overSchematic = schematicShown && schematicPanel.Contains(mouse.Position);
+            UpdateSelection(mouse, menu, overSchematic);
+            UpdateOrders(mouse, menu, overSchematic);
+            if (schematicShown)
+                _schematic.UpdateTip(gameTime, mouse);
+            else
+                _schematic.Hide();
+            if (IsPressed(keyboard, Keys.B))
+                CycleSelectedBehavior();
 
             if (!_paused)
             {
@@ -135,6 +171,8 @@ namespace SpaceMercsVibed
                     for (int i = 0; i < _units.Count; i++)
                         _units[i].UpdateWeapons(dt, random);
                 }
+                ApplyPilotDeaths();
+                TickExplosions(dt);
 
                 if (!_resultsPending && FightOver())
                 {
@@ -177,6 +215,8 @@ namespace SpaceMercsVibed
             }
 
             DrawDamageFloats(spriteBatch);
+            DrawBehaviorCaptions(spriteBatch);
+            DrawBursts(spriteBatch);
 
             for (int i = 0; i < _selected.Count; i++)
             {
@@ -219,8 +259,10 @@ namespace SpaceMercsVibed
             }
 
             spriteBatch.DrawString(_fonts[1],
-                "Left-click select   |   Drag box-selects your squadron   |   Right-click move   |   Right-click enemy to intercept   |   Space pause",
+                "Left-click select   |   Drag box-selects your squadron   |   Right-click move or intercept   |   B behavior   |   Space pause",
                 new Vector2(40, viewport.Height - 28), Color.DarkGray, 0f, Vector2.Zero, 0.8f, SpriteEffects.None, 0f);
+
+            DrawCompactSchematic(spriteBatch, viewport);
 
             if (_resultsReady)
                 DrawResults(spriteBatch, viewport);
@@ -255,6 +297,9 @@ namespace SpaceMercsVibed
                 int column = i % 3;
                 int row = i / 3;
                 Vector2 position = new Vector2(88 + column * 48, 120 + row * 48);
+                Pilot pilot = encounter.squadron[i].Pilot;
+                if (pilot != null)
+                    _squadPilots.Add(pilot);
                 _units.Add(Combatant.FromPlayer(encounter.squadron[i], position, HeadingToward(position, center)));
             }
 
@@ -300,13 +345,13 @@ namespace SpaceMercsVibed
             }
         }
 
-        void UpdateSelection(MouseState mouse, Rectangle menu)
+        void UpdateSelection(MouseState mouse, Rectangle menu, bool blocked)
         {
             bool leftDown = mouse.LeftButton == ButtonState.Pressed;
             bool leftPressed = leftDown && _prevMouse.LeftButton == ButtonState.Released;
             bool leftReleased = mouse.LeftButton == ButtonState.Released && _prevMouse.LeftButton == ButtonState.Pressed;
 
-            if (leftPressed && !menu.Contains(mouse.Position))
+            if (leftPressed && !menu.Contains(mouse.Position) && !blocked)
             {
                 _dragStart = mouse.Position;
                 _dragArmed = true;
@@ -326,7 +371,7 @@ namespace SpaceMercsVibed
 
             if (_dragging)
                 BoxSelect(FromPoints(_dragStart, mouse.Position));
-            else if (!menu.Contains(mouse.Position))
+            else if (!menu.Contains(mouse.Position) && !blocked)
                 ClickSelect(mouse.Position);
 
             _dragArmed = false;
@@ -357,11 +402,40 @@ namespace SpaceMercsVibed
             }
         }
 
-        void UpdateOrders(MouseState mouse, Rectangle menu)
+        void CycleSelectedBehavior()
+        {
+            if (_selected.Count != 1)
+                return;
+            Combatant unit = _selected[0];
+            if (!unit.IsPlayer || unit.Pilot == null)
+                return;
+            unit.Behavior = unit.Pilot.NextBehavior(unit.Behavior);
+            unit.ShowBehaviorCaption();
+        }
+
+        void DrawBehaviorCaptions(SpriteBatch spriteBatch)
+        {
+            for (int i = 0; i < _units.Count; i++)
+            {
+                Combatant unit = _units[i];
+                if (unit.BehaviorCaptionTimer <= 0f || string.IsNullOrEmpty(unit.BehaviorCaption))
+                    continue;
+                float alpha = unit.BehaviorCaptionTimer / 0.4f;
+                if (alpha > 1f)
+                    alpha = 1f;
+                if (alpha < 0f)
+                    alpha = 0f;
+                Vector2 size = _fonts[0].MeasureString(unit.BehaviorCaption);
+                Vector2 position = new Vector2(unit.Position.X - size.X * 0.5f, unit.Position.Y - 72f);
+                spriteBatch.DrawString(_fonts[0], unit.BehaviorCaption, position, Color.Gold * alpha);
+            }
+        }
+
+        void UpdateOrders(MouseState mouse, Rectangle menu, bool blocked)
         {
             bool rightPressed = mouse.RightButton == ButtonState.Pressed
                 && _prevMouse.RightButton == ButtonState.Released;
-            if (!rightPressed || menu.Contains(mouse.Position))
+            if (!rightPressed || menu.Contains(mouse.Position) || blocked)
                 return;
 
             List<Combatant> squadron = new();
@@ -438,8 +512,59 @@ namespace SpaceMercsVibed
 
         void EndCombat()
         {
+            AwardCombatExperience();
             _game.Company.ActiveEncounter = null;
             _game.ChangeScreen(new OperationsScreen(_game, _fonts));
+        }
+
+        // 20 XP per tier of hostiles put out of the fight, for each pilot from this battle who lived.
+        void AwardCombatExperience()
+        {
+            CompanyRecord company = _game.Company;
+            if (company?.Pilots == null)
+                return;
+
+            int tiers = _explodedHostileTiers;
+            for (int i = 0; i < _units.Count; i++)
+            {
+                Combatant unit = _units[i];
+                if (unit.Allegiance != NpcPilot.ALLEGIANCE_HOSTILE || unit.InFight)
+                    continue;
+                tiers += ShipTier(unit);
+            }
+
+            int xp = 20 * tiers;
+            Random random = company.Generator?.seed;
+            for (int i = 0; i < _squadPilots.Count; i++)
+            {
+                Pilot pilot = _squadPilots[i];
+                if (pilot == null || !company.Pilots.Contains(pilot))
+                    continue;
+                if (xp > 0)
+                    pilot.Experience += xp;
+                if (pilot.TryUnlockAdvanced(random))
+                    ShowUnlockedBehavior(pilot);
+            }
+        }
+
+        void ShowUnlockedBehavior(Pilot pilot)
+        {
+            for (int i = 0; i < _units.Count; i++)
+            {
+                Combatant unit = _units[i];
+                if (unit.Pilot != pilot)
+                    continue;
+                unit.Behavior = pilot.DefaultBehavior;
+                unit.ShowBehaviorCaption();
+                return;
+            }
+        }
+
+        static int ShipTier(Combatant unit)
+        {
+            if (unit?.Vessel == null || unit.Vessel.Tier < 0)
+                return 0;
+            return unit.Vessel.Tier;
         }
 
         void DrawShip(SpriteBatch spriteBatch, Combatant unit)
@@ -506,15 +631,129 @@ namespace SpaceMercsVibed
             }
         }
 
+        void ApplyPilotDeaths()
+        {
+            CompanyRecord company = _game.Company;
+            if (company == null)
+                return;
+            for (int i = 0; i < _units.Count; i++)
+            {
+                Combatant unit = _units[i];
+                if (!unit.ConsumePilotKilled())
+                    continue;
+                // Off the mission for every later fight. The hull stays in the hangar.
+                RemoveDeployedShip(company, unit.Vessel);
+                if (unit.Pilot == null)
+                    continue;
+                company.Pilots?.Remove(unit.Pilot);
+                company.DeployedPilots?.Remove(unit.Pilot);
+            }
+        }
+
+        void TickExplosions(float dt)
+        {
+            for (int i = _bursts.Count - 1; i >= 0; i--)
+            {
+                _bursts[i].Remaining -= dt;
+                if (_bursts[i].Remaining <= 0f)
+                    _bursts.RemoveAt(i);
+            }
+            for (int i = _units.Count - 1; i >= 0; i--)
+            {
+                Combatant unit = _units[i];
+                if (!unit.TickEngineExplosion(dt))
+                    continue;
+                Explode(unit);
+            }
+        }
+
+        void Explode(Combatant unit)
+        {
+            _bursts.Add(new ExplosionBurst
+            {
+                Position = unit.Position,
+                Remaining = ExplosionBurst.Lifetime
+            });
+            if (unit.IsPlayer)
+            {
+                _explodedPlayers++;
+                DestroyPlayerShip(unit);
+            }
+            else if (unit.Allegiance == NpcPilot.ALLEGIANCE_HOSTILE)
+            {
+                _explodedHostiles++;
+                _explodedHostileTiers += ShipTier(unit);
+            }
+            for (int i = 0; i < _units.Count; i++)
+            {
+                if (_units[i].AttackTarget == unit)
+                    _units[i].AttackTarget = null;
+            }
+            _selected.Remove(unit);
+            _units.Remove(unit);
+        }
+
+        void DestroyPlayerShip(Combatant unit)
+        {
+            CompanyRecord company = _game.Company;
+            Ship ship = unit.Vessel;
+            Pilot pilot = unit.Pilot;
+            if (company == null)
+                return;
+            RemoveDeployedShip(company, ship);
+            if (ship != null && company.Ships != null)
+                company.Ships.Remove(ship);
+            if (pilot == null)
+                return;
+            bool eject = ship != null && ship.HasEffectTag("EJECT");
+            if (eject)
+                return;
+            Random random = company.Generator?.seed;
+            int roll = random == null ? 1 : (random.Next() % 100) + 1;
+            if (roll <= 50)
+                company.Pilots?.Remove(pilot);
+        }
+
+        static void RemoveDeployedShip(CompanyRecord company, Ship ship)
+        {
+            if (company?.DeployedShips == null || ship == null)
+                return;
+            int index = company.DeployedShips.IndexOf(ship);
+            if (index < 0)
+                return;
+            company.DeployedShips.RemoveAt(index);
+            if (company.DeployedPilots != null && index < company.DeployedPilots.Count)
+                company.DeployedPilots.RemoveAt(index);
+        }
+
+        void DrawBursts(SpriteBatch spriteBatch)
+        {
+            Vector2 origin = new Vector2(_ring.Width * 0.5f, _ring.Height * 0.5f);
+            for (int i = 0; i < _bursts.Count; i++)
+            {
+                ExplosionBurst burst = _bursts[i];
+                float t = 1f - burst.Remaining / ExplosionBurst.Lifetime;
+                if (t < 0f)
+                    t = 0f;
+                else if (t > 1f)
+                    t = 1f;
+                float alpha = 1f - t;
+                float scale = 1.4f + t * 5f;
+                spriteBatch.Draw(_ring, burst.Position, null, Color.Yellow * alpha, 0f, origin, scale, SpriteEffects.None, 0f);
+                spriteBatch.Draw(_ring, burst.Position, null, Color.White * alpha, 0f, origin, scale * 0.45f, SpriteEffects.None, 0f);
+            }
+        }
+
         void DrawResults(SpriteBatch spriteBatch, Viewport viewport)
         {
             Rectangle panel = ResultsPanel(viewport);
+            BuildSalvage(panel);
             spriteBatch.Draw(_pixel, viewport.Bounds, Color.Black * 0.45f);
             spriteBatch.Draw(_pixel, panel, new Color(12, 16, 28) * 0.94f);
             DrawRect(spriteBatch, panel, Color.LightGray);
 
-            int playerDisabled = 0;
-            int enemyDisabled = 0;
+            int playerDisabled = _explodedPlayers;
+            int enemyDisabled = _explodedHostiles;
             bool victory = false;
             for (int i = 0; i < _units.Count; i++)
             {
@@ -534,14 +773,25 @@ namespace SpaceMercsVibed
 
             string verdict = victory ? "VICTORY" : "DEFEAT";
             Color verdictColor = victory ? Color.LimeGreen : Color.OrangeRed;
-            float y = panel.Y + 36f;
+            float y = panel.Y + 28f;
             y = DrawCentered(spriteBatch, _fonts[0], "BATTLE RESULTS", y, Color.White);
-            y += 18f;
+            y += 12f;
             y = DrawCentered(spriteBatch, _fonts[0], verdict, y, verdictColor);
-            y += 28f;
+            y += 20f;
             y = DrawCentered(spriteBatch, _fonts[1], "Your ships disabled: " + playerDisabled, y, Color.White);
-            y += 8f;
-            DrawCentered(spriteBatch, _fonts[1], "Enemy ships disabled: " + enemyDisabled, y, Color.White);
+            y += 6f;
+            y = DrawCentered(spriteBatch, _fonts[1], "Enemy ships disabled: " + enemyDisabled, y, Color.White);
+            y += 22f;
+            spriteBatch.DrawString(_fonts[1], "Salvage one wreck", new Vector2(panel.X + 40f, y), Color.CornflowerBlue);
+
+            for (int i = 0; i < _salvage.Count; i++)
+            {
+                SalvageRow row = _salvage[i];
+                bool selected = i == _salvageIndex;
+                Color color = !row.Affordable ? Color.DarkGray : selected ? Color.Yellow : Color.White;
+                string prefix = selected ? "> " : "  ";
+                spriteBatch.DrawString(_fonts[1], prefix + row.Text, new Vector2(row.Bounds.X, row.Bounds.Y), color);
+            }
 
             Rectangle button = ContinueBounds();
             Color buttonColor = button.Contains(Mouse.GetState().Position) ? Color.Yellow : Color.White;
@@ -549,6 +799,113 @@ namespace SpaceMercsVibed
             Vector2 hintSize = _fonts[1].MeasureString("Enter or Escape");
             spriteBatch.DrawString(_fonts[1], "Enter or Escape",
                 new Vector2(panel.X + (panel.Width - hintSize.X) * 0.5f, button.Bottom + 6f), Color.Gray);
+        }
+
+        void BuildSalvage(Rectangle panel)
+        {
+            _salvage.Clear();
+            int credits = _game.Company != null ? _game.Company.Credits : 0;
+            float y = SalvageTop(panel);
+            int pitch = SalvagePitch();
+            AddSalvageRow(null, "NONE", 0, true, panel, y);
+            y += pitch;
+            for (int i = 0; i < _units.Count; i++)
+            {
+                Combatant unit = _units[i];
+                if (unit.Allegiance != NpcPilot.ALLEGIANCE_HOSTILE || unit.Vessel == null)
+                    continue;
+                Ship ship = unit.Vessel;
+                int tier = ship.Tier < 0 ? 0 : ship.Tier;
+                int cost = 2000 * tier * tier;
+                string name = string.IsNullOrEmpty(ship.Name) ? ship.Identifier : ship.Name;
+                if (!string.IsNullOrEmpty(ship.Identifier))
+                    name += "  " + ship.Identifier;
+                string text = name + "   " + cost + " cr";
+                bool affordable = credits >= cost;
+                if (!affordable)
+                    text += "  (short)";
+                AddSalvageRow(unit, text, cost, affordable, panel, y);
+                y += pitch;
+            }
+            if (_salvageIndex < 0 || _salvageIndex >= _salvage.Count || !_salvage[_salvageIndex].Affordable)
+                _salvageIndex = 0;
+        }
+
+        void AddSalvageRow(Combatant unit, string text, int cost, bool affordable, Rectangle panel, float y)
+        {
+            float x = panel.X + 40f;
+            Vector2 size = _fonts[1].MeasureString("> " + text);
+            _salvage.Add(new SalvageRow
+            {
+                Unit = unit,
+                Text = text,
+                Cost = cost,
+                Affordable = affordable,
+                Bounds = new Rectangle((int)x, (int)y, (int)Math.Ceiling(size.X), (int)Math.Ceiling(size.Y))
+            });
+        }
+
+        void StepSalvage(int direction)
+        {
+            if (_salvage.Count == 0)
+                return;
+            int index = _salvageIndex;
+            for (int n = 0; n < _salvage.Count; n++)
+            {
+                index += direction;
+                if (index < 0)
+                    index = _salvage.Count - 1;
+                else if (index >= _salvage.Count)
+                    index = 0;
+                if (_salvage[index].Affordable)
+                {
+                    _salvageIndex = index;
+                    return;
+                }
+            }
+        }
+
+        void CommitSalvage()
+        {
+            if (_salvageIndex <= 0 || _salvageIndex >= _salvage.Count)
+                return;
+            SalvageRow row = _salvage[_salvageIndex];
+            if (!row.Affordable || row.Unit?.Vessel == null)
+                return;
+            CompanyRecord company = _game.Company;
+            if (company == null || company.Credits < row.Cost)
+                return;
+            company.Credits -= row.Cost;
+            if (company.Ships == null)
+                company.Ships = new List<Ship>();
+            company.Ships.Add(row.Unit.Vessel);
+        }
+
+        float SalvageTop(Rectangle panel)
+        {
+            float y = panel.Y + 28f;
+            y += _fonts[0].MeasureString("BATTLE RESULTS").Y + 12f;
+            y += _fonts[0].MeasureString("VICTORY").Y + 20f;
+            y += _fonts[1].MeasureString("Your ships disabled: 0").Y + 6f;
+            y += _fonts[1].MeasureString("Enemy ships disabled: 0").Y + 22f;
+            y += _fonts[1].MeasureString("Salvage one wreck").Y + 8f;
+            return y;
+        }
+
+        int SalvagePitch()
+        {
+            return (int)Math.Ceiling(_fonts[1].MeasureString("NONE").Y) + 8;
+        }
+
+        int SalvageRowCount()
+        {
+            int rows = 1;
+            for (int i = 0; i < _units.Count; i++)
+            {
+                if (_units[i].Allegiance == NpcPilot.ALLEGIANCE_HOSTILE && _units[i].Vessel != null)
+                    rows++;
+            }
+            return rows;
         }
 
         static float DrawCentered(SpriteBatch spriteBatch, SpriteFont font, string text, float y, Color color)
@@ -561,8 +918,12 @@ namespace SpaceMercsVibed
 
         Rectangle ResultsPanel(Viewport viewport)
         {
-            const int width = 560;
-            const int height = 340;
+            const int width = 680;
+            int height = (int)(SalvageTop(new Rectangle(0, 0, width, 0)) + SalvagePitch() * SalvageRowCount() + 150f);
+            if (height < 460)
+                height = 460;
+            if (height > viewport.Height - 48)
+                height = viewport.Height - 48;
             return new Rectangle(
                 (viewport.Width - width) / 2,
                 (viewport.Height - height) / 2,
@@ -682,6 +1043,127 @@ namespace SpaceMercsVibed
             return new Vector2(cx + dx * scale, cy + dy * scale);
         }
 
+        bool TryCompactLayout(Viewport viewport, List<(string Text, Color Color)> lines, out Rectangle panel, out Combatant unit, out int side, out int schematicTop)
+        {
+            panel = Rectangle.Empty;
+            unit = null;
+            side = 0;
+            schematicTop = 0;
+            lines?.Clear();
+            if (!_paused || _resultsReady || _selected.Count != 1 || _fonts == null || _fonts.Length < 2 || _fonts[1] == null)
+                return false;
+            unit = _selected[0];
+            if (unit?.Vessel == null)
+                return false;
+
+            side = ShipSchematicView.HangarChevronSide(viewport.Width, viewport.Height) / 2;
+            if (side < 140)
+                side = 140;
+
+            var built = new List<(string Text, Color Color)>();
+            string callsign = string.IsNullOrEmpty(unit.Callsign) ? "Unknown" : unit.Callsign;
+            string fate = unit.PilotFateLabel();
+            if (!string.IsNullOrEmpty(fate))
+                callsign += "  " + fate;
+            built.Add((callsign, Color.White));
+            string ident = unit.Vessel.Identifier ?? "";
+            if (ident.Length > 0)
+                built.Add((ident, Color.LightGray));
+            if (unit.IsPlayer && unit.InFight)
+            {
+                built.Add(("Shield " + unit.CurrentShielding() + "    Evasion " + unit.CurrentEvasion(), Color.LightGray));
+                built.Add(("Stealth " + unit.Vessel.PermanentStealthBonus + "    Sensors " + unit.Vessel.PermanentSensorBonus, Color.LightGray));
+                Pilot pilot = unit.Pilot;
+                if (pilot != null)
+                {
+                    pilot.Behaviors.Sort();
+                    for (int i = 0; i < pilot.Behaviors.Count; i++)
+                    {
+                        int behavior = pilot.Behaviors[i];
+                        bool current = behavior == unit.Behavior;
+                        string prefix = current ? "> " : "  ";
+                        built.Add((prefix + NpcPilot.BehaviorName(behavior), current ? Color.Yellow : Color.LightGray));
+                    }
+                }
+            }
+
+            float textW = 0f;
+            for (int i = 0; i < built.Count; i++)
+            {
+                float width = _fonts[1].MeasureString(built[i].Text).X;
+                if (width > textW)
+                    textW = width;
+            }
+            if (unit.Vessel.components != null)
+            {
+                for (int i = 0; i < unit.Vessel.components.Count; i++)
+                {
+                    ShipComponent part = unit.Vessel.components[i];
+                    if (part == null || string.IsNullOrEmpty(part.Name))
+                        continue;
+                    float width = _fonts[1].MeasureString(part.Name).X;
+                    if (width > textW)
+                        textW = width;
+                }
+            }
+
+            int panelW = (int)Math.Ceiling(MathF.Max(side + 48f, textW + 28f));
+            const int lineH = 22;
+            int header = 8 + built.Count * lineH;
+            int panelH = header + side + 8;
+            int y = viewport.Height - 40 - panelH;
+            if (y < 8)
+                y = 8;
+            Rectangle right = new Rectangle(viewport.Width - 12 - panelW, y, panelW, panelH);
+            Rectangle left = new Rectangle(12, y, panelW, panelH);
+            panel = right;
+            if (CoversUnit(unit, right))
+            {
+                if (!CoversUnit(unit, left))
+                    panel = left;
+                else
+                {
+                    float rightDist = MathF.Abs(unit.Position.X - (right.X + right.Width * 0.5f));
+                    float leftDist = MathF.Abs(unit.Position.X - (left.X + left.Width * 0.5f));
+                    panel = leftDist > rightDist ? left : right;
+                }
+            }
+            schematicTop = panel.Y + header;
+            if (lines != null)
+            {
+                for (int i = 0; i < built.Count; i++)
+                    lines.Add(built[i]);
+            }
+            return true;
+        }
+
+        static bool CoversUnit(Combatant unit, Rectangle panel)
+        {
+            Rectangle body = unit.Hitbox;
+            body.Y -= 28;
+            body.Height += 28;
+            return panel.Intersects(body);
+        }
+
+        void DrawCompactSchematic(SpriteBatch spriteBatch, Viewport viewport)
+        {
+            var lines = new List<(string Text, Color Color)>();
+            if (!TryCompactLayout(viewport, lines, out Rectangle panel, out Combatant unit, out int side, out int schematicTop))
+                return;
+            spriteBatch.Draw(_pixel, panel, new Color(8, 10, 16) * 0.92f);
+            DrawRect(spriteBatch, panel, new Color(96, 108, 124));
+            int y = panel.Y + 8;
+            for (int i = 0; i < lines.Count; i++)
+            {
+                spriteBatch.DrawString(_fonts[1], lines[i].Text, new Vector2(panel.X + 14, y), lines[i].Color);
+                y += 22;
+            }
+            float centerX = panel.X + panel.Width * 0.5f;
+            float centerY = schematicTop + side * 0.5f;
+            _schematic.Draw(spriteBatch, unit.Vessel, centerX, centerY, side, true);
+            _schematic.DrawTips(spriteBatch, viewport);
+        }
+
         void EnsureTextures()
         {
             if (_pixel != null)
@@ -689,6 +1171,8 @@ namespace SpaceMercsVibed
             GraphicsDevice device = _game.GraphicsDevice;
             _pixel = new Texture2D(device, 1, 1);
             _pixel.SetData(new[] { Color.White });
+            _schematic.Attach(_pixel, _fonts[1]);
+            _schematic.EnsureChevron(device);
             _chevron = MakeChevron(device);
             _shieldOutline = MakeShieldOutline(device);
             _ring = MakeRing(device, 28, 2);
@@ -826,6 +1310,22 @@ namespace SpaceMercsVibed
         bool IsPressed(KeyboardState current, Keys key)
         {
             return current.IsKeyDown(key) && _prevKeyboard.IsKeyUp(key);
+        }
+
+        sealed class ExplosionBurst
+        {
+            public const float Lifetime = 0.4f;
+            public Vector2 Position;
+            public float Remaining;
+        }
+
+        sealed class SalvageRow
+        {
+            public Combatant Unit;
+            public string Text;
+            public int Cost;
+            public bool Affordable;
+            public Rectangle Bounds;
         }
     }
 }

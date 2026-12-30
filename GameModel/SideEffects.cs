@@ -205,7 +205,7 @@ namespace SpaceMercsVibed
                 playerUnits.Add(new PlayerUnit(c.DeployedShips[i], c.DeployedPilots[i]));
             }
             
-            c.ActiveEncounter = new CombatEncounter(c.ActiveMission.Difficulty, playerUnits, hostiles, allies);
+            c.ActiveEncounter = new CombatEncounter(c.ActiveMission.Difficulty, playerUnits, hostiles, allies, Seed);
         }
         private static void NullEffect(CompanyRecord c)
         {

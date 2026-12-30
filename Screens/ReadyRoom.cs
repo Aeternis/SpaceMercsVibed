@@ -8,7 +8,7 @@ namespace SpaceMercsVibed
 {
     public class ReadyRoomScreen : IScreen
     {
-        private enum HitKind { Menu, Pilot, Back }
+        private enum HitKind { Menu, Pilot, Back, Behavior }
 
         private struct HitButton
         {
@@ -50,6 +50,12 @@ namespace SpaceMercsVibed
             var kb = Keyboard.GetState();
             var mouse = Mouse.GetState();
             var pilots = _game.Company.Pilots;
+            Random random = _game.Company.Generator?.seed;
+            if (random != null)
+            {
+                for (int i = 0; i < pilots.Count; i++)
+                    pilots[i].TryUnlockAdvanced(random);
+            }
 
             if (pilots.Count > 0)
             {
@@ -58,23 +64,33 @@ namespace SpaceMercsVibed
 
                 if (IsPressed(kb, Keys.Down) || IsPressed(kb, Keys.S))
                     _selectedIndex = Math.Min(pilots.Count - 1, _selectedIndex + 1);
+
+                if (_selectedIndex >= 0 && _selectedIndex < pilots.Count)
+                {
+                    Pilot pilot = pilots[_selectedIndex];
+                    if (IsPressed(kb, Keys.Left) || IsPressed(kb, Keys.A))
+                        pilot.DefaultBehavior = pilot.PreviousBehavior(pilot.DefaultBehavior);
+                    if (IsPressed(kb, Keys.Right) || IsPressed(kb, Keys.D))
+                        pilot.DefaultBehavior = pilot.NextBehavior(pilot.DefaultBehavior);
+                }
             }
 
             LayoutButtons();
             int hit = UiPointer.HitTest(_buttons, button => button.Area, mouse.Position);
             _hasHover = hit >= 0;
             if (_hasHover)
-            {
                 _hover = _buttons[hit];
-                if (_hover.Kind == HitKind.Pilot)
-                    _selectedIndex = _hover.Index;
-            }
 
             bool clicked = UiPointer.LeftPressed(mouse, _prevMouse) && _hasHover;
             if (IsPressed(kb, Keys.Escape) || IsPressed(kb, Keys.Back) || (clicked && _hover.Kind == HitKind.Back))
                 _game.ChangeScreen(new OverviewScreen(_game, _fonts));
             else if (IsPressed(kb, Keys.M) || (clicked && _hover.Kind == HitKind.Menu))
                 _game.ChangeScreen(new InGameMenuScreen(_game, _fonts, this));
+            else if (clicked && _hover.Kind == HitKind.Pilot)
+                _selectedIndex = _hover.Index;
+            else if (clicked && _hover.Kind == HitKind.Behavior
+                && _selectedIndex >= 0 && _selectedIndex < pilots.Count)
+                pilots[_selectedIndex].DefaultBehavior = _hover.Index;
 
             _prevKeyboard = kb;
             _prevMouse = mouse;
@@ -103,6 +119,22 @@ namespace SpaceMercsVibed
                     Kind = HitKind.Pilot,
                     Index = i
                 });
+            }
+
+            if (_selectedIndex >= 0 && _selectedIndex < pilots.Count)
+            {
+                Pilot pilot = pilots[_selectedIndex];
+                pilot.Behaviors.Sort();
+                int behaviorTop = 90 + 40 + 40 + 28;
+                for (int i = 0; i < pilot.Behaviors.Count; i++)
+                {
+                    _buttons.Add(new HitButton
+                    {
+                        Area = UiPointer.MakeRect(rightX, behaviorTop + i * 28, 420, 28),
+                        Kind = HitKind.Behavior,
+                        Index = pilot.Behaviors[i]
+                    });
+                }
             }
 
             float bottomY = viewport.Height - 60;
@@ -142,8 +174,9 @@ namespace SpaceMercsVibed
             {
                 for (int i = 0; i < pilots.Count; i++)
                 {
-                    bool selected = i == _selectedIndex && !menuHot && !backHot;
-                    Color color = selected ? Color.Yellow : Color.LightGray;
+                    bool selected = i == _selectedIndex;
+                    bool hovered = _hasHover && _hover.Kind == HitKind.Pilot && _hover.Index == i;
+                    Color color = hovered ? Color.Yellow : selected ? Color.White : Color.LightGray;
                     string prefix = selected ? "> " : "  ";
 
                     spriteBatch.DrawString(_fonts[0], prefix + pilots[i].PilotCallsign,
@@ -166,6 +199,19 @@ namespace SpaceMercsVibed
                 detailY += 40;
                 spriteBatch.DrawString(_fonts[1], "Experience:", new Vector2(rightX, detailY), Color.Gray);
                 spriteBatch.DrawString(_fonts[1], pilot.Experience.ToString("N0"), new Vector2(rightX + 120, detailY), Color.White);
+
+                detailY += 40;
+                spriteBatch.DrawString(_fonts[1], "Behaviors:", new Vector2(rightX, detailY), Color.Gray);
+                pilot.Behaviors.Sort();
+                for (int i = 0; i < pilot.Behaviors.Count; i++)
+                {
+                    int behavior = pilot.Behaviors[i];
+                    bool isDefault = behavior == pilot.DefaultBehavior;
+                    bool hot = _hasHover && _hover.Kind == HitKind.Behavior && _hover.Index == behavior;
+                    Color color = isDefault || hot ? Color.Yellow : Color.LightGray;
+                    string line = NpcPilot.BehaviorName(behavior) + (isDefault ? "   (default)" : "");
+                    spriteBatch.DrawString(_fonts[1], line, new Vector2(rightX + 16, detailY + 28 + i * 28), color);
+                }
             }
             else
             {
@@ -175,7 +221,7 @@ namespace SpaceMercsVibed
             float bottomY = height - 60;
             DrawButton(spriteBatch, "Back", 50, bottomY, backHot);
 
-            spriteBatch.DrawString(_fonts[1], "U/D Select Pilot   |   Esc / Back = Overview   |   M = Game Menu",
+            spriteBatch.DrawString(_fonts[1], "U/D Select Pilot   |   L/R or click sets default behavior   |   Esc / Back = Overview   |   M = Game Menu",
                 new Vector2(50, height - 30), Color.DarkGray, 0f, Vector2.Zero, 0.8f, SpriteEffects.None, 0f);
         }
 

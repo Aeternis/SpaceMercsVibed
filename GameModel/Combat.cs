@@ -7,7 +7,7 @@ public class CombatEncounter
 {
     public List<NpcUnit> AllNpcs = new();
     public List<PlayerUnit> squadron = new();
-    public CombatEncounter(int difficulty, List<PlayerUnit> playerUnits, List<Ship> hostiles, List<Ship> allies)
+    public CombatEncounter(int difficulty, List<PlayerUnit> playerUnits, List<Ship> hostiles, List<Ship> allies, Random random = null)
     {
         foreach(PlayerUnit u in playerUnits)
         {
@@ -15,11 +15,11 @@ public class CombatEncounter
         }
         foreach(Ship s in hostiles)
         {
-            this.AllNpcs.Add(new NpcUnit(s, NpcPilot.ALLEGIANCE_HOSTILE));
+            this.AllNpcs.Add(new NpcUnit(s, NpcPilot.ALLEGIANCE_HOSTILE, difficulty, random));
         }
         foreach(Ship s in allies)
         {
-            this.AllNpcs.Add(new NpcUnit(s, NpcPilot.ALLEGIANCE_ALLIED));
+            this.AllNpcs.Add(new NpcUnit(s, NpcPilot.ALLEGIANCE_ALLIED, difficulty, random));
         }
     }
 }
@@ -33,6 +33,12 @@ public class NpcUnit
     {
         this.Vessel = s;
         this.Pilot = new(allegiance);
+    }
+
+    public NpcUnit(Ship s, int allegiance, int difficulty, Random random)
+        : this(s, allegiance)
+    {
+        this.Pilot?.RollPersonality(difficulty, random);
     }
 }
 public class PlayerUnit
@@ -50,10 +56,13 @@ public class PlayerUnit
 public class NpcPilot
 {
     public static readonly int AI_ROOKIE = 0;
-    public static readonly int AI_CAUTIOUS = 1;
-    public static readonly int AI_DEEPSTRIKE = 2;
-    public static readonly int AI_SUPPORT = 3;
-    public static readonly int AI_COWARD = 4;
+
+    public static readonly int AI_COWARD = 1;
+    public static readonly int AI_CAUTIOUS = 2;
+    public static readonly int AI_DEEPSTRIKE = 3;
+    public static readonly int AI_SUPPORT = 4;
+    public static readonly int AI_VETERAN = 5;
+    public static readonly int AI_CHASER = 6;
 
     public static readonly int ALLEGIANCE_HOSTILE = 0;
     public static readonly int ALLEGIANCE_NEUTRAL = 1;
@@ -68,6 +77,53 @@ public class NpcPilot
     public NpcPilot(int allegiance)
     {
         this.Allegiance = allegiance;
+    }
+
+    // Each point of mission difficulty is one 30% chance at an advanced personality.
+    // The first success wins. Otherwise the pilot is Rookie or Coward.
+    public void RollPersonality(int difficulty, Random random)
+    {
+        if (random == null)
+            return;
+
+        int[] advanced =
+        {
+            AI_CAUTIOUS,
+            AI_DEEPSTRIKE,
+            AI_SUPPORT,
+            AI_CHASER
+        };
+        for (int i = 0; i < difficulty; i++)
+        {
+            int roll = (random.Next() % 100) + 1;
+            if (roll <= 30)
+            {
+                skillLevel = advanced[random.Next() % advanced.Length];
+                AiPersonality = skillLevel;
+                return;
+            }
+        }
+
+        int coin = (random.Next() % 100) + 1;
+        skillLevel = coin <= 50 ? AI_ROOKIE : AI_COWARD;
+        AiPersonality = skillLevel;
+    }
+
+    public static string BehaviorName(int behavior)
+    {
+        if (behavior == AI_COWARD)
+            return "Coward";
+        if (behavior == AI_CAUTIOUS)
+            return "Cautious";
+        if (behavior == AI_DEEPSTRIKE)
+            return "Deepstrike";
+        if (behavior == AI_SUPPORT)
+            return "Support";
+        if (behavior == AI_VETERAN)
+            return "Veteran";
+        if (behavior == AI_CHASER)
+            return "Chaser";
+        return "Rookie";
     }
 }
 
@@ -133,6 +189,19 @@ public class Combatant
     public int IncomingBonusDamage;
     public int ShieldModifier;
     public int EvasionModifier;
+    public float EngineExplosionTimer = -1f;
+    public bool PilotKilled;
+    public bool PilotDied;
+    public bool PilotFateKnown;
+    public bool EjectWhenDisabled;
+    public int Behavior = NpcPilot.AI_ROOKIE;
+    public float RetreatTimer;
+    public Combatant RetreatFrom;
+    public float StickTargetTimer;
+    public string BehaviorCaption = "";
+    public float BehaviorCaptionTimer;
+    public const float BehaviorCaptionSeconds = 1.6f;
+    bool _cockpitFateRolled;
     readonly float[] _ionStacks = new float[MaxIonStacks];
 
     public Vector2 Velocity => new Vector2(MathF.Cos(Heading), MathF.Sin(Heading)) * Speed;
@@ -165,6 +234,7 @@ public class Combatant
             Position = position,
             Heading = heading
         };
+        combatant.Behavior = unit.Pilot != null ? unit.Pilot.DefaultBehavior : NpcPilot.AI_ROOKIE;
         combatant.ApplyCarriedDamage();
         return combatant;
     }
@@ -181,8 +251,24 @@ public class Combatant
             Position = position,
             Heading = heading
         };
+        combatant.Behavior = unit.Pilot != null ? unit.Pilot.skillLevel : NpcPilot.AI_ROOKIE;
         combatant.ApplyCarriedDamage();
         return combatant;
+    }
+
+    public void ShowBehaviorCaption()
+    {
+        BehaviorCaption = NpcPilot.BehaviorName(Behavior);
+        BehaviorCaptionTimer = BehaviorCaptionSeconds;
+    }
+
+    public void TickBehaviorCaption(float dt)
+    {
+        if (BehaviorCaptionTimer <= 0f)
+            return;
+        BehaviorCaptionTimer -= dt;
+        if (BehaviorCaptionTimer < 0f)
+            BehaviorCaptionTimer = 0f;
     }
 
     public void IssueMove(Vector2 point)
@@ -211,11 +297,23 @@ public class Combatant
     {
         if (!InFight || IsPlayer || Npc == null)
             return;
-        if (Allegiance != NpcPilot.ALLEGIANCE_HOSTILE)
+        if (Allegiance != NpcPilot.ALLEGIANCE_HOSTILE && Allegiance != NpcPilot.ALLEGIANCE_ALLIED)
             return;
-        // Skill 0 is the rookie intercept. Higher skills are left for later.
-        if (Npc.skillLevel != NpcPilot.AI_ROOKIE)
+        // Retreat is its own timer. A move order would orbit once it arrived.
+        if (RetreatTimer > 0f)
             return;
+        // Chaser stays on a living target until that target is gone.
+        if (Behavior == NpcPilot.AI_CHASER
+            && AttackTarget != null && AttackTarget.InFight && Order == OrderKind.Attack)
+            return;
+        if (StickTargetTimer > 0f)
+        {
+            StickTargetTimer -= dt;
+            if (StickTargetTimer < 0f)
+                StickTargetTimer = 0f;
+            if (AttackTarget != null && AttackTarget.InFight && Order == OrderKind.Attack)
+                return;
+        }
 
         AiTimer += dt;
         bool needTarget = AttackTarget == null || !AttackTarget.InFight || Order != OrderKind.Attack;
@@ -223,29 +321,15 @@ public class Combatant
             return;
         AiTimer = 0f;
 
-        Combatant closest = null;
-        float best = float.MaxValue;
-        for (int i = 0; i < all.Count; i++)
-        {
-            Combatant other = all[i];
-            if (!other.IsPlayer || !other.InFight)
-                continue;
-            float distance = Vector2.DistanceSquared(Position, other.Position);
-            if (distance < best)
-            {
-                best = distance;
-                closest = other;
-            }
-        }
-
-        if (closest == null)
+        Combatant pick = PickTarget(all);
+        if (pick == null)
         {
             Order = OrderKind.None;
             AttackTarget = null;
             return;
         }
-        if (closest != AttackTarget || Order != OrderKind.Attack)
-            IssueAttack(closest);
+        if (pick != AttackTarget || Order != OrderKind.Attack)
+            IssueAttack(pick);
     }
 
     public void Advance(float dt, Rectangle view)
@@ -257,13 +341,27 @@ public class Combatant
             return;
         }
 
-        if (Order == OrderKind.Attack)
+        if (RetreatTimer > 0f)
+        {
+            FlyRetreat(dt);
+            RetreatTimer -= dt;
+            if (RetreatTimer < 0f)
+                RetreatTimer = 0f;
+        }
+        else if (Order == OrderKind.Attack)
         {
             if (AttackTarget == null || !AttackTarget.InFight)
             {
                 Order = OrderKind.None;
                 AttackTarget = null;
+                Orbiting = false;
             }
+            else if (Behavior == NpcPilot.AI_CAUTIOUS || Behavior == NpcPilot.AI_SUPPORT)
+                FlyRangeBand(dt);
+            else if (Behavior == NpcPilot.AI_DEEPSTRIKE)
+                FlyDeepstrike(dt);
+            else if (Behavior == NpcPilot.AI_CHASER)
+                FlyChase(dt);
             else if (Orbiting || Vector2.Distance(Position, AttackTarget.Position) <= AttackStandoff + 24f)
             {
                 if (!Orbiting)
@@ -365,20 +463,20 @@ public class Combatant
         Translate(dt);
     }
 
-    static Vector2 OrbitOffset(float phase)
+    static Vector2 OrbitOffset(float phase, float radiusX = OrbitRadius, float radiusY = OrbitRadius)
     {
         if (phase < 1f)
         {
             float phi = MathF.PI + phase * MathF.PI * 2f;
             return new Vector2(
-                OrbitRadius * (1f + MathF.Cos(phi)),
-                OrbitRadius * MathF.Sin(phi));
+                radiusX * (1f + MathF.Cos(phi)),
+                radiusY * MathF.Sin(phi));
         }
 
         float psi = -(phase - 1f) * MathF.PI * 2f;
         return new Vector2(
-            OrbitRadius * (-1f + MathF.Cos(psi)),
-            OrbitRadius * MathF.Sin(psi));
+            radiusX * (-1f + MathF.Cos(psi)),
+            radiusY * MathF.Sin(psi));
     }
 
     static float PositiveMod(float value, float period)
@@ -443,6 +541,393 @@ public class Combatant
         Position += new Vector2(MathF.Cos(Heading), MathF.Sin(Heading)) * Speed * dt;
     }
 
+    void FlyRetreat(float dt)
+    {
+        Orbiting = false;
+        Combatant threat = RetreatFrom != null ? RetreatFrom : AttackTarget;
+        Vector2 away = threat != null ? Position - threat.Position : Vector2.Zero;
+        if (away.LengthSquared() < 1f)
+            away = new Vector2(-MathF.Cos(Heading), -MathF.Sin(Heading));
+        away.Normalize();
+        FlyToward(Position + away * 520f, dt);
+    }
+
+    void FlyRangeBand(float dt)
+    {
+        Orbiting = false;
+        float band = EngageBand();
+        Vector2 offset = Position - AttackTarget.Position;
+        float dist = offset.Length();
+        if (dist < 1f)
+            offset = new Vector2(MathF.Cos(Heading), MathF.Sin(Heading));
+        else
+            offset /= dist;
+
+        if (dist > band + 24f)
+            FlyToward(AttackTarget.Position + offset * band, dt);
+        else if (dist < band * 0.8f)
+            FlyToward(Position + offset * 520f, dt);
+        else
+        {
+            TurnToward(AttackTarget.Position - Position, dt);
+            float modest = MaxSpeed * 0.4f;
+            if (modest < 16f)
+                modest = MathF.Min(MaxSpeed, 16f);
+            if (Speed > modest + 8f)
+                Brake(dt);
+            else if (Speed < modest - 8f)
+                Accelerate(dt);
+            Translate(dt);
+        }
+    }
+
+    void FlyChase(float dt)
+    {
+        Orbiting = false;
+        Vector2 forward = new Vector2(MathF.Cos(AttackTarget.Heading), MathF.Sin(AttackTarget.Heading));
+        Vector2 slot = AttackTarget.Position - forward * 42f;
+        if (Vector2.DistanceSquared(Position, slot) > 28f * 28f)
+        {
+            FlyToward(slot, dt);
+            return;
+        }
+
+        // Nose on the target's stern, same heading and speed, so the slot holds.
+        TurnToward(AttackTarget.Position - Position, dt);
+        float desired = AttackTarget.Speed;
+        if (desired > MaxSpeed)
+            desired = MaxSpeed;
+        if (Speed > desired + 4f)
+            Brake(dt);
+        else if (Speed < desired - 4f)
+            Accelerate(dt);
+        Translate(dt);
+    }
+
+    void FlyDeepstrike(float dt)
+    {
+        if (!Orbiting)
+            BeginDeepstrike();
+        OrbitTime += dt;
+        float phase = PositiveMod(OrbitTime / OrbitLobeSeconds, 2f);
+        float ahead = PositiveMod(phase + 0.12f, 2f);
+        Vector2 slot = AttackTarget.Position + DeepstrikeOffset(phase);
+        Vector2 lead = AttackTarget.Position + DeepstrikeOffset(ahead);
+        Vector2 aim = Vector2.DistanceSquared(Position, slot) > 64f * 64f
+            ? Vector2.Lerp(slot, lead, 0.35f)
+            : lead;
+        if (Vector2.DistanceSquared(Position, AttackTarget.Position) < 96f * 96f)
+            aim = Vector2.Lerp(aim, AttackTarget.Position, 0.55f);
+
+        TurnToward(aim - Position, dt);
+        Accelerate(dt);
+        Translate(dt);
+    }
+
+    void BeginDeepstrike()
+    {
+        Orbiting = true;
+        float best = float.MaxValue;
+        float bestPhase = 0f;
+        for (int i = 0; i < 48; i++)
+        {
+            float phase = 2f * i / 48f;
+            float distance = Vector2.DistanceSquared(Position, AttackTarget.Position + DeepstrikeOffset(phase));
+            if (distance < best)
+            {
+                best = distance;
+                bestPhase = phase;
+            }
+        }
+        OrbitTime = bestPhase * OrbitLobeSeconds;
+    }
+
+    // Wider than the rookie eight, and kept off the target's nose. The two lobes
+    // meet a short way behind the target, so the inbound leg comes from the stern.
+    Vector2 DeepstrikeOffset(float phase)
+    {
+        const float sideRadius = OrbitRadius * 1.8f;
+        const float rearRadius = 56f;
+        Vector2 local = OrbitOffset(phase, sideRadius, rearRadius);
+        float heading = AttackTarget.Heading;
+        Vector2 rear = new Vector2(-MathF.Cos(heading), -MathF.Sin(heading));
+        Vector2 side = new Vector2(MathF.Sin(heading), -MathF.Cos(heading));
+        return side * local.X + rear * (local.Y + rearRadius);
+    }
+
+    Combatant PickTarget(IReadOnlyList<Combatant> all)
+    {
+        if (Behavior == NpcPilot.AI_DEEPSTRIKE)
+        {
+            Combatant straggler = PickLongRangeStraggler(all);
+            if (straggler != null)
+                return straggler;
+        }
+        else if (Behavior == NpcPilot.AI_CHASER)
+            return PickSluggish(all);
+        else if (Behavior == NpcPilot.AI_SUPPORT)
+            return PickFocused(all);
+        return PickClosest(all);
+    }
+
+    Combatant PickClosest(IReadOnlyList<Combatant> all)
+    {
+        Combatant closest = null;
+        float best = float.MaxValue;
+        for (int i = 0; i < all.Count; i++)
+        {
+            Combatant other = all[i];
+            if (!IsEnemy(other))
+                continue;
+            float distance = Vector2.DistanceSquared(Position, other.Position);
+            if (distance < best)
+            {
+                best = distance;
+                closest = other;
+            }
+        }
+        return closest;
+    }
+
+    Combatant PickLongRangeStraggler(IReadOnlyList<Combatant> all)
+    {
+        Combatant bestUnit = null;
+        float bestScore = 0f;
+        for (int i = 0; i < all.Count; i++)
+        {
+            Combatant other = all[i];
+            if (!IsEnemy(other))
+                continue;
+            float range = LongestWeaponRange(other);
+            if (range <= 0f)
+                continue;
+            float hang = 0f;
+            bool foundFriend = false;
+            float nearest = float.MaxValue;
+            for (int f = 0; f < all.Count; f++)
+            {
+                Combatant friend = all[f];
+                if (friend == null || !friend.InFight || !SameTeam(friend))
+                    continue;
+                float distance = Vector2.Distance(other.Position, friend.Position);
+                if (distance < nearest)
+                {
+                    nearest = distance;
+                    foundFriend = true;
+                }
+            }
+            if (foundFriend)
+                hang = nearest;
+            float score = range * (1f + hang / 300f);
+            if (score > bestScore)
+            {
+                bestScore = score;
+                bestUnit = other;
+            }
+        }
+        return bestUnit;
+    }
+
+    Combatant PickSluggish(IReadOnlyList<Combatant> all)
+    {
+        Combatant bestUnit = null;
+        float bestScore = float.MaxValue;
+        for (int i = 0; i < all.Count; i++)
+        {
+            Combatant other = all[i];
+            if (!IsEnemy(other) || other.Vessel == null)
+                continue;
+            float score = other.Vessel.TurnSpeed
+                + other.Vessel.Acceleration * 0.2f
+                + Vector2.Distance(Position, other.Position) * 0.05f;
+            if (score < bestScore)
+            {
+                bestScore = score;
+                bestUnit = other;
+            }
+        }
+        return bestUnit;
+    }
+
+    Combatant PickFocused(IReadOnlyList<Combatant> all)
+    {
+        Combatant bestUnit = null;
+        float bestScore = float.MinValue;
+        for (int i = 0; i < all.Count; i++)
+        {
+            Combatant other = all[i];
+            if (!IsEnemy(other))
+                continue;
+            int alliesOn = 0;
+            for (int a = 0; a < all.Count; a++)
+            {
+                Combatant ally = all[a];
+                if (ally == null || ally == this || !ally.InFight || !SameTeam(ally))
+                    continue;
+                if (ally.AttackTarget == other)
+                    alliesOn++;
+            }
+            float score = alliesOn * 10000f - Vector2.Distance(Position, other.Position);
+            if (score > bestScore)
+            {
+                bestScore = score;
+                bestUnit = other;
+            }
+        }
+        return bestUnit;
+    }
+
+    bool IsEnemy(Combatant other)
+    {
+        if (other == null || other == this || !other.InFight)
+            return false;
+        if (OnFriendlyTeam(this))
+            return other.Allegiance == NpcPilot.ALLEGIANCE_HOSTILE;
+        if (Allegiance == NpcPilot.ALLEGIANCE_HOSTILE)
+            return OnFriendlyTeam(other);
+        return false;
+    }
+
+    bool SameTeam(Combatant other)
+    {
+        if (other == null)
+            return false;
+        if (other == this)
+            return true;
+        if (OnFriendlyTeam(this))
+            return OnFriendlyTeam(other);
+        return Allegiance == NpcPilot.ALLEGIANCE_HOSTILE
+            && other.Allegiance == NpcPilot.ALLEGIANCE_HOSTILE;
+    }
+
+    static bool OnFriendlyTeam(Combatant unit)
+    {
+        return unit.IsPlayer || unit.Allegiance == NpcPilot.ALLEGIANCE_ALLIED;
+    }
+
+    static float LongestWeaponRange(Combatant unit)
+    {
+        float best = 0f;
+        List<ShipComponent> parts = unit?.Vessel?.components;
+        if (parts == null)
+            return best;
+        for (int c = 0; c < parts.Count; c++)
+        {
+            if (parts[c] == null || parts[c].Destroyed || parts[c].Weapons == null)
+                continue;
+            List<ShipWeapon> mounted = parts[c].Weapons;
+            for (int w = 0; w < mounted.Count; w++)
+            {
+                ShipWeapon weapon = mounted[w];
+                if (weapon == null || weapon.Destroyed)
+                    continue;
+                if (weapon.Range > best)
+                    best = weapon.Range;
+            }
+        }
+        return best;
+    }
+
+    float EngageBand()
+    {
+        ShipWeapon weapon = SelectWeapon(0f, false);
+        float range = weapon != null && weapon.Range > 0 ? weapon.Range : 48f;
+        float band = range * 0.9f;
+        if (band < 48f)
+            band = 48f;
+        return band;
+    }
+
+    ShipWeapon SelectWeapon(float distance, bool inRangeOnly)
+    {
+        bool wantDebuff = Behavior == NpcPilot.AI_SUPPORT;
+        bool wantRange = wantDebuff
+            || Behavior == NpcPilot.AI_COWARD
+            || Behavior == NpcPilot.AI_CAUTIOUS;
+        ShipWeapon best = null;
+        bool bestDebuff = false;
+        List<ShipComponent> parts = Vessel?.components;
+        if (parts == null)
+            return null;
+        for (int c = 0; c < parts.Count; c++)
+        {
+            if (parts[c] == null || parts[c].Destroyed || parts[c].Weapons == null)
+                continue;
+            List<ShipWeapon> mounted = parts[c].Weapons;
+            for (int w = 0; w < mounted.Count; w++)
+            {
+                ShipWeapon weapon = mounted[w];
+                if (weapon == null || weapon.Destroyed)
+                    continue;
+                if (inRangeOnly && distance > weapon.Range)
+                    continue;
+                bool debuff = IsDebuffWeapon(weapon);
+                if (best == null)
+                {
+                    best = weapon;
+                    bestDebuff = debuff;
+                    continue;
+                }
+                if (wantDebuff && debuff != bestDebuff)
+                {
+                    if (debuff)
+                    {
+                        best = weapon;
+                        bestDebuff = true;
+                    }
+                    continue;
+                }
+                if (wantRange)
+                {
+                    if (weapon.Range > best.Range || (weapon.Range == best.Range && weapon.Damage > best.Damage))
+                    {
+                        best = weapon;
+                        bestDebuff = debuff;
+                    }
+                }
+                else if (weapon.Damage > best.Damage)
+                {
+                    best = weapon;
+                    bestDebuff = debuff;
+                }
+            }
+        }
+        return best;
+    }
+
+    static bool IsDebuffWeapon(ShipWeapon weapon)
+    {
+        if (weapon?.EffectStrings == null)
+            return false;
+        for (int i = 0; i < weapon.EffectStrings.Count; i++)
+        {
+            string name = weapon.EffectStrings[i];
+            if (name == "Weak Ion" || name == "Standard Ion" || name == "Mark Target")
+                return true;
+        }
+        return false;
+    }
+
+    void NoteAttacked(Combatant attacker)
+    {
+        if (!InFight || attacker == null || attacker == this || !attacker.InFight)
+            return;
+        if (Behavior == NpcPilot.AI_COWARD)
+        {
+            IssueAttack(attacker);
+            RetreatFrom = attacker;
+            RetreatTimer = 3f;
+            Orbiting = false;
+            return;
+        }
+        if (Behavior == NpcPilot.AI_CAUTIOUS || Behavior == NpcPilot.AI_SUPPORT)
+        {
+            IssueAttack(attacker);
+            StickTargetTimer = 4.5f;
+            Orbiting = false;
+        }
+    }
+
     static float WrapAngle(float radians)
     {
         const float full = MathF.PI * 2f;
@@ -501,28 +986,16 @@ public class Combatant
             }
         }
 
-        // One gun per shot. The ship's guns then wait out that weapon's cooldown.
+        // One gun per shot. Behavior chooses which gun; the ship then waits out its cooldown.
         if (GunCooldown > 0f || !canAim || AttackTarget == null || !AttackTarget.InFight)
             return;
+        if (RetreatTimer > 0f)
+            return;
+        if ((Behavior == NpcPilot.AI_CAUTIOUS || Behavior == NpcPilot.AI_SUPPORT)
+            && distance < EngageBand() * 0.8f)
+            return;
 
-        ShipWeapon best = null;
-        List<ShipComponent> parts = Vessel.components;
-        for (int c = 0; c < parts.Count; c++)
-        {
-            if (parts[c] == null || parts[c].Destroyed)
-                continue;
-            List<ShipWeapon> mounted = parts[c].Weapons;
-            if (mounted == null)
-                continue;
-            for (int w = 0; w < mounted.Count; w++)
-            {
-                ShipWeapon weapon = mounted[w];
-                if (weapon == null || weapon.Destroyed || distance > weapon.Range)
-                    continue;
-                if (best == null || weapon.Damage > best.Damage)
-                    best = weapon;
-            }
-        }
+        ShipWeapon best = SelectWeapon(distance, true);
         if (best == null)
             return;
 
@@ -790,6 +1263,8 @@ public class Combatant
             absorbed = 0;
         part.Armor -= absorbed;
         int structureDamage = incoming - absorbed;
+        if (absorbed > 0 || structureDamage > 0)
+            NoteAttacked(attacker);
         if (structureDamage <= 0)
             return;
         if (structureDamage >= part.Structure)
@@ -856,9 +1331,12 @@ public class Combatant
                 continue;
             if (pick == 0)
             {
+                bool wasBroken = module.Broken;
                 module.Crit(this);
+                if (!wasBroken && module.Broken && module.IsCockpitModule())
+                    NoteCockpitDestroyed(random);
                 if (module.Broken && !module.Optional)
-                    Disable(attacker, random);
+                    Disable(attacker, random, module.IsEngineModule());
                 return;
             }
             pick--;
@@ -878,6 +1356,8 @@ public class Combatant
         }
 
         bool requiredModule = false;
+        bool engine = false;
+        bool cockpit = false;
         if (part.Modules != null)
         {
             for (int i = 0; i < part.Modules.Count; i++)
@@ -885,13 +1365,20 @@ public class Combatant
                 ShipModule module = part.Modules[i];
                 if (module == null)
                     continue;
+                bool wasBroken = module.Broken;
                 module.Destroy(this);
+                if (module.IsEngineModule())
+                    engine = true;
+                if (!wasBroken && module.IsCockpitModule())
+                    cockpit = true;
                 if (!module.Optional)
                     requiredModule = true;
             }
         }
+        if (cockpit)
+            NoteCockpitDestroyed(random);
         if (!IsWing(part) || requiredModule)
-            Disable(attacker, random);
+            Disable(attacker, random, engine);
     }
 
     void ApplyCarriedDamage()
@@ -915,25 +1402,93 @@ public class Combatant
             {
                 ShipModule module = part.Modules[m];
                 if (module != null && module.Broken && !module.Optional)
-                    Disable(null, null);
+                    Disable(null, null, false);
             }
         }
     }
 
-    void Disable(Combatant attacker, Random random)
+    void NoteCockpitDestroyed(Random random)
+    {
+        if (_cockpitFateRolled || !IsPlayer || random == null)
+            return;
+        _cockpitFateRolled = true;
+        int roll = (random.Next() % 100) + 1;
+        if (roll <= 95)
+        {
+            PilotKilled = true;
+            PilotDied = true;
+        }
+    }
+
+    public string PilotFateLabel()
+    {
+        if (InFight || !PilotFateKnown)
+            return null;
+        if (PilotDied)
+            return "[KILLED]";
+        if (EjectWhenDisabled)
+            return "[EJECTED]";
+        return "[SURVIVED]";
+    }
+
+    void ArmEngineExplosion(Random random)
+    {
+        if (EngineExplosionTimer >= 0f || random == null)
+            return;
+        int roll = (random.Next() % 100) + 1;
+        if (roll <= 75)
+            EngineExplosionTimer = 1f;
+    }
+
+    public bool ConsumePilotKilled()
+    {
+        if (!PilotKilled)
+            return false;
+        PilotKilled = false;
+        return true;
+    }
+
+    public bool TickEngineExplosion(float dt)
+    {
+        if (EngineExplosionTimer < 0f)
+            return false;
+        EngineExplosionTimer -= dt;
+        if (EngineExplosionTimer > 0f)
+            return false;
+        EngineExplosionTimer = -1f;
+        return true;
+    }
+
+    void Disable(Combatant attacker, Random random, bool engineCause)
     {
         if (!InFight)
             return;
+        if (!PilotFateKnown)
+        {
+            EjectWhenDisabled = Vessel != null && Vessel.HasEffectTag("EJECT");
+            if (PilotKilled)
+                PilotDied = true;
+            PilotFateKnown = true;
+        }
         InFight = false;
         Order = OrderKind.None;
         AttackTarget = null;
         Orbiting = false;
+        RetreatTimer = 0f;
+        StickTargetTimer = 0f;
+        if (engineCause)
+            ArmEngineExplosion(random);
         if (attacker == null || random == null || !attacker.IsPlayer || attacker.Pilot == null)
             return;
         if (Allegiance != NpcPilot.ALLEGIANCE_HOSTILE)
             return;
         int experience = ((random.Next() % 100) + 1) + ((random.Next() % 100) + 1) + 100;
         attacker.Pilot.Experience += experience;
+        if (attacker.Pilot.TryUnlockAdvanced(random))
+        {
+            attacker.Behavior = attacker.Pilot.DefaultBehavior;
+            attacker.ShowBehaviorCaption();
+        }
     }
 
     static bool IsWing(ShipComponent part)

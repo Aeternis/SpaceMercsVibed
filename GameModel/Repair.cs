@@ -126,16 +126,16 @@ namespace SpaceMercsVibed
         }
 
         // One day of yard time. Repairs land together when the order reaches zero.
-        public bool Advance()
+        public bool Advance(CompanyRecord company)
         {
             DaysRemaining--;
             if (DaysRemaining > 0)
                 return false;
-            Apply();
+            Apply(company);
             return true;
         }
 
-        void Apply()
+        void Apply(CompanyRecord company)
         {
             for (int i = 0; i < Tasks.Count; i++)
             {
@@ -165,19 +165,51 @@ namespace SpaceMercsVibed
                 }
                 else if (task.Kind == RepairKind.ReplaceWeapon && task.ReplacementWeapon != null)
                 {
-                    if (task.Component.Weapons != null && task.Weapon != null && task.Component.Weapons.Remove(task.Weapon))
-                        task.Component.Weapons.Add(task.ReplacementWeapon);
+                    ShipComponent part = task.Component;
+                    bool lifted = part != null && part.Weapons != null && task.Weapon != null && part.Weapons.Remove(task.Weapon);
+                    if (lifted)
+                        task.Weapon.Remove();
+                    if (lifted && part.TryMountWeapon(task.ReplacementWeapon))
+                        continue;
+                    if (lifted)
+                    {
+                        part.Weapons.Add(task.Weapon);
+                        task.Weapon.Install(part);
+                    }
+                    ReturnSpare(company, task);
                 }
                 else if (task.Kind == RepairKind.ReplaceModule && task.ReplacementModule != null)
                 {
-                    if (task.Component.Modules != null && task.Module != null && task.Component.Modules.Remove(task.Module))
+                    ShipComponent part = task.Component;
+                    int freed = ShipComponent.CritSlotsOf(task.Module);
+                    int need = ShipComponent.CritSlotsOf(task.ReplacementModule);
+                    bool lifted = part != null && part.Modules != null && task.Module != null
+                        && part.Modules.Contains(task.Module)
+                        && part.CanFitSwap(freed, need)
+                        && (part.PartOf == null || part.PartOf.CanInstallModule(task.ReplacementModule, task.Module))
+                        && part.Modules.Remove(task.Module);
+                    if (!lifted)
                     {
-                        task.Module.Remove();
-                        task.Component.Modules.Add(task.ReplacementModule);
-                        task.ReplacementModule.Install(task.Component);
+                        ReturnSpare(company, task);
+                        continue;
                     }
+                    task.Module.Remove();
+                    part.Modules.Add(task.ReplacementModule);
+                    task.ReplacementModule.Install(part);
                 }
             }
+        }
+
+        static void ReturnSpare(CompanyRecord company, RepairTask task)
+        {
+            if (company == null || task == null)
+                return;
+            if (task.Kind == RepairKind.ReplaceWeapon && task.ReplacementWeapon != null
+                && company.WeaponInventory != null && !company.WeaponInventory.Contains(task.ReplacementWeapon))
+                company.WeaponInventory.Add(task.ReplacementWeapon);
+            else if (task.Kind == RepairKind.ReplaceModule && task.ReplacementModule != null
+                && company.ModuleInventory != null && !company.ModuleInventory.Contains(task.ReplacementModule))
+                company.ModuleInventory.Add(task.ReplacementModule);
         }
     }
 

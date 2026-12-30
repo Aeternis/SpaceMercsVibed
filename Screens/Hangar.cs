@@ -46,6 +46,7 @@ namespace SpaceMercsVibed
         private KeyboardState _prevKeyboard;
         private MouseState _prevMouse;
         private Texture2D _pixel;
+        private readonly ShipSchematicView _schematic = new();
         private bool _quoteOpen;
         private RepairOrder _quote;
         private int _quoteFocus;
@@ -64,6 +65,9 @@ namespace SpaceMercsVibed
             _pixel?.Dispose();
             _pixel = new Texture2D(_game.GraphicsDevice, 1, 1);
             _pixel.SetData(new[] { Color.White });
+            _schematic.Attach(_pixel, _fonts[1]);
+            _schematic.EnsureChevron(_game.GraphicsDevice);
+            _schematic.ClearTip();
 
             var ships = _game.Company.Ships;
             if (ships.Count == 0)
@@ -74,6 +78,7 @@ namespace SpaceMercsVibed
 
         public void Unload()
         {
+            _schematic.DisposeChevron();
             _pixel?.Dispose();
             _pixel = null;
         }
@@ -85,6 +90,7 @@ namespace SpaceMercsVibed
 
             if (_quoteOpen)
             {
+                _schematic.ClearTip();
                 UpdateQuote(kb, mouse);
                 _prevKeyboard = kb;
                 _prevMouse = mouse;
@@ -132,12 +138,7 @@ namespace SpaceMercsVibed
             if (_hasHover)
             {
                 _hover = _buttons[hit];
-                if (_hover.Kind == HitKind.Ship)
-                {
-                    _focusedControl = FocusShips;
-                    _selectedIndex = _hover.Index;
-                }
-                else if (_hover.Kind == HitKind.Refit)
+                if (_hover.Kind == HitKind.Refit)
                     _focusedControl = FocusRefit;
                 else if (_hover.Kind == HitKind.Back)
                     _focusedControl = FocusBack;
@@ -154,6 +155,11 @@ namespace SpaceMercsVibed
                 _game.ChangeScreen(new InGameMenuScreen(_game, _fonts, this));
             else if (IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space))
                 ActivateFocused();
+            else if (clicked && _hover.Kind == HitKind.Ship)
+            {
+                _focusedControl = FocusShips;
+                _selectedIndex = _hover.Index;
+            }
             else if (clicked && _hover.Kind == HitKind.Refit)
                 ActivateRefit();
             else if (clicked && _hover.Kind == HitKind.Repair)
@@ -162,6 +168,8 @@ namespace SpaceMercsVibed
                 CancelActiveRepair();
             else if (clicked && _hover.Kind == HitKind.Back)
                 _game.ChangeScreen(new OverviewScreen(_game, _fonts));
+
+            _schematic.UpdateTip(gameTime, mouse);
 
             _prevKeyboard = kb;
             _prevMouse = mouse;
@@ -434,9 +442,11 @@ namespace SpaceMercsVibed
             {
                 for (int i = 0; i < ships.Count; i++)
                 {
-                    bool selected = (i == _selectedIndex && _focusedControl == FocusShips);
-                    Color color = selected ? Color.Yellow : Color.LightGray;
-                    string prefix = selected ? "> " : "  ";
+                    bool selected = i == _selectedIndex;
+                    bool hovered = _hasHover && _hover.Kind == HitKind.Ship && _hover.Index == i;
+                    bool listFocused = selected && _focusedControl == FocusShips;
+                    Color color = (hovered || listFocused) ? Color.Yellow : selected ? Color.White : Color.LightGray;
+                    string prefix = listFocused ? "> " : (selected ? "* " : "  ");
 
                     string displayName = ships[i].DisplayName();
                     if (_game.Company.ActiveRepair != null && ReferenceEquals(_game.Company.ActiveRepair.Ship, ships[i]))
@@ -478,43 +488,37 @@ namespace SpaceMercsVibed
                 DrawStat(spriteBatch, "Identifier:", ship.Identifier, rightX, ref detailY);
 
                 detailY += 10;
-                string ArmorStr = "";
-                string StructureStr = "";
-                foreach (ShipComponent c in ship.components)
-                {
-                    if (ArmorStr.Length > 0) ArmorStr += " | ";
-                    ArmorStr += c.Armor;
-                    if (StructureStr.Length > 0) StructureStr += " | ";
-                    StructureStr += c.Structure;
-                }
-
-                DrawStat(spriteBatch, "Armor:", $"{ArmorStr}", rightX, ref detailY);
-                DrawStat(spriteBatch, "Structure:", $"{StructureStr}", rightX, ref detailY);
-
-                detailY += 10;
 
                 DrawStat(spriteBatch, "POOLS:", $"WEP: {ship.WeaponPower} / {ship.MaxWeaponPower} | ENG: {ship.EnginePower} / {ship.MaxEnginePower} | CPU: {ship.ComputerPower} / {ship.MaxComputerPower}", rightX, ref detailY);
 
                 detailY += 20;
 
-                DrawSubHeader(spriteBatch, "---- COMPONENTS ---- ", rightX, ref detailY);
-                foreach (ShipComponent c in ship.components)
+                int componentCount = ship.components == null ? 0 : ship.components.Count;
+                if (componentCount >= 4 && componentCount <= 6)
                 {
-                    DrawStat(spriteBatch, c.Name, "", rightX, ref detailY);
-                    detailY += 10;
-                    if (c.Weapons.Count + c.Modules.Count == 0)
+                    _schematic.DrawHangar(spriteBatch, ship, rightX, detailY, width, height);
+                }
+                else
+                {
+                    DrawSubHeader(spriteBatch, "---- COMPONENTS ---- ", rightX, ref detailY);
+                    foreach (ShipComponent c in ship.components)
                     {
-                        DrawStat(spriteBatch, "-", "(NO EQUIPMENT)", rightX + 3, ref detailY);
-                    }
-                    else
-                    {
-                        foreach (ShipWeapon w in c.Weapons)
+                        DrawStat(spriteBatch, c.Name, "", rightX, ref detailY);
+                        detailY += 10;
+                        if (c.Weapons.Count + c.Modules.Count == 0)
                         {
-                            DrawStat(spriteBatch, "-", w.DisplayName(), rightX + 3, ref detailY);
+                            DrawStat(spriteBatch, "-", "(NO EQUIPMENT)", rightX + 3, ref detailY);
                         }
-                        foreach (ShipModule m in c.Modules)
+                        else
                         {
-                            DrawStat(spriteBatch, "-", m.DisplayName(), rightX + 3, ref detailY);
+                            foreach (ShipWeapon w in c.Weapons)
+                            {
+                                DrawStat(spriteBatch, "-", w.DisplayName(), rightX + 3, ref detailY);
+                            }
+                            foreach (ShipModule m in c.Modules)
+                            {
+                                DrawStat(spriteBatch, "-", m.DisplayName(), rightX + 3, ref detailY);
+                            }
                         }
                     }
                 }
@@ -540,6 +544,9 @@ namespace SpaceMercsVibed
 
             spriteBatch.DrawString(_fonts[1], "U/D Select Ship   |   Tab = Switch controls   |   Enter = Activate   |   Esc = Overview   |   M = Game Menu",
                 new Vector2(50, height - 30), Color.DarkGray, 0f, Vector2.Zero, 0.75f, SpriteEffects.None, 0f);
+
+            if (!_quoteOpen)
+                _schematic.DrawTips(spriteBatch, viewport);
 
             if (_quoteOpen && _quote != null && _pixel != null)
                 DrawQuote(spriteBatch, viewport);

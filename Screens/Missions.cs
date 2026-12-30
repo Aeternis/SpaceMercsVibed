@@ -83,12 +83,7 @@ namespace SpaceMercsVibed
             if (_hasHover)
             {
                 _hover = _buttons[hit];
-                if (_hover.Kind == HitKind.Mission)
-                {
-                    _focusedControl = 0;
-                    _selectedIndex = _hover.Index;
-                }
-                else if (_hover.Kind == HitKind.Accept)
+                if (_hover.Kind == HitKind.Accept)
                     _focusedControl = 1;
                 else if (_hover.Kind == HitKind.Back)
                     _focusedControl = 2;
@@ -101,6 +96,11 @@ namespace SpaceMercsVibed
                 _game.ChangeScreen(new InGameMenuScreen(_game, _fonts, this));
             else if (IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space))
                 ActivateFocused(missions);
+            else if (clicked && _hover.Kind == HitKind.Mission)
+            {
+                _focusedControl = 0;
+                _selectedIndex = _hover.Index;
+            }
             else if (clicked && _hover.Kind == HitKind.Accept)
                 AcceptSelected(missions);
             else if (clicked && _hover.Kind == HitKind.Back)
@@ -189,16 +189,19 @@ namespace SpaceMercsVibed
             {
                 for (int i = 0; i < missions.Count; i++)
                 {
-                    bool selected = (i == _selectedIndex && _focusedControl == 0);
-                    Color color = selected ? Color.Yellow : Color.LightGray;
-                    string prefix = selected ? "> " : "  ";
+                    bool selected = i == _selectedIndex;
+                    bool hovered = _hasHover && _hover.Kind == HitKind.Mission && _hover.Index == i;
+                    bool listFocused = selected && _focusedControl == 0;
+                    Color color = (hovered || listFocused) ? Color.Yellow : selected ? Color.White : Color.LightGray;
+                    string prefix = listFocused ? "> " : (selected ? "* " : "  ");
 
                     var m = missions[i];
                     spriteBatch.DrawString(_fonts[1], prefix + m.Name, new Vector2(leftX, listY + i * 48), color);
 
                     string sub = $"    Diff {m.Difficulty}  |  {m.Duration} days  |  Pay {m.Pay}";
+                    Color subColor = (hovered || listFocused) ? Color.Yellow : selected ? Color.Gray : Color.DarkGray;
                     spriteBatch.DrawString(_fonts[1], sub, new Vector2(leftX, listY + i * 48 + 22),
-                        selected ? Color.Yellow : Color.DarkGray, 0f, Vector2.Zero, 0.8f, SpriteEffects.None, 0f);
+                        subColor, 0f, Vector2.Zero, 0.8f, SpriteEffects.None, 0f);
                 }
             }
 

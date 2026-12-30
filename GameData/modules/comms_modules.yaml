@@ -1,0 +1,25 @@
+- Name: "Basic Communication Array"
+  CpuCost: 0
+  EngCost: 0
+  WepCost: 0
+  CritPips: 1
+  Removable: false
+  Optional: false
+  EssentialType: Comms
+  Tags: []
+  OnInstall: []
+  OnCrit: []
+  OnDestroy: []
+
+- Name: "Hardened Communications Array"
+  CpuCost: 0
+  EngCost: 0
+  WepCost: 0
+  CritPips: 2
+  Removable: false
+  Optional: false
+  EssentialType: Comms
+  Tags: []
+  OnInstall: []
+  OnCrit: []
+  OnDestroy: []

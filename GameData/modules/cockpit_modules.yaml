@@ -5,6 +5,7 @@
   CritPips: 1
   Removable: false
   Optional: false
+  EssentialType: Cockpit
   Tags: []
   OnInstall: []
   OnCrit: []
@@ -18,6 +19,7 @@
   CritPips: 2
   Removable: false
   Optional: false
+  EssentialType: Cockpit
   Tags: []
   OnInstall: []
   OnCrit: []
@@ -31,6 +33,7 @@
   CritPips: 3
   Removable: false
   Optional: false
+  EssentialType: Cockpit
   Tags: 
     - EXTENDED_OPS
   OnInstall: []

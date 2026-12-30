@@ -5,9 +5,9 @@
   CritPips: 2
   Removable: false
   Optional: false
+  EssentialType: Sensors
   Tags: []
   OnInstall: []
-  OnRemove: []
   OnCrit: []
   OnDestroy: []
 
@@ -19,9 +19,11 @@
   Rarity: 5
   Removable: false
   Optional: false
+  EssentialType: Sensors
   Tags: 
     - SENSORS
-  OnInstall: []
-  OnRemove: []
-  OnCrit: []
+  OnInstall: 
+    - Increase Sensors
+  OnCrit: 
+    - Decrease Sensors
   OnDestroy: []

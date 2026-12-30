@@ -24,6 +24,7 @@
   DefaultModules:
     - Basic Sensors|0
     - Small Cockpit|0
+    - Basic Communication Array|0
     - Compact Ion Stream Drive|1
     - Grav-Shear Thrusters|1
 
@@ -32,7 +33,7 @@
   Manufacturer: Savitri Systems, Ltd.
   HullTypeStr: Scout
   Rarity: 3
-  TotalArmor: 4
+  TotalArmor: 8
   TotalStructure: 12
   CpuMod: 0
   EngMod: 1
@@ -53,6 +54,7 @@
   DefaultModules:
     - Basic Sensors|0
     - Small Cockpit|0
+    - Basic Communication Array|0
     - Compact Ion Stream Drive|1
     - Hyperagility Thrusters|1
     - Grav-Shear Thrusters|1

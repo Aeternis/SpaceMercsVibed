@@ -323,6 +323,17 @@ namespace SpaceMercsVibed
             FailureFee = BasePay * 10 / 100;
         }
 
+        // Cards the company has already moved past. The current card index is that count.
+        public int CompletedCardCount(int activeCard)
+        {
+            int total = CardDeck == null ? 0 : CardDeck.Count;
+            if (activeCard < 0)
+                return 0;
+            if (activeCard > total)
+                return total;
+            return activeCard;
+        }
+
         // Cards keep ResolvedIndex after they are played. A later deployment
         // should open on the next card that still needs a choice.
         public int FirstUnresolvedIndex()

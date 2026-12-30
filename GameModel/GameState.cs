@@ -52,6 +52,9 @@ namespace SpaceMercsVibed
         public List<Pilot> DeployedPilots = new List<Pilot>();
         public List<Ship> Ships = new List<Ship>();
         public List<Ship> DeployedShips = new List<Ship>();
+        // Last launched lineup, one entry per slot. A ship or pilot that is gone stays an empty slot.
+        public Ship[] LastSquadronShips = new Ship[6];
+        public Pilot[] LastSquadronPilots = new Pilot[6];
 
         public List<ShipWeapon> WeaponInventory = new List<ShipWeapon>();
         public List<ShipModule> ModuleInventory = new List<ShipModule>();
@@ -145,7 +148,7 @@ namespace SpaceMercsVibed
             RepairOrder order = ActiveRepair;
             if (order == null)
                 return;
-            if (order.Advance())
+            if (order.Advance(this))
                 ActiveRepair = null;
         }
 

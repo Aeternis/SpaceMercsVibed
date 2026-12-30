@@ -290,6 +290,7 @@ namespace SpaceMercsVibed
         private void CompleteMission()
         {
             var company = _game.Company;
+            AwardMissionExperience(company);
             var reward = company.ActiveMission.Reward;
 
             if (company.ActiveMission.Failed)
@@ -317,6 +318,49 @@ namespace SpaceMercsVibed
             company.ActiveMission = null;
             company.ActiveMissionCard = -1;
             // Operations will naturally become unavailable because IsOnMission is now false
+        }
+
+        // 20 XP per card already played, for every pilot who launched and is still with the company.
+        private static void AwardMissionExperience(CompanyRecord company)
+        {
+            Mission mission = company.ActiveMission;
+            if (mission == null || company.Pilots == null)
+                return;
+
+            int xp = 20 * mission.CompletedCardCount(company.ActiveMissionCard);
+            List<Pilot> crew = new List<Pilot>();
+            Ship[] ships = company.LastSquadronShips;
+            Pilot[] pilots = company.LastSquadronPilots;
+            if (ships != null && pilots != null)
+            {
+                int slots = ships.Length < pilots.Length ? ships.Length : pilots.Length;
+                for (int i = 0; i < slots; i++)
+                {
+                    if (ships[i] == null)
+                        continue;
+                    RememberLivingPilot(company, crew, pilots[i]);
+                }
+            }
+            if (company.DeployedPilots != null)
+            {
+                for (int i = 0; i < company.DeployedPilots.Count; i++)
+                    RememberLivingPilot(company, crew, company.DeployedPilots[i]);
+            }
+
+            Random random = company.Generator?.seed;
+            for (int i = 0; i < crew.Count; i++)
+            {
+                if (xp > 0)
+                    crew[i].Experience += xp;
+                crew[i].TryUnlockAdvanced(random);
+            }
+        }
+
+        private static void RememberLivingPilot(CompanyRecord company, List<Pilot> crew, Pilot pilot)
+        {
+            if (pilot == null || crew.Contains(pilot) || !company.Pilots.Contains(pilot))
+                return;
+            crew.Add(pilot);
         }
 
         private bool IsPressed(KeyboardState current, Keys key)

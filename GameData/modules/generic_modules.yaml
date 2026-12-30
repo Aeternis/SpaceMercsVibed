@@ -1,10 +1,23 @@
+- Name: "Crew Ejection Pod"
+  CpuCost: 0
+  EngCost: 0
+  WepCost: 0
+  CritPips: 1
+  Removable: true
+  Optional: true
+  Tags: 
+    - EJECT
+  OnInstall: []
+  OnCrit: []
+  OnDestroy: []
+
 - Name: "Light Shear-Screen"
   CpuCost: 0
   EngCost: 0
   WepCost: 0
   CritPips: 1
-  Removable: false
-  Optional: false
+  Removable: true
+  Optional: true
   Tags: []
   OnInstall: 
     - Increase Shielding
@@ -17,8 +30,8 @@
   EngCost: 0
   WepCost: 0
   CritPips: 2
-  Removable: false
-  Optional: false
+  Removable: true
+  Optional: true
   Tags: []
   OnInstall: 
     - Increase Shielding
@@ -34,8 +47,8 @@
   EngCost: 0
   WepCost: 0
   CritPips: 3
-  Removable: false
-  Optional: false
+  Removable: true
+  Optional: true
   Tags: []
   OnInstall: 
     - Increase Shielding

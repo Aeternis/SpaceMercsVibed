@@ -5,42 +5,50 @@
   CritPips: 2
   Removable: false
   Optional: false
+  EssentialType: Drive
   Tags: []
   OnInstall: []
   OnCrit:
     - Decrease Acceleration
     - Decrease Top Speed
   OnDestroy: []
+  Description: "The standard strike-scale gravitic drive powers most small spacecraft in the Reach, both military and civilian."
 
 - Name: "Compact Ion Stream Drive"
   CpuCost: 0
-  EngCost: 25
+  EngCost: 2
   WepCost: 0
   CritPips: 2
   Rarity: 5
   Removable: false
   Optional: false
+  EssentialType: Drive
   Tags:
     - STEALTH
   OnInstall: 
     - Increase Stealth
+    - Decrease Acceleration
   OnCrit:
     - Decrease Acceleration
     - Decrease Top Speed
   OnDestroy: []
+  Description: "License-built copy of a Cold Refuge drive system. While performance is lower compared to the gravitic drive, it is significantly stealthier."
 
 - Name: "Compact Reaction Drive"
   CpuCost: 0
-  EngCost: 2
+  EngCost: 2 
   WepCost: 0
   CritPips: 2
   Removable: false
   Optional: false
+  EssentialType: Drive
   Tags:
     - FUEL
   OnInstall:
-    - Increase Top Speed
+    - Increase Acceleration
+    - Decrease Turn Speed
   OnCrit:
     - Decrease Acceleration
     - Decrease Top Speed
   OnDestroy: []
+  Description: "Reaction drives use chemical propellant to propel the craft more quickly than the more modern gravitic drive, but require refueling."

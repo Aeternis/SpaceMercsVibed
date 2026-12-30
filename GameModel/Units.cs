@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 
@@ -40,6 +41,87 @@ namespace SpaceMercsVibed
         public int Experience {get;set;} = 0;
 
         public List<PilotQuirk> Quirks {get;} = new List<PilotQuirk>();
+        public const int AdvancedExperience = 1200;
+        public List<int> Behaviors { get; } = new List<int> { NpcPilot.AI_ROOKIE };
+        public int DefaultBehavior = NpcPilot.AI_ROOKIE;
+
+        // One new advanced behavior for each 1200 experience, until the pilot has all of them.
+        // Calling this again after the set is full does not roll another.
+        public bool TryUnlockAdvanced(Random random)
+        {
+            if (random == null)
+                return false;
+
+            int[] pool =
+            {
+                NpcPilot.AI_CAUTIOUS,
+                NpcPilot.AI_DEEPSTRIKE,
+                NpcPilot.AI_CHASER,
+                NpcPilot.AI_SUPPORT
+            };
+            int earned = Experience / AdvancedExperience;
+            if (earned > pool.Length)
+                earned = pool.Length;
+            if (earned <= 0)
+                return false;
+
+            List<int> open = new List<int>();
+            for (int i = 0; i < pool.Length; i++)
+            {
+                if (!Behaviors.Contains(pool[i]))
+                    open.Add(pool[i]);
+            }
+
+            int have = pool.Length - open.Count;
+            bool added = false;
+            while (have < earned && open.Count > 0)
+            {
+                int pick = random.Next() % open.Count;
+                Behaviors.Add(open[pick]);
+                open.RemoveAt(pick);
+                have++;
+                added = true;
+            }
+            if (!added)
+                return false;
+
+            Behaviors.Sort();
+            DefaultBehavior = HighestBehavior();
+            return true;
+        }
+
+        public int HighestBehavior()
+        {
+            int best = NpcPilot.AI_ROOKIE;
+            for (int i = 0; i < Behaviors.Count; i++)
+            {
+                if (Behaviors[i] > best)
+                    best = Behaviors[i];
+            }
+            return best;
+        }
+
+        public int NextBehavior(int current)
+        {
+            Behaviors.Sort();
+            if (Behaviors.Count == 0)
+                return NpcPilot.AI_ROOKIE;
+            int index = Behaviors.IndexOf(current);
+            if (index < 0 || index + 1 >= Behaviors.Count)
+                return Behaviors[0];
+            return Behaviors[index + 1];
+        }
+
+        public int PreviousBehavior(int current)
+        {
+            Behaviors.Sort();
+            if (Behaviors.Count == 0)
+                return NpcPilot.AI_ROOKIE;
+            int index = Behaviors.IndexOf(current);
+            if (index <= 0)
+                return Behaviors[Behaviors.Count - 1];
+            return Behaviors[index - 1];
+        }
 
         public Pilot()
         {
