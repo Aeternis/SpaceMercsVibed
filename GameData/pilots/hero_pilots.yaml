@@ -1,0 +1,28 @@
+- Callsign: Spiff
+  FirstName: Tracer
+  LastName: Bullet
+  StartingXp: 450
+  BaseBehavior: Rookie
+  Traits: []
+  StartingBehaviors: []
+  PilotingEffects: []
+
+- Callsign: Wake
+  FirstName: Thomas
+  LastName: McAffee
+  StartingXp: 1400
+  BaseBehavior: Rookie
+  Traits: []
+  StartingBehaviors: 
+    - Support
+  PilotingEffects: []
+
+- Callsign: Steffie
+  FirstName: Stefania
+  LastName: Rapp
+  StartingXp: 1400
+  Traits: []
+  BaseBehavior: Rookie
+  StartingBehaviors: 
+    - Chaser
+  PilotingEffects: []

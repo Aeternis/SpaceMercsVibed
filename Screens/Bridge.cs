@@ -29,7 +29,8 @@ namespace SpaceMercsVibed
             Tab,
             Message,
             Channel,
-            EventChoice
+            EventChoice,
+            EventContinue
         }
 
         private struct ScreenButton
@@ -153,7 +154,7 @@ namespace SpaceMercsVibed
                         _selectedMessage = Math.Min(_currentMessages.Count - 1, _selectedMessage + 1);
                 }
             }
-            else if (_selectedTab == TAB_EVENT)
+            else if (_selectedTab == TAB_EVENT && !EventResolutionPending(out _))
             {
                 var ev = _game.Company.ActiveEvent;
                 if (ev?.Choices != null && ev.Choices.Count > 0)
@@ -170,10 +171,7 @@ namespace SpaceMercsVibed
             int hoverIndex = HitTest(mouse.Position);
             _hasHover = hoverIndex >= 0;
             if (_hasHover)
-            {
                 _hover = _buttons[hoverIndex];
-                ApplyHover(_hover);
-            }
 
             bool clicked = IsLeftMouseButtonPressed(mouse);
             bool confirm = IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space);
@@ -189,22 +187,6 @@ namespace SpaceMercsVibed
 
             _prevKeyboard = kb;
             _prevMouse = mouse;
-        }
-
-        private void ApplyHover(ScreenButton button)
-        {
-            switch (button.Kind)
-            {
-                case ButtonKind.Message:
-                case ButtonKind.Channel:
-                    _focusArea = 1;
-                    _selectedMessage = button.Index;
-                    break;
-                case ButtonKind.EventChoice:
-                    _focusArea = 1;
-                    _eventChoiceIndex = button.Index;
-                    break;
-            }
         }
 
         private void Activate(ScreenButton button)
@@ -235,11 +217,21 @@ namespace SpaceMercsVibed
                     _eventChoiceIndex = button.Index;
                     ResolveEventChoice(button.Index);
                     break;
+                case ButtonKind.EventContinue:
+                    _focusArea = 1;
+                    FinishEvent();
+                    break;
             }
         }
 
         private void ConfirmFocusedContent()
         {
+            if (_selectedTab == TAB_EVENT && EventResolutionPending(out _))
+            {
+                FinishEvent();
+                return;
+            }
+
             if (_focusArea != 1)
                 return;
 
@@ -263,19 +255,62 @@ namespace SpaceMercsVibed
 
         private void ResolveEventChoice(int index)
         {
-            var ev = _game.Company.ActiveEvent;
+            CompanyRecord company = _game.Company;
+            if (EventResolutionPending(out _))
+            {
+                FinishEvent();
+                return;
+            }
+
+            GameEvent ev = company.ActiveEvent;
             if (ev?.Choices == null || index < 0 || index >= ev.Choices.Count)
                 return;
 
-            var choice = ev.Choices[index];
-            if (!choice.IsEnabled(_game.Company))
+            CardChoice choice = ev.Choices[index];
+            if (!choice.IsEnabled(company))
                 return;
 
-            if (!choice.ChooseOption(_game.Company))
+            if (!choice.ChooseOption(company))
+            {
                 _game.ChangeScreen(new GameOverScreen(_game, _fonts));
+                return;
+            }
 
-            _game.Company.ActiveEvent = null;
+            if (string.IsNullOrWhiteSpace(choice.ResolutionText))
+            {
+                FinishEvent();
+                return;
+            }
+
+            company.ActiveEventChoice = index;
+            _focusArea = 1;
             _eventChoiceIndex = 0;
+        }
+
+        private void FinishEvent()
+        {
+            CompanyRecord company = _game.Company;
+            EffectRegistry.ClearRegistry();
+            GameEvent ev = company.ActiveEvent;
+            _eventChoiceIndex = 0;
+            if (ev != null)
+                ev.Advance(company);
+            else
+                company.ActiveEventChoice = -1;
+        }
+
+        private bool EventResolutionPending(out int index)
+        {
+            index = -1;
+            CompanyRecord company = _game.Company;
+            GameEvent ev = company?.ActiveEvent;
+            if (ev?.Choices == null)
+                return false;
+            int choice = company.ActiveEventChoice;
+            if (choice < 0 || choice >= ev.Choices.Count)
+                return false;
+            index = choice;
+            return true;
         }
 
         private void LayoutButtons()
@@ -345,6 +380,18 @@ namespace SpaceMercsVibed
             var ev = _game.Company.ActiveEvent;
             if (ev?.Choices == null || ev.Choices.Count == 0)
                 return;
+
+            if (EventResolutionPending(out _))
+            {
+                int continueY = EventContinueY(startY);
+                Vector2 size = _fonts[1].MeasureString("> Continue");
+                _buttons.Add(new ScreenButton
+                {
+                    Area = MakeRect(x, continueY, size.X, size.Y),
+                    Kind = ButtonKind.EventContinue
+                });
+                return;
+            }
 
             int y = startY + 45 + 110 + 40;
             for (int i = 0; i < ev.Choices.Count; i++)
@@ -497,7 +544,12 @@ namespace SpaceMercsVibed
                 }
             }
 
-            spriteBatch.DrawString(_fonts[1], "U/D Navigate | Tab = Switch panel | Enter = Open Channel | Esc = Overview | M = Game Menu",
+            string hint = "U/D Navigate | Tab = Switch panel | Enter = Open Channel | Esc = Overview | M = Game Menu";
+            if (_selectedTab == TAB_EVENT && EventResolutionPending(out _))
+                hint = "Enter = Continue | Esc = Overview | M = Game Menu";
+            else if (_selectedTab == TAB_EVENT && _game.Company.HasActiveEvent)
+                hint = "U/D Select Choice | Enter = Confirm | Esc = Overview | M = Game Menu";
+            spriteBatch.DrawString(_fonts[1], hint,
                 new Vector2(50, height - 30), Color.DarkGray, 0f, Vector2.Zero, 0.75f, SpriteEffects.None, 0f);
         }
 
@@ -513,7 +565,9 @@ namespace SpaceMercsVibed
             {
                 var msg = _currentMessages[i];
                 bool selected = (_focusArea == 1 && i == _selectedMessage);
-                Color color = selected ? Color.Yellow : Color.LightGray;
+                bool messageHover = _hasHover && _hover.Kind == ButtonKind.Message && _hover.Index == i;
+                bool channelHover = _hasHover && _hover.Kind == ButtonKind.Channel && _hover.Index == i;
+                Color color = (selected || messageHover) ? Color.Yellow : Color.LightGray;
                 string prefix = selected ? "> " : " ";
                 sb.DrawString(_fonts[1], prefix + msg.Text, new Vector2(x, y), color, 0f, Vector2.Zero, 0.9f, SpriteEffects.None, 0f);
 
@@ -522,13 +576,45 @@ namespace SpaceMercsVibed
                 if (msg.HasOpenChannel)
                 {
                     string button = selected ? "[ Open Channel ]" : " Open Channel ";
-                    Color btnColor = selected ? Color.LightGreen : Color.DarkGreen;
+                    Color btnColor = (selected || channelHover) ? Color.Yellow : Color.DarkGreen;
                     sb.DrawString(_fonts[1], button, new Vector2(x + 30, y), btnColor, 0f, Vector2.Zero, 0.85f, SpriteEffects.None, 0f);
                     y += 30;
                 }
 
                 y += 8;
             }
+        }
+
+        private int EventContinueY(int contentY)
+        {
+            int y = contentY + 45;
+            string text = "";
+            if (EventResolutionPending(out int index))
+            {
+                CardChoice choice = _game.Company.ActiveEvent.Choices[index];
+                text = choice.getResolutionText() ?? "";
+            }
+            y += ResolutionBodyHeight(text);
+            if (EffectRegistry.HasEffects())
+                y += 25 * EffectLineCount();
+            y += 36;
+            return y;
+        }
+
+        private int ResolutionBodyHeight(string text)
+        {
+            string sample = string.IsNullOrEmpty(text) ? " " : text;
+            Vector2 size = _fonts[1].MeasureString(sample) * 0.95f;
+            return (int)Math.Ceiling(size.Y) + 8;
+        }
+
+        private static int EffectLineCount()
+        {
+            if (!EffectRegistry.HasEffects())
+                return 0;
+            return EffectRegistry.GetRegistryEntries(EffectRegistry.POSITIVE_RESULT).Count
+                + EffectRegistry.GetRegistryEntries(EffectRegistry.NEUTRAL_RESULT).Count
+                + EffectRegistry.GetRegistryEntries(EffectRegistry.NEGATIVE_RESULT).Count;
         }
 
         private void DrawEvent(SpriteBatch spriteBatch, int rightX, int contentY)
@@ -545,6 +631,18 @@ namespace SpaceMercsVibed
 
             spriteBatch.DrawString(_fonts[0], ev.Title ?? "Event", new Vector2(rightX, y), Color.CornflowerBlue);
             y += 45;
+
+            if (EventResolutionPending(out int resolved))
+            {
+                string resolvedText = ev.Choices[resolved].getResolutionText() ?? "";
+                spriteBatch.DrawString(_fonts[1], resolvedText, new Vector2(rightX, y), Color.LightGray, 0f, Vector2.Zero, 0.95f, SpriteEffects.None, 0f);
+                y += ResolutionBodyHeight(resolvedText);
+                if (EffectRegistry.HasEffects())
+                    y = EffectRegistry.DrawConsequences(spriteBatch, _fonts[1], rightX, y);
+                y += 36;
+                spriteBatch.DrawString(_fonts[1], "> Continue", new Vector2(rightX, y), Color.Yellow);
+                return;
+            }
 
             spriteBatch.DrawString(_fonts[1], ev.Description ?? "", new Vector2(rightX, y), Color.LightGray, 0f, Vector2.Zero, 0.95f, SpriteEffects.None, 0f);
             y += 110;
@@ -563,11 +661,12 @@ namespace SpaceMercsVibed
                 var choice = ev.Choices[i];
                 bool enabled = choice.IsEnabled(_game.Company);
                 bool selected = (_focusArea == 1 && i == _eventChoiceIndex);
+                bool hovered = _hasHover && _hover.Kind == ButtonKind.EventChoice && _hover.Index == i;
 
                 Color color;
                 if (!enabled)
                     color = Color.DarkGray;
-                else if (selected)
+                else if (selected || hovered)
                     color = Color.Yellow;
                 else
                     color = Color.LightGray;

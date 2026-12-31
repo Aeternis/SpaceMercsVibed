@@ -159,6 +159,7 @@ namespace SpaceMercsVibed
                 }
                 else if (_back.Contains(mouse.Position))
                 {
+                    _focus = Zone.Back;
                     Close();
                     return;
                 }
@@ -466,8 +467,9 @@ namespace SpaceMercsVibed
             }
 
             DrawDetail(spriteBatch);
-            bool backHot = _focus == Zone.Back || _back.Contains(mouse);
-            spriteBatch.DrawString(_fonts[1], backHot ? "> Back <" : "  Back", new Vector2(_back.X, _back.Y), backHot ? Color.Yellow : Color.Gray);
+            bool backFocused = _focus == Zone.Back;
+            bool backLit = backFocused || _back.Contains(mouse);
+            spriteBatch.DrawString(_fonts[1], backFocused ? "> Back <" : "  Back", new Vector2(_back.X, _back.Y), backLit ? Color.Yellow : Color.Gray);
         }
 
         void DrawCategoryRow(SpriteBatch spriteBatch, Rectangle row, int index, bool selected, bool hot)

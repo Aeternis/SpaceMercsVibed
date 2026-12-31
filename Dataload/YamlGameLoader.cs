@@ -10,7 +10,6 @@ namespace SpaceMercsVibed
     public static class YamlGameLoader
     {
         private static readonly IDeserializer Deserializer = new DeserializerBuilder()
-            .WithTypeConverter(new ActionTypeConverter())
             .IgnoreUnmatchedProperties()   // tolerant of extra keys in YAML
             // .IgnoreFields()            // uncomment if you ever want to ignore fields
             .Build();

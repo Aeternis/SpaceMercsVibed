@@ -147,14 +147,16 @@ namespace SpaceMercsVibed
                 if (row >= 0)
                     _selected = _scroll + row;
                 else if (_load.Contains(mouse.Position))
+                {
+                    _buttonFocus = 0;
                     AskLoad();
+                }
                 else if (_cancel.Contains(mouse.Position))
+                {
+                    _buttonFocus = 1;
                     Close();
+                }
             }
-            else if (_load.Contains(mouse.Position))
-                _buttonFocus = 0;
-            else if (_cancel.Contains(mouse.Position))
-                _buttonFocus = 1;
 
             _previousKeyboard = kb;
             _previousMouse = mouse;
@@ -179,16 +181,18 @@ namespace SpaceMercsVibed
             }
 
             bool clicked = mouse.LeftButton == ButtonState.Pressed && _previousMouse.LeftButton == ButtonState.Released;
-            if (_continue.Contains(mouse.Position))
-                _confirmFocus = 0;
-            else if (_confirmCancel.Contains(mouse.Position))
-                _confirmFocus = 1;
             if (!clicked)
                 return;
             if (_continue.Contains(mouse.Position))
+            {
+                _confirmFocus = 0;
                 LoadSelected();
+            }
             else if (_confirmCancel.Contains(mouse.Position))
+            {
+                _confirmFocus = 1;
                 _confirm = false;
+            }
         }
 
         void MoveSelection(int delta)
@@ -418,6 +422,8 @@ namespace SpaceMercsVibed
             DrawRect(spriteBatch, _panel, new Color(96, 108, 124));
             spriteBatch.DrawString(_fonts[0], "LOAD GAME", new Vector2(_panel.X + 28, _panel.Y + 18), Color.White);
 
+            Point mouse = Mouse.GetState().Position;
+            int hoverRow = _confirm ? -1 : RowAt(mouse);
             if (_files.Count == 0)
             {
                 spriteBatch.DrawString(_fonts[1], "No saved games.", new Vector2(_list.X, _list.Y), Color.DarkGray);
@@ -429,9 +435,10 @@ namespace SpaceMercsVibed
                 {
                     int index = _scroll + i;
                     SaveEntry entry = _files[index];
-                    bool hot = index == _selected;
-                    string text = (hot ? "> " : "  ") + entry.Name;
-                    spriteBatch.DrawString(_fonts[1], text, new Vector2(_list.X, _list.Y + i * _rowHeight), hot ? Color.Yellow : Color.Gray);
+                    bool selected = index == _selected;
+                    bool lit = selected || hoverRow == i;
+                    string text = (selected ? "> " : "  ") + entry.Name;
+                    spriteBatch.DrawString(_fonts[1], text, new Vector2(_list.X, _list.Y + i * _rowHeight), lit ? Color.Yellow : Color.Gray);
                 }
                 if (_files.Count > VisibleRows)
                     DrawScrollbar(spriteBatch);
@@ -439,10 +446,12 @@ namespace SpaceMercsVibed
 
             DrawDetails(spriteBatch);
             bool loadEnabled = CanLoad();
-            bool loadHot = loadEnabled && _buttonFocus == 0;
-            bool cancelHot = _buttonFocus == 1;
-            spriteBatch.DrawString(_fonts[1], loadHot ? "> Load <" : "  Load", new Vector2(_load.X, _load.Y), loadEnabled ? (loadHot ? Color.Yellow : Color.LightGray) : Color.DarkGray);
-            spriteBatch.DrawString(_fonts[1], cancelHot ? "> Cancel <" : "  Cancel", new Vector2(_cancel.X, _cancel.Y), cancelHot ? Color.Yellow : Color.LightGray);
+            bool loadChosen = loadEnabled && _buttonFocus == 0;
+            bool cancelChosen = _buttonFocus == 1;
+            bool loadLit = loadChosen || (loadEnabled && !_confirm && _load.Contains(mouse));
+            bool cancelLit = cancelChosen || (!_confirm && _cancel.Contains(mouse));
+            spriteBatch.DrawString(_fonts[1], loadChosen ? "> Load <" : "  Load", new Vector2(_load.X, _load.Y), loadEnabled ? (loadLit ? Color.Yellow : Color.LightGray) : Color.DarkGray);
+            spriteBatch.DrawString(_fonts[1], cancelChosen ? "> Cancel <" : "  Cancel", new Vector2(_cancel.X, _cancel.Y), cancelLit ? Color.Yellow : Color.LightGray);
             if (!string.IsNullOrEmpty(_error))
                 spriteBatch.DrawString(_fonts[1], _error, new Vector2(_panel.X + 28, _load.Y - 28), Color.Orange);
 
@@ -485,10 +494,13 @@ namespace SpaceMercsVibed
             Fill(spriteBatch, panel, new Color(8, 10, 16));
             DrawRect(spriteBatch, panel, new Color(96, 108, 124));
             spriteBatch.DrawString(_fonts[1], "Everything in the current session will be lost.", new Vector2(panel.X + 28, panel.Y + 36), Color.White);
-            bool goHot = _confirmFocus == 0;
-            bool stopHot = _confirmFocus == 1;
-            spriteBatch.DrawString(_fonts[1], goHot ? "> Continue <" : "  Continue", new Vector2(_continue.X, _continue.Y), goHot ? Color.Yellow : Color.LightGray);
-            spriteBatch.DrawString(_fonts[1], stopHot ? "> Cancel <" : "  Cancel", new Vector2(_confirmCancel.X, _confirmCancel.Y), stopHot ? Color.Yellow : Color.LightGray);
+            Point mouse = Mouse.GetState().Position;
+            bool goChosen = _confirmFocus == 0;
+            bool stopChosen = _confirmFocus == 1;
+            bool goLit = goChosen || _continue.Contains(mouse);
+            bool stopLit = stopChosen || _confirmCancel.Contains(mouse);
+            spriteBatch.DrawString(_fonts[1], goChosen ? "> Continue <" : "  Continue", new Vector2(_continue.X, _continue.Y), goLit ? Color.Yellow : Color.LightGray);
+            spriteBatch.DrawString(_fonts[1], stopChosen ? "> Cancel <" : "  Cancel", new Vector2(_confirmCancel.X, _confirmCancel.Y), stopLit ? Color.Yellow : Color.LightGray);
         }
 
         void DrawScrollbar(SpriteBatch spriteBatch)

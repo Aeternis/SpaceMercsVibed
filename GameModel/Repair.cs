@@ -74,8 +74,6 @@ namespace SpaceMercsVibed
             int cost = TotalCredits;
             if (cost < 0)
                 cost = 0;
-            if (company.Credits < cost)
-                return false;
 
             for (int i = 0; i < Tasks.Count; i++)
             {

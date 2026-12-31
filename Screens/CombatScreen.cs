@@ -202,6 +202,8 @@ namespace SpaceMercsVibed
                 {
                     if (PlayerSquadronWiped())
                         _game.Company.ActiveMission?.Fail();
+                    else
+                        RecruitCapturedPilots();
                     _resultsPending = true;
                     _resultsTimer = ResultsDelay;
                 }
@@ -293,6 +295,8 @@ namespace SpaceMercsVibed
                 DrawResults(spriteBatch, viewport);
 
             DrawActionLog(spriteBatch, viewport);
+            if (_resultsReady)
+                DrawSalvageSchematic(spriteBatch, viewport);
         }
 
         void Deploy(CombatEncounter encounter)
@@ -336,30 +340,35 @@ namespace SpaceMercsVibed
 
         void PlaceOpposition(List<NpcUnit> enemies, Viewport viewport, Vector2 center)
         {
-            int count = enemies.Count;
-            if (count == 0)
+            if (enemies.Count == 0)
                 return;
 
-            int onRight = (count + 1) / 2;
-            int onBottom = count - onRight;
-            float top = 110f;
-            float bottom = viewport.Height - 110f;
-            float right = viewport.Width - 110f;
+            // The triangle runs from the right-edge midpoint to the bottom-edge midpoint
+            // to the bottom-left corner. The vertices sit one ship-length in so a chevron
+            // on the boundary stays on screen. Each ship faces the center.
+            const float margin = 32f;
+            Vector2 right = new Vector2(viewport.Width - margin, viewport.Height * 0.5f);
+            Vector2 bottom = new Vector2(viewport.Width * 0.5f, viewport.Height - margin);
+            Vector2 corner = new Vector2(margin, viewport.Height - margin);
+            Random random = _game.Company.Generator != null ? _game.Company.Generator.seed : null;
 
-            for (int i = 0; i < onRight; i++)
+            for (int i = 0; i < enemies.Count; i++)
             {
-                float t = onRight == 1 ? 0.5f : i / (float)(onRight - 1);
-                float y = MathHelper.Lerp(top, onBottom > 0 ? bottom - 70f : bottom, t);
-                Vector2 position = new Vector2(right, y);
+                Vector2 position = RandomInTriangle(random, right, bottom, corner);
                 AddUnit(Combatant.FromNpc(enemies[i], position, HeadingToward(position, center)));
             }
-            for (int i = 0; i < onBottom; i++)
+        }
+
+        static Vector2 RandomInTriangle(Random random, Vector2 a, Vector2 b, Vector2 c)
+        {
+            float u = random != null ? (float)random.NextDouble() : 0.33f;
+            float v = random != null ? (float)random.NextDouble() : 0.33f;
+            if (u + v > 1f)
             {
-                float t = onBottom == 1 ? 0.5f : i / (float)(onBottom - 1);
-                float x = MathHelper.Lerp(right - 70f, 360f, t);
-                Vector2 position = new Vector2(x, bottom);
-                AddUnit(Combatant.FromNpc(enemies[onRight + i], position, HeadingToward(position, center)));
+                u = 1f - u;
+                v = 1f - v;
             }
+            return a + (b - a) * u + (c - a) * v;
         }
 
         void PlaceLine(List<NpcUnit> units, Vector2 from, Vector2 to, Vector2 center)
@@ -740,6 +749,7 @@ namespace SpaceMercsVibed
             {
                 _explodedHostiles++;
                 _explodedHostileTiers += ShipTier(unit);
+                ResolveHostileExplosionPilot(unit);
             }
             for (int i = 0; i < _units.Count; i++)
             {
@@ -795,6 +805,45 @@ namespace SpaceMercsVibed
                 CancelAttacksOn(unit);
                 if (unit.IsPlayer)
                     LoseSurrenderedPlayer(unit);
+                else if (unit.Allegiance == NpcPilot.ALLEGIANCE_HOSTILE)
+                    unit.MarkCaptured();
+            }
+        }
+
+        // Same 50% as a player hull loss. EJECT saves the pilot. A dead pilot is not a recruit.
+        void ResolveHostileExplosionPilot(Combatant unit)
+        {
+            if (unit == null)
+                return;
+            if (unit.Vessel != null && unit.Vessel.HasEffectTag("EJECT"))
+                return;
+            CompanyRecord company = _game.Company;
+            Random random = company?.Generator?.seed;
+            int roll = random == null ? 1 : (random.Next() % 100) + 1;
+            if (roll <= 50)
+                unit.PilotDied = true;
+        }
+
+        void RecruitCapturedPilots()
+        {
+            CompanyRecord company = _game.Company;
+            Mission mission = company?.ActiveMission;
+            if (mission?.Reward == null)
+                return;
+            Random random = company.Generator?.seed;
+            for (int i = 0; i < _units.Count; i++)
+            {
+                Combatant unit = _units[i];
+                if (unit == null || !unit.Captured || unit.PilotDied)
+                    continue;
+                if (unit.Allegiance != NpcPilot.ALLEGIANCE_HOSTILE)
+                    continue;
+                int roll = random == null ? 1 : (random.Next() % 100) + 1;
+                if (roll > 50)
+                    continue;
+                string first = unit.Npc != null ? unit.Npc.FirstName : "";
+                string last = unit.Npc != null ? unit.Npc.LastName : "";
+                mission.Reward.Add(Pilot.FromCapturedEnemy(unit.Callsign, first, last, unit.Behavior));
             }
         }
 
@@ -1248,11 +1297,47 @@ namespace SpaceMercsVibed
             unit = null;
             side = 0;
             schematicTop = 0;
-            lines?.Clear();
-            if (!_paused || _resultsReady || _selected.Count != 1 || _fonts == null || _fonts.Length < 2 || _fonts[1] == null)
+            if (!_paused || _resultsReady || _selected.Count != 1)
+            {
+                lines?.Clear();
                 return false;
+            }
             unit = _selected[0];
-            if (unit?.Vessel == null)
+            if (!MeasureCompactPanel(unit, viewport, lines, out int panelW, out int panelH, out side, out int header))
+            {
+                unit = null;
+                side = 0;
+                return false;
+            }
+            int y = viewport.Height - 40 - panelH;
+            if (y < 8)
+                y = 8;
+            Rectangle right = new Rectangle(viewport.Width - 12 - panelW, y, panelW, panelH);
+            Rectangle left = new Rectangle(12, y, panelW, panelH);
+            panel = right;
+            if (CoversUnit(unit, right))
+            {
+                if (!CoversUnit(unit, left))
+                    panel = left;
+                else
+                {
+                    float rightDist = MathF.Abs(unit.Position.X - (right.X + right.Width * 0.5f));
+                    float leftDist = MathF.Abs(unit.Position.X - (left.X + left.Width * 0.5f));
+                    panel = leftDist > rightDist ? left : right;
+                }
+            }
+            schematicTop = panel.Y + header;
+            return true;
+        }
+
+        bool MeasureCompactPanel(Combatant unit, Viewport viewport, List<(string Text, Color Color)> lines, out int panelW, out int panelH, out int side, out int header)
+        {
+            panelW = 0;
+            panelH = 0;
+            side = 0;
+            header = 0;
+            lines?.Clear();
+            if (unit?.Vessel == null || _fonts == null || _fonts.Length < 2 || _fonts[1] == null)
                 return false;
 
             side = ShipSchematicView.HangarChevronSide(viewport.Width, viewport.Height) / 2;
@@ -1260,6 +1345,42 @@ namespace SpaceMercsVibed
                 side = 140;
 
             var built = new List<(string Text, Color Color)>();
+            AppendCompactHeader(unit, built);
+
+            float textW = 0f;
+            for (int i = 0; i < built.Count; i++)
+            {
+                float width = _fonts[1].MeasureString(built[i].Text).X;
+                if (width > textW)
+                    textW = width;
+            }
+            if (unit.Vessel.components != null)
+            {
+                for (int i = 0; i < unit.Vessel.components.Count; i++)
+                {
+                    ShipComponent part = unit.Vessel.components[i];
+                    if (part == null || string.IsNullOrEmpty(part.Name))
+                        continue;
+                    float width = _fonts[1].MeasureString(part.Name).X;
+                    if (width > textW)
+                        textW = width;
+                }
+            }
+
+            panelW = (int)Math.Ceiling(MathF.Max(side + 48f, textW + 28f));
+            const int lineH = 22;
+            header = 8 + built.Count * lineH;
+            panelH = header + side + 8;
+            if (lines != null)
+            {
+                for (int i = 0; i < built.Count; i++)
+                    lines.Add(built[i]);
+            }
+            return true;
+        }
+
+        static void AppendCompactHeader(Combatant unit, List<(string Text, Color Color)> built)
+        {
             string callsign = string.IsNullOrEmpty(unit.Callsign) ? "Unknown" : unit.Callsign;
             string fate = unit.PilotFateLabel();
             if (!string.IsNullOrEmpty(fate))
@@ -1286,55 +1407,70 @@ namespace SpaceMercsVibed
                     }
                 }
             }
+        }
 
-            float textW = 0f;
-            for (int i = 0; i < built.Count; i++)
-            {
-                float width = _fonts[1].MeasureString(built[i].Text).X;
-                if (width > textW)
-                    textW = width;
-            }
-            if (unit.Vessel.components != null)
-            {
-                for (int i = 0; i < unit.Vessel.components.Count; i++)
-                {
-                    ShipComponent part = unit.Vessel.components[i];
-                    if (part == null || string.IsNullOrEmpty(part.Name))
-                        continue;
-                    float width = _fonts[1].MeasureString(part.Name).X;
-                    if (width > textW)
-                        textW = width;
-                }
-            }
+        // Keep the popup off the hovered row. Covering that row would dismiss the popup as soon as the pointer entered it.
+        static Rectangle PlaceSalvageSchematic(Viewport viewport, Rectangle row, int panelW, int panelH)
+        {
+            const int gap = 8;
+            int panelY = row.IsEmpty
+                ? (viewport.Height - panelH) / 2
+                : row.Y + row.Height / 2 - panelH / 2;
+            if (panelY + panelH > viewport.Height - gap)
+                panelY = viewport.Height - gap - panelH;
+            if (panelY < gap)
+                panelY = gap;
 
-            int panelW = (int)Math.Ceiling(MathF.Max(side + 48f, textW + 28f));
-            const int lineH = 22;
-            int header = 8 + built.Count * lineH;
-            int panelH = header + side + 8;
-            int y = viewport.Height - 40 - panelH;
-            if (y < 8)
-                y = 8;
-            Rectangle right = new Rectangle(viewport.Width - 12 - panelW, y, panelW, panelH);
-            Rectangle left = new Rectangle(12, y, panelW, panelH);
-            panel = right;
-            if (CoversUnit(unit, right))
+            int rightX = viewport.Width - gap - panelW;
+            if (rightX < gap)
+                rightX = gap;
+            Rectangle popup = new Rectangle(rightX, panelY, panelW, panelH);
+            if (row.IsEmpty || !popup.Intersects(row))
+                return popup;
+
+            int leftX = row.X - gap - panelW;
+            if (leftX < gap)
+                leftX = gap;
+            Rectangle left = new Rectangle(leftX, panelY, panelW, panelH);
+            if (!left.Intersects(row))
+                return left;
+
+            int belowY = row.Bottom + gap;
+            if (belowY + panelH > viewport.Height - gap)
+                belowY = row.Y - gap - panelH;
+            if (belowY < gap)
+                belowY = gap;
+            Rectangle shifted = new Rectangle(rightX, belowY, panelW, panelH);
+            if (!shifted.Intersects(row))
+                return shifted;
+            return popup;
+        }
+
+        void DrawSalvageSchematic(SpriteBatch spriteBatch, Viewport viewport)
+        {
+            if (_pixel == null)
+                return;
+            Point mouse = Mouse.GetState().Position;
+            if (ActionLogBlocks(mouse, viewport))
+                return;
+            Combatant unit = null;
+            Rectangle row = Rectangle.Empty;
+            for (int i = 0; i < _salvage.Count; i++)
             {
-                if (!CoversUnit(unit, left))
-                    panel = left;
-                else
-                {
-                    float rightDist = MathF.Abs(unit.Position.X - (right.X + right.Width * 0.5f));
-                    float leftDist = MathF.Abs(unit.Position.X - (left.X + left.Width * 0.5f));
-                    panel = leftDist > rightDist ? left : right;
-                }
+                SalvageRow salvage = _salvage[i];
+                if (salvage.Unit?.Vessel == null || !salvage.Bounds.Contains(mouse))
+                    continue;
+                unit = salvage.Unit;
+                row = salvage.Bounds;
+                break;
             }
-            schematicTop = panel.Y + header;
-            if (lines != null)
-            {
-                for (int i = 0; i < built.Count; i++)
-                    lines.Add(built[i]);
-            }
-            return true;
+            if (unit == null)
+                return;
+            var lines = new List<(string Text, Color Color)>();
+            if (!MeasureCompactPanel(unit, viewport, lines, out int panelW, out int panelH, out int side, out int header))
+                return;
+            Rectangle popup = PlaceSalvageSchematic(viewport, row, panelW, panelH);
+            DrawCompactPanel(spriteBatch, popup, lines, unit.Vessel, side, popup.Y + header, false);
         }
 
         static bool CoversUnit(Combatant unit, Rectangle panel)
@@ -1350,6 +1486,11 @@ namespace SpaceMercsVibed
             var lines = new List<(string Text, Color Color)>();
             if (!TryCompactLayout(viewport, lines, out Rectangle panel, out Combatant unit, out int side, out int schematicTop))
                 return;
+            DrawCompactPanel(spriteBatch, panel, lines, unit.Vessel, side, schematicTop, unit.IsPlayer);
+        }
+
+        void DrawCompactPanel(SpriteBatch spriteBatch, Rectangle panel, List<(string Text, Color Color)> lines, Ship ship, int side, int schematicTop, bool tips)
+        {
             spriteBatch.Draw(_pixel, panel, new Color(8, 10, 16) * 0.92f);
             DrawRect(spriteBatch, panel, new Color(96, 108, 124));
             int y = panel.Y + 8;
@@ -1360,9 +1501,9 @@ namespace SpaceMercsVibed
             }
             float centerX = panel.X + panel.Width * 0.5f;
             float centerY = schematicTop + side * 0.5f;
-            _schematic.Draw(spriteBatch, unit.Vessel, centerX, centerY, side, true);
-            if (unit.IsPlayer)
-                _schematic.DrawTips(spriteBatch, viewport);
+            _schematic.Draw(spriteBatch, ship, centerX, centerY, side, true);
+            if (tips)
+                _schematic.DrawTips(spriteBatch, spriteBatch.GraphicsDevice.Viewport);
         }
 
         void EnsureTextures()

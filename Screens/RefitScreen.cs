@@ -127,13 +127,14 @@ namespace SpaceMercsVibed
 
             int hit = UiPointer.HitTest(_buttons, button => button.Area, mouse.Position);
             bool overButton = hit >= 0;
-            if (overButton && !_dragArmed)
-                _focus = FocusOf(_buttons[hit].Kind);
 
             bool pressed = UiPointer.LeftPressed(mouse, _prevMouse);
             int tab = TabAt(mouse.Position);
             if (_session != null && !_dragArmed && pressed && overButton)
+            {
+                _focus = FocusOf(_buttons[hit].Kind);
                 Activate(_buttons[hit].Kind);
+            }
             else if (_session != null && !_dragArmed && pressed && tab >= 0)
             {
                 if (_invTab != tab)
@@ -173,8 +174,6 @@ namespace SpaceMercsVibed
             LayoutPopup();
             int hit = UiPointer.HitTest(_popupButtons, button => button.Area, mouse.Position);
             bool hover = hit >= 0;
-            if (hover)
-                _popupFocus = PopupFocusOf(_popupButtons[hit].Kind);
 
             bool clicked = UiPointer.LeftPressed(mouse, _prevMouse) && hover;
             if (IsPressed(kb, Keys.Escape) || IsPressed(kb, Keys.Back))
@@ -196,6 +195,7 @@ namespace SpaceMercsVibed
             else if (clicked)
             {
                 HitKind kind = _popupButtons[hit].Kind;
+                _popupFocus = PopupFocusOf(kind);
                 if (kind == HitKind.QuoteAccept || kind == HitKind.Discard || kind == HitKind.ResetYes)
                     ConfirmPopup();
                 else
@@ -331,7 +331,7 @@ namespace SpaceMercsVibed
             string error;
             if (_schematic.TryPick(mouse.Position, out ShipComponent part, out _, out _) && part != null)
                 error = _drag.Module != null ? _session.DropModule(_drag, part) : _session.DropWeapon(_drag, part);
-            else if (_inventoryPanel.Contains(mouse.Position))
+            else if (_inventoryPanel.Contains(mouse.Position) || _drag.From != null)
                 error = _session.DropToInventory(_drag);
             else
             {
@@ -451,11 +451,6 @@ namespace SpaceMercsVibed
                 reason = "Deployed ships cannot be refit.";
                 return false;
             }
-            if (_quote.TotalCredits > _game.Company.Credits)
-            {
-                reason = "Not enough credits.";
-                return false;
-            }
             return true;
         }
 
@@ -535,29 +530,9 @@ namespace SpaceMercsVibed
                 return;
             int y = 0;
             if (_invTab == 0)
-            {
-                if (_session.Weapons.Count == 0)
-                    y = AddRow("(none)", Color.DarkGray, null, null, y);
-                for (int i = 0; i < _session.Weapons.Count; i++)
-                {
-                    ShipWeapon weapon = _session.Weapons[i];
-                    if (weapon == null)
-                        continue;
-                    y = AddRow(weapon.DisplayName(), Color.White, weapon, null, y);
-                }
-            }
+                y = LayoutWeaponInventory(y);
             else if (_invTab == 1)
-            {
-                if (_session.Modules.Count == 0)
-                    y = AddRow("(none)", Color.DarkGray, null, null, y);
-                for (int i = 0; i < _session.Modules.Count; i++)
-                {
-                    ShipModule module = _session.Modules[i];
-                    if (module == null)
-                        continue;
-                    y = AddRow(ModuleRow(module), Color.White, null, module, y);
-                }
-            }
+                y = LayoutModuleInventory(y);
             else
             {
                 bool any = false;
@@ -604,6 +579,101 @@ namespace SpaceMercsVibed
             if (!module.Optional)
                 text += "  [" + RefitSession.EssentialLabel(module.EssentialType) + "]";
             return text;
+        }
+
+        int LayoutWeaponInventory(int y)
+        {
+            var items = new List<ShipWeapon>();
+            for (int i = 0; i < _session.Weapons.Count; i++)
+            {
+                ShipWeapon weapon = _session.Weapons[i];
+                if (weapon != null)
+                    items.Add(weapon);
+            }
+            if (items.Count == 0)
+                return AddRow("(none)", Color.DarkGray, null, null, y);
+            items.Sort(CompareInventoryWeapons);
+            int index = 0;
+            int shownSize = int.MinValue;
+            while (index < items.Count)
+            {
+                ShipWeapon weapon = items[index];
+                if (weapon.SizeClass != shownSize)
+                {
+                    shownSize = weapon.SizeClass;
+                    y = AddRow("Size " + shownSize, Color.CornflowerBlue, null, null, y);
+                }
+                string label = weapon.DisplayName();
+                int count = 1;
+                while (index + count < items.Count && SameInventoryWeapon(items[index + count], weapon))
+                    count++;
+                y = AddRow(InventoryStack(count, label), Color.White, weapon, null, y);
+                index += count;
+            }
+            return y;
+        }
+
+        int LayoutModuleInventory(int y)
+        {
+            var items = new List<ShipModule>();
+            for (int i = 0; i < _session.Modules.Count; i++)
+            {
+                ShipModule module = _session.Modules[i];
+                if (module != null)
+                    items.Add(module);
+            }
+            if (items.Count == 0)
+                return AddRow("(none)", Color.DarkGray, null, null, y);
+            items.Sort(CompareInventoryModules);
+            int index = 0;
+            while (index < items.Count)
+            {
+                ShipModule module = items[index];
+                string label = ModuleRow(module);
+                int count = 1;
+                while (index + count < items.Count && SameInventoryModule(items[index + count], module))
+                    count++;
+                y = AddRow(InventoryStack(count, label), Color.White, null, module, y);
+                index += count;
+            }
+            return y;
+        }
+
+        static int CompareInventoryWeapons(ShipWeapon a, ShipWeapon b)
+        {
+            int size = a.SizeClass.CompareTo(b.SizeClass);
+            if (size != 0)
+                return size;
+            int name = string.Compare(a.Name ?? "", b.Name ?? "", StringComparison.OrdinalIgnoreCase);
+            if (name != 0)
+                return name;
+            return string.Compare(a.DisplayName() ?? "", b.DisplayName() ?? "", StringComparison.OrdinalIgnoreCase);
+        }
+
+        static bool SameInventoryWeapon(ShipWeapon a, ShipWeapon b)
+        {
+            return a.SizeClass == b.SizeClass
+                && string.Equals(a.DisplayName() ?? "", b.DisplayName() ?? "", StringComparison.Ordinal);
+        }
+
+        static int CompareInventoryModules(ShipModule a, ShipModule b)
+        {
+            int name = string.Compare(a.Name ?? "", b.Name ?? "", StringComparison.OrdinalIgnoreCase);
+            if (name != 0)
+                return name;
+            return string.Compare(ModuleRow(a), ModuleRow(b), StringComparison.OrdinalIgnoreCase);
+        }
+
+        static bool SameInventoryModule(ShipModule a, ShipModule b)
+        {
+            return string.Equals(ModuleRow(a), ModuleRow(b), StringComparison.Ordinal);
+        }
+
+        static string InventoryStack(int count, string name)
+        {
+            if (count <= 1)
+                return name ?? "";
+            return "[" + count + "] " + (name ?? "");
         }
 
         int AddRow(string text, Color color, ShipWeapon weapon, ShipModule module, int y)
@@ -717,6 +787,18 @@ namespace SpaceMercsVibed
             return 0;
         }
 
+        bool PopupContains(HitKind kind)
+        {
+            Point mouse = Mouse.GetState().Position;
+            for (int i = 0; i < _popupButtons.Count; i++)
+            {
+                HitButton button = _popupButtons[i];
+                if (button.Kind == kind && button.Area.Contains(mouse))
+                    return true;
+            }
+            return false;
+        }
+
         bool IsPressed(KeyboardState current, Keys key)
         {
             return current.IsKeyDown(key) && _prevKeyboard.IsKeyUp(key);
@@ -745,20 +827,23 @@ namespace SpaceMercsVibed
                 spriteBatch.DrawString(_fonts[1], "Maximum weapon size: " + ship.WeaponSize, new Vector2(40, 172), Color.LightGray, 0f, Vector2.Zero, 0.85f, SpriteEffects.None, 0f);
             }
 
+            Point mouse = Mouse.GetState().Position;
             for (int i = 0; i < _buttons.Count; i++)
             {
                 HitButton button = _buttons[i];
-                bool hot = FocusOf(button.Kind) == _focus;
+                bool selected = FocusOf(button.Kind) == _focus;
+                bool hovered = _popup == Popup.None && button.Area.Contains(mouse);
+                bool lit = selected || hovered;
                 string label = LabelOf(button.Kind);
-                string text = hot ? "> " + label + " <" : "  " + label + "  ";
-                spriteBatch.DrawString(_fonts[1], text, new Vector2(button.Area.X, button.Area.Y), hot ? Color.Yellow : Color.LightGray);
+                string text = selected ? "> " + label + " <" : "  " + label + "  ";
+                spriteBatch.DrawString(_fonts[1], text, new Vector2(button.Area.X, button.Area.Y), lit ? Color.Yellow : Color.LightGray);
             }
             DrawNotes(spriteBatch);
 
             if (_session != null)
                 _schematic.DrawRefit(spriteBatch, _session.Working, _schematicCenter.X, _schematicCenter.Y, _schematicSide);
 
-            DrawInventory(spriteBatch, Mouse.GetState().Position);
+            DrawInventory(spriteBatch, mouse);
             spriteBatch.DrawString(_fonts[1], "Drag systems   |   Arrows move   |   Enter activates   |   Esc cancels",
                 new Vector2(40, viewport.Height - 30), Color.DarkGray, 0f, Vector2.Zero, 0.75f, SpriteEffects.None, 0f);
 
@@ -880,21 +965,28 @@ namespace SpaceMercsVibed
 
             int footerY = panel.Bottom - 132;
             bool canAccept = CanAccept(out string reason);
+            int charge = _quote.TotalCredits < 0 ? 0 : _quote.TotalCredits;
+            bool inDebt = canAccept && _game.Company.Credits - charge < 0;
             string total = "Total: " + RepairWork.DayLabel(_quote.TotalDays) + ", " + _quote.TotalCredits + " credits";
             spriteBatch.DrawString(_fonts[1], total, new Vector2(x, footerY), Color.White);
             Color creditColor = _quote.TotalCredits <= _game.Company.Credits ? Color.LightGreen : Color.Orange;
             spriteBatch.DrawString(_fonts[1], "Credits on hand: " + _game.Company.Credits, new Vector2(x, footerY + 26), creditColor);
-            if (!string.IsNullOrEmpty(reason))
-                spriteBatch.DrawString(_fonts[1], reason, new Vector2(x + 280, footerY + 26), Color.Orange);
+            string aside = !string.IsNullOrEmpty(reason)
+                ? reason
+                : (inDebt ? "The company credit balance will be negative." : null);
+            if (!string.IsNullOrEmpty(aside))
+                spriteBatch.DrawString(_fonts[1], aside, new Vector2(x + 280, footerY + 26), Color.Orange);
 
             LayoutPopup();
-            bool acceptHot = _popupFocus == 0;
-            bool cancelHot = _popupFocus == 1;
-            Color acceptColor = !canAccept ? Color.DarkGray : (acceptHot ? Color.Yellow : Color.LightGreen);
-            spriteBatch.DrawString(_fonts[1], acceptHot ? "> Accept Work Order <" : "  Accept Work Order  ",
+            bool acceptFocused = _popupFocus == 0;
+            bool cancelFocused = _popupFocus == 1;
+            bool acceptLit = acceptFocused || PopupContains(HitKind.QuoteAccept);
+            bool cancelLit = cancelFocused || PopupContains(HitKind.QuoteCancel);
+            Color acceptColor = !canAccept ? Color.DarkGray : (acceptLit ? Color.Yellow : Color.LightGreen);
+            spriteBatch.DrawString(_fonts[1], acceptFocused ? "> Accept Work Order <" : "  Accept Work Order  ",
                 new Vector2(panel.X + 36, panel.Bottom - 52), acceptColor);
-            spriteBatch.DrawString(_fonts[1], cancelHot ? "> Cancel <" : "  Cancel  ",
-                new Vector2(panel.X + 420, panel.Bottom - 52), cancelHot ? Color.Yellow : Color.LightGray);
+            spriteBatch.DrawString(_fonts[1], cancelFocused ? "> Cancel <" : "  Cancel  ",
+                new Vector2(panel.X + 420, panel.Bottom - 52), cancelLit ? Color.Yellow : Color.LightGray);
         }
 
         void DrawConfirm(SpriteBatch spriteBatch, Viewport viewport)
@@ -913,13 +1005,16 @@ namespace SpaceMercsVibed
                 ? "The refit screen stays open."
                 : "The ship in the hangar stays as it is.", new Vector2(x, panel.Y + 112), Color.LightGray);
             LayoutPopup();
-            bool discardHot = _popupFocus == 0;
-            bool keepHot = _popupFocus == 1;
+            bool discardFocused = _popupFocus == 0;
+            bool keepFocused = _popupFocus == 1;
+            bool yesHover = reset ? PopupContains(HitKind.ResetYes) : PopupContains(HitKind.Discard);
+            bool discardLit = discardFocused || yesHover;
+            bool keepLit = keepFocused || PopupContains(HitKind.Keep);
             string yes = reset ? "Reset" : "Discard";
-            spriteBatch.DrawString(_fonts[1], discardHot ? "> " + yes + " <" : "  " + yes + "  ",
-                new Vector2(panel.X + 36, panel.Bottom - 52), discardHot ? Color.Yellow : Color.LightGray);
-            spriteBatch.DrawString(_fonts[1], keepHot ? "> Keep Editing <" : "  Keep Editing  ",
-                new Vector2(panel.X + 280, panel.Bottom - 52), keepHot ? Color.Yellow : Color.LightGray);
+            spriteBatch.DrawString(_fonts[1], discardFocused ? "> " + yes + " <" : "  " + yes + "  ",
+                new Vector2(panel.X + 36, panel.Bottom - 52), discardLit ? Color.Yellow : Color.LightGray);
+            spriteBatch.DrawString(_fonts[1], keepFocused ? "> Keep Editing <" : "  Keep Editing  ",
+                new Vector2(panel.X + 280, panel.Bottom - 52), keepLit ? Color.Yellow : Color.LightGray);
         }
 
         static string OptionalLine(Ship ship)

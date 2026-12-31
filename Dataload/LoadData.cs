@@ -22,6 +22,8 @@ namespace SpaceMercsVibed
             ShipWeapon.AllWeapons.Clear();
             ShipModule.AllShipModules.Clear();
             ShipType.AllShipTypes.Clear();
+            PilotNames.Clear();
+            HeroPilots.Clear();
         }
 
         // The codex screen needs names and completion totals. A live run already has them.
@@ -60,18 +62,60 @@ namespace SpaceMercsVibed
             string weaponsPath = Path.Combine(baseDir, "GameData", "weapons");
             string modulesPath = Path.Combine(baseDir, "GameData", "modules");
             string shipsPath = Path.Combine(baseDir, "GameData", "ships");
+            string pilotsPath = Path.Combine(baseDir, "GameData", "pilots", "generated_pilots.yaml");
+            string heroesPath = Path.Combine(baseDir, "GameData", "pilots", "hero_pilots.yaml");
+
+            // PopulateSideEffects already cleared the effect map. Register hero gains
+            // before events and cards, so "Gain Hero {callsign}" resolves.
+            HeroPilots.Load(heroesPath);
+            HeroPilots.RegisterEffects();
 
             List<CardTemplate> cards     = YamlGameLoader.LoadMissionCards(cardsPath);
             List<MissionTemplate> missions = YamlGameLoader.LoadMissionTemplates(missionsPath);
             List<GameEvent> events    = YamlGameLoader.LoadGameEvents(eventsPath);
+            RequireChoiceEffects(cards, events);
             List<ShipWeaponType> weapon_types    = YamlGameLoader.LoadShipWeaponTypes(weaponTypesPath);
             List<ShipWeapon> weapons    = YamlGameLoader.LoadShipWeapons(weaponsPath);
             List<ShipModule> modules    = YamlGameLoader.LoadShipModules(modulesPath);
             List<ShipType> ships    = YamlGameLoader.LoadShipTypes(shipsPath);
+            PilotNames.Load(pilotsPath);
             
             company.Generator = new Generator(seed, missions, events, cards, ships, weapon_types, weapons, modules);
 
             return company;
+        }
+
+        static void RequireChoiceEffects(List<CardTemplate> cards, List<GameEvent> events)
+        {
+            if (cards != null)
+            {
+                for (int i = 0; i < cards.Count; i++)
+                {
+                    List<CardChoice> choices = cards[i]?.CardChoices;
+                    if (choices == null)
+                        continue;
+                    for (int c = 0; c < choices.Count; c++)
+                        choices[c]?.RequireKnownEffects();
+                }
+            }
+
+            var seen = new HashSet<GameEvent>();
+            if (events == null)
+                return;
+            for (int i = 0; i < events.Count; i++)
+                RequireEventEffects(events[i], seen);
+        }
+
+        static void RequireEventEffects(GameEvent ev, HashSet<GameEvent> seen)
+        {
+            if (ev == null || !seen.Add(ev))
+                return;
+            if (ev.Choices != null)
+            {
+                for (int i = 0; i < ev.Choices.Count; i++)
+                    ev.Choices[i]?.RequireKnownEffects();
+            }
+            RequireEventEffects(ev.SequentialEvent, seen);
         }
     }
 }

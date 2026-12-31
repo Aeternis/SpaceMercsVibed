@@ -63,13 +63,14 @@ namespace SpaceMercsVibed
 
             int hover = HitTest(mouse.Position);
             _hoveredIndex = hover >= 0 && IsEnabled(hover) ? hover : -1;
-            if (_hoveredIndex >= 0)
-                _selectedIndex = _hoveredIndex;
 
             if (IsKeyPressed(keyboard, Keys.Enter) || IsKeyPressed(keyboard, Keys.Space))
                 SelectOption(_selectedIndex);
             else if (IsLeftMouseButtonPressed(mouse) && _hoveredIndex >= 0)
+            {
+                _selectedIndex = _hoveredIndex;
                 SelectOption(_hoveredIndex);
+            }
 
             _previousKeyboard = keyboard;
             _previousMouse = mouse;
@@ -197,9 +198,10 @@ namespace SpaceMercsVibed
             for (int i = 0; i < _options.Length; i++)
             {
                 bool enabled = IsEnabled(i);
-                bool hot = enabled && IsHot(i);
-                Color color = !enabled ? Color.DarkGray : hot ? Color.Yellow : Color.Gray;
-                string text = hot ? $"> {_options[i]} <" : $"  {_options[i]}  ";
+                bool selected = i == _selectedIndex;
+                bool lit = enabled && (selected || _hoveredIndex == i);
+                Color color = !enabled ? Color.DarkGray : lit ? Color.Yellow : Color.Gray;
+                string text = selected ? $"> {_options[i]} <" : $"  {_options[i]}  ";
                 Vector2 size = _fonts[0].MeasureString(text);
                 Rectangle area = _buttonAreas[i];
                 Vector2 pos = new Vector2(area.X + (area.Width - size.X) / 2f, area.Y);
@@ -210,9 +212,5 @@ namespace SpaceMercsVibed
                 new Vector2(40, _game.GraphicsDevice.Viewport.Height - 40), Color.DarkGray);
         }
 
-        private bool IsHot(int index)
-        {
-            return _hoveredIndex == index || (_hoveredIndex < 0 && _selectedIndex == index);
-        }
     }
 }

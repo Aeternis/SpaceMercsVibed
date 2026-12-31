@@ -176,7 +176,7 @@ namespace SpaceMercsVibed
                 {
                     bool selected = i == _selectedIndex;
                     bool hovered = _hasHover && _hover.Kind == HitKind.Pilot && _hover.Index == i;
-                    Color color = hovered ? Color.Yellow : selected ? Color.White : Color.LightGray;
+                    Color color = (hovered || selected) ? Color.Yellow : Color.LightGray;
                     string prefix = selected ? "> " : "  ";
 
                     spriteBatch.DrawString(_fonts[0], prefix + pilots[i].PilotCallsign,
@@ -225,10 +225,9 @@ namespace SpaceMercsVibed
                 new Vector2(50, height - 30), Color.DarkGray, 0f, Vector2.Zero, 0.8f, SpriteEffects.None, 0f);
         }
 
-        private void DrawButton(SpriteBatch sb, string text, float x, float y, bool focused)
+        private void DrawButton(SpriteBatch sb, string text, float x, float y, bool hot)
         {
-            string display = focused ? $"[ {text} ]" : $"  {text}  ";
-            sb.DrawString(_fonts[1], display, new Vector2(x, y), focused ? Color.Yellow : Color.White);
+            sb.DrawString(_fonts[1], "  " + text + "  ", new Vector2(x, y), hot ? Color.Yellow : Color.White);
         }
     }
 }

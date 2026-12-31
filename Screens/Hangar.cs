@@ -100,6 +100,7 @@ namespace SpaceMercsVibed
 
             if (_quoteOpen)
             {
+                _hasHover = false;
                 _schematic.ClearTip();
                 UpdateQuote(kb, mouse);
                 _prevKeyboard = kb;
@@ -109,6 +110,7 @@ namespace SpaceMercsVibed
 
             if (_scrapOpen)
             {
+                _hasHover = false;
                 _schematic.ClearTip();
                 UpdateScrap(kb, mouse);
                 _prevKeyboard = kb;
@@ -155,19 +157,7 @@ namespace SpaceMercsVibed
             int hit = UiPointer.HitTest(_buttons, button => button.Area, mouse.Position);
             _hasHover = hit >= 0;
             if (_hasHover)
-            {
                 _hover = _buttons[hit];
-                if (_hover.Kind == HitKind.Refit)
-                    _focusedControl = FocusRefit;
-                else if (_hover.Kind == HitKind.Back)
-                    _focusedControl = FocusBack;
-                else if (_hover.Kind == HitKind.Repair)
-                    _focusedControl = FocusRepair;
-                else if (_hover.Kind == HitKind.Scrap)
-                    _focusedControl = FocusScrap;
-                else if (_hover.Kind == HitKind.CancelRepair)
-                    _focusedControl = FocusCancel;
-            }
 
             bool clicked = UiPointer.LeftPressed(mouse, _prevMouse) && _hasHover;
             if (IsPressed(kb, Keys.Escape) || IsPressed(kb, Keys.Back))
@@ -182,15 +172,30 @@ namespace SpaceMercsVibed
                 _selectedIndex = _hover.Index;
             }
             else if (clicked && _hover.Kind == HitKind.Refit)
+            {
+                _focusedControl = FocusRefit;
                 ActivateRefit();
+            }
             else if (clicked && _hover.Kind == HitKind.Repair)
+            {
+                _focusedControl = FocusRepair;
                 OpenQuote();
+            }
             else if (clicked && _hover.Kind == HitKind.Scrap)
+            {
+                _focusedControl = FocusScrap;
                 OpenScrap();
+            }
             else if (clicked && _hover.Kind == HitKind.CancelRepair)
+            {
+                _focusedControl = FocusCancel;
                 CancelActiveRepair();
+            }
             else if (clicked && _hover.Kind == HitKind.Back)
+            {
+                _focusedControl = FocusBack;
                 _game.ChangeScreen(new OverviewScreen(_game, _fonts));
+            }
 
             _schematic.UpdateTip(gameTime, mouse);
 
@@ -203,15 +208,10 @@ namespace SpaceMercsVibed
             LayoutQuoteButtons();
             int hit = UiPointer.HitTest(_quoteButtons, button => button.Area, mouse.Position);
             bool hover = hit >= 0;
-            if (hover)
-            {
-                if (_quoteButtons[hit].Kind == HitKind.QuoteAccept)
-                    _quoteFocus = 0;
-                else if (_quoteButtons[hit].Kind == HitKind.QuoteCancel)
-                    _quoteFocus = 1;
-            }
 
             bool clicked = UiPointer.LeftPressed(mouse, _prevMouse) && hover;
+            if (clicked && _quoteButtons[hit].Kind == HitKind.QuoteCancel)
+                _quoteFocus = 1;
             if (IsPressed(kb, Keys.Escape) || IsPressed(kb, Keys.Back) || (clicked && _quoteButtons[hit].Kind == HitKind.QuoteCancel))
             {
                 CloseQuote();
@@ -230,7 +230,10 @@ namespace SpaceMercsVibed
                     CloseQuote();
             }
             else if (clicked && _quoteButtons[hit].Kind == HitKind.QuoteAccept)
+            {
+                _quoteFocus = 0;
                 AcceptQuote();
+            }
         }
 
         private void ActivateFocused()
@@ -267,7 +270,7 @@ namespace SpaceMercsVibed
                 return;
             _quote = quote;
             _quoteOpen = true;
-            _quoteFocus = quote.Tasks.Count > 0 && quote.TotalCredits <= _game.Company.Credits ? 0 : 1;
+            _quoteFocus = quote.Tasks.Count > 0 ? 0 : 1;
         }
 
         private void AcceptQuote()
@@ -299,15 +302,10 @@ namespace SpaceMercsVibed
             LayoutScrapButtons();
             int hit = UiPointer.HitTest(_scrapButtons, button => button.Area, mouse.Position);
             bool hover = hit >= 0;
-            if (hover)
-            {
-                if (_scrapButtons[hit].Kind == HitKind.ScrapAccept)
-                    _scrapFocus = 0;
-                else if (_scrapButtons[hit].Kind == HitKind.ScrapCancel)
-                    _scrapFocus = 1;
-            }
 
             bool clicked = UiPointer.LeftPressed(mouse, _prevMouse) && hover;
+            if (clicked && _scrapButtons[hit].Kind == HitKind.ScrapCancel)
+                _scrapFocus = 1;
             if (IsPressed(kb, Keys.Escape) || IsPressed(kb, Keys.Back) || (clicked && _scrapButtons[hit].Kind == HitKind.ScrapCancel))
             {
                 CloseScrap();
@@ -326,7 +324,10 @@ namespace SpaceMercsVibed
                     CloseScrap();
             }
             else if (clicked && _scrapButtons[hit].Kind == HitKind.ScrapAccept)
+            {
+                _scrapFocus = 0;
                 ConfirmScrap();
+            }
         }
 
         private void ConfirmScrap()
@@ -630,9 +631,10 @@ namespace SpaceMercsVibed
                     spriteBatch.DrawString(_fonts[1], actions.Status, new Vector2(rightX, 90), Color.Orange);
                 if (actions.ShowCancel)
                 {
-                    bool hot = _focusedControl == FocusCancel;
-                    spriteBatch.DrawString(_fonts[1], hot ? "> Cancel Repairs <" : "  Cancel Repairs  ",
-                        new Vector2(actions.CancelRect.X, actions.CancelRect.Y), hot ? Color.Yellow : Color.LightGray);
+                    bool focused = _focusedControl == FocusCancel;
+                    bool lit = focused || (_hasHover && _hover.Kind == HitKind.CancelRepair);
+                    spriteBatch.DrawString(_fonts[1], focused ? "> Cancel Repairs <" : "  Cancel Repairs  ",
+                        new Vector2(actions.CancelRect.X, actions.CancelRect.Y), lit ? Color.Yellow : Color.LightGray);
                 }
                 if (actions.Note != null)
                     spriteBatch.DrawString(_fonts[1], actions.Note, new Vector2(rightX, 90), Color.Gray);
@@ -640,21 +642,24 @@ namespace SpaceMercsVibed
                 DrawStat(spriteBatch, "Name:", ship.DisplayName(), rightX, ref detailY);
                 if (actions.ShowRepair)
                 {
-                    bool hot = _focusedControl == FocusRepair;
-                    spriteBatch.DrawString(_fonts[1], hot ? "> REPAIR <" : "  REPAIR  ",
-                        new Vector2(actions.RepairRect.X, actions.RepairRect.Y), hot ? Color.Yellow : Color.LightGray);
+                    bool focused = _focusedControl == FocusRepair;
+                    bool lit = focused || (_hasHover && _hover.Kind == HitKind.Repair);
+                    spriteBatch.DrawString(_fonts[1], focused ? "> REPAIR <" : "  REPAIR  ",
+                        new Vector2(actions.RepairRect.X, actions.RepairRect.Y), lit ? Color.Yellow : Color.LightGray);
                 }
                 if (actions.ShowRefit)
                 {
-                    bool hot = _focusedControl == FocusRefit;
-                    spriteBatch.DrawString(_fonts[1], hot ? "> Refit Ship <" : "  Refit Ship  ",
-                        new Vector2(actions.RefitRect.X, actions.RefitRect.Y), hot ? Color.Yellow : Color.LightGray);
+                    bool focused = _focusedControl == FocusRefit;
+                    bool lit = focused || (_hasHover && _hover.Kind == HitKind.Refit);
+                    spriteBatch.DrawString(_fonts[1], focused ? "> Refit Ship <" : "  Refit Ship  ",
+                        new Vector2(actions.RefitRect.X, actions.RefitRect.Y), lit ? Color.Yellow : Color.LightGray);
                 }
                 if (actions.ShowScrap)
                 {
-                    bool hot = _focusedControl == FocusScrap;
-                    spriteBatch.DrawString(_fonts[1], hot ? "> Scrap <" : "  Scrap  ",
-                        new Vector2(actions.ScrapRect.X, actions.ScrapRect.Y), hot ? Color.Yellow : Color.LightGray);
+                    bool focused = _focusedControl == FocusScrap;
+                    bool lit = focused || (_hasHover && _hover.Kind == HitKind.Scrap);
+                    spriteBatch.DrawString(_fonts[1], focused ? "> Scrap <" : "  Scrap  ",
+                        new Vector2(actions.ScrapRect.X, actions.ScrapRect.Y), lit ? Color.Yellow : Color.LightGray);
                 }
 
                 detailY = actions.StatsY;
@@ -704,7 +709,8 @@ namespace SpaceMercsVibed
             float buttonY = height - 70;
 
             bool backFocused = _focusedControl == FocusBack;
-            Color backColor = backFocused ? Color.Yellow : Color.LightGray;
+            bool backLit = backFocused || (_hasHover && _hover.Kind == HitKind.Back);
+            Color backColor = backLit ? Color.Yellow : Color.LightGray;
             string backText = backFocused ? "> Back <" : "  Back  ";
             spriteBatch.DrawString(_fonts[1], backText, new Vector2(50, buttonY), backColor);
 
@@ -770,22 +776,39 @@ namespace SpaceMercsVibed
 
             int footerY = panel.Bottom - 132;
             bool canWork = _quote.Tasks.Count > 0;
-            bool canPay = canWork && _quote.TotalCredits <= _game.Company.Credits;
+            int charge = _quote.TotalCredits < 0 ? 0 : _quote.TotalCredits;
+            bool inDebt = canWork && _game.Company.Credits - charge < 0;
             string total = canWork
                 ? "Total: " + RepairWork.DayLabel(_quote.TotalDays) + ", " + _quote.TotalCredits + " credits"
                 : "No work can be started.";
             spriteBatch.DrawString(_fonts[1], total, new Vector2(x, footerY), Color.White);
-            Color creditColor = canPay ? Color.LightGreen : Color.Orange;
+            Color creditColor = canWork && _quote.TotalCredits <= _game.Company.Credits ? Color.LightGreen : Color.Orange;
             spriteBatch.DrawString(_fonts[1], "Credits on hand: " + _game.Company.Credits, new Vector2(x, footerY + 26), creditColor);
+            if (inDebt)
+                spriteBatch.DrawString(_fonts[1], "The company credit balance will be negative.", new Vector2(x + 280, footerY + 26), Color.Orange);
 
             LayoutQuoteButtons();
-            bool acceptHot = _quoteFocus == 0;
-            bool cancelHot = _quoteFocus == 1;
-            Color acceptColor = !canPay ? Color.DarkGray : (acceptHot ? Color.Yellow : Color.LightGreen);
-            spriteBatch.DrawString(_fonts[1], acceptHot ? "> Accept Work Order <" : "  Accept Work Order  ",
+            Point mouse = Mouse.GetState().Position;
+            bool acceptHover = false;
+            bool cancelHover = false;
+            for (int i = 0; i < _quoteButtons.Count; i++)
+            {
+                if (!_quoteButtons[i].Area.Contains(mouse))
+                    continue;
+                if (_quoteButtons[i].Kind == HitKind.QuoteAccept)
+                    acceptHover = true;
+                else if (_quoteButtons[i].Kind == HitKind.QuoteCancel)
+                    cancelHover = true;
+            }
+            bool acceptFocused = _quoteFocus == 0;
+            bool cancelFocused = _quoteFocus == 1;
+            bool acceptLit = acceptFocused || acceptHover;
+            bool cancelLit = cancelFocused || cancelHover;
+            Color acceptColor = !canWork ? Color.DarkGray : (acceptLit ? Color.Yellow : Color.LightGreen);
+            spriteBatch.DrawString(_fonts[1], acceptFocused ? "> Accept Work Order <" : "  Accept Work Order  ",
                 new Vector2(panel.X + 36, panel.Bottom - 56), acceptColor);
-            spriteBatch.DrawString(_fonts[1], cancelHot ? "> Cancel <" : "  Cancel  ",
-                new Vector2(panel.X + 420, panel.Bottom - 56), cancelHot ? Color.Yellow : Color.LightGray);
+            spriteBatch.DrawString(_fonts[1], cancelFocused ? "> Cancel <" : "  Cancel  ",
+                new Vector2(panel.X + 420, panel.Bottom - 56), cancelLit ? Color.Yellow : Color.LightGray);
         }
 
         private void DrawScrap(SpriteBatch spriteBatch, Viewport viewport)
@@ -862,13 +885,27 @@ namespace SpaceMercsVibed
                 spriteBatch.DrawString(_fonts[1], offer.Blocked, new Vector2(x, panel.Bottom - 96), Color.Orange);
 
             LayoutScrapButtons();
-            bool acceptHot = _scrapFocus == 0;
-            bool cancelHot = _scrapFocus == 1;
-            Color acceptColor = blocked ? Color.DarkGray : (acceptHot ? Color.Yellow : Color.Orange);
-            spriteBatch.DrawString(_fonts[1], acceptHot ? "> Scrap Ship <" : "  Scrap Ship  ",
+            Point mouse = Mouse.GetState().Position;
+            bool acceptHover = false;
+            bool cancelHover = false;
+            for (int i = 0; i < _scrapButtons.Count; i++)
+            {
+                if (!_scrapButtons[i].Area.Contains(mouse))
+                    continue;
+                if (_scrapButtons[i].Kind == HitKind.ScrapAccept)
+                    acceptHover = true;
+                else if (_scrapButtons[i].Kind == HitKind.ScrapCancel)
+                    cancelHover = true;
+            }
+            bool acceptFocused = _scrapFocus == 0;
+            bool cancelFocused = _scrapFocus == 1;
+            bool acceptLit = acceptFocused || acceptHover;
+            bool cancelLit = cancelFocused || cancelHover;
+            Color acceptColor = blocked ? Color.DarkGray : (acceptLit ? Color.Yellow : Color.Orange);
+            spriteBatch.DrawString(_fonts[1], acceptFocused ? "> Scrap Ship <" : "  Scrap Ship  ",
                 new Vector2(panel.X + 36, panel.Bottom - 56), acceptColor);
-            spriteBatch.DrawString(_fonts[1], cancelHot ? "> Cancel <" : "  Cancel  ",
-                new Vector2(panel.X + 360, panel.Bottom - 56), cancelHot ? Color.Yellow : Color.LightGray);
+            spriteBatch.DrawString(_fonts[1], cancelFocused ? "> Cancel <" : "  Cancel  ",
+                new Vector2(panel.X + 360, panel.Bottom - 56), cancelLit ? Color.Yellow : Color.LightGray);
         }
 
         private void DrawRect(SpriteBatch spriteBatch, Rectangle rect, Color color)

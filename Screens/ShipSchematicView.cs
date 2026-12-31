@@ -858,7 +858,7 @@ namespace SpaceMercsVibed
             return false;
         }
 
-        public static readonly Color ArmorPip = new Color(90, 94, 100);
+        public static readonly Color ArmorPip = new Color(141, 141, 125);
         public static readonly Color StructurePip = new Color(230, 138, 32);
 
         public static void SystemColors(ShipWeapon weapon, ShipModule module, out Color fill, out Color light, out Color dark)

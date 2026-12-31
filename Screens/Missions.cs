@@ -81,13 +81,7 @@ namespace SpaceMercsVibed
             int hit = UiPointer.HitTest(_buttons, button => button.Area, mouse.Position);
             _hasHover = hit >= 0;
             if (_hasHover)
-            {
                 _hover = _buttons[hit];
-                if (_hover.Kind == HitKind.Accept)
-                    _focusedControl = 1;
-                else if (_hover.Kind == HitKind.Back)
-                    _focusedControl = 2;
-            }
 
             bool clicked = UiPointer.LeftPressed(mouse, _prevMouse) && _hasHover;
             if (IsPressed(kb, Keys.Escape) || IsPressed(kb, Keys.Back))
@@ -102,9 +96,15 @@ namespace SpaceMercsVibed
                 _selectedIndex = _hover.Index;
             }
             else if (clicked && _hover.Kind == HitKind.Accept)
+            {
+                _focusedControl = 1;
                 AcceptSelected(missions);
+            }
             else if (clicked && _hover.Kind == HitKind.Back)
+            {
+                _focusedControl = 2;
                 _game.ChangeScreen(new OverviewScreen(_game, _fonts));
+            }
 
             _prevKeyboard = kb;
             _prevMouse = mouse;
@@ -229,13 +229,15 @@ namespace SpaceMercsVibed
             float buttonY = height - 70;
 
             bool acceptFocused = _focusedControl == 1;
+            bool acceptLit = acceptFocused || (_hasHover && _hover.Kind == HitKind.Accept);
             bool acceptEnabled = missions.Count > 0 && _selectedIndex >= 0;
-            Color acceptColor = !acceptEnabled ? Color.DarkGray : (acceptFocused ? Color.Yellow : Color.LightGreen);
+            Color acceptColor = !acceptEnabled ? Color.DarkGray : (acceptLit ? Color.Yellow : Color.LightGreen);
             string acceptText = acceptFocused ? "> Accept Mission <" : "  Accept Mission  ";
             spriteBatch.DrawString(_fonts[1], acceptText, new Vector2(50, buttonY), acceptColor);
 
             bool backFocused = _focusedControl == 2;
-            Color backColor = backFocused ? Color.Yellow : Color.LightGray;
+            bool backLit = backFocused || (_hasHover && _hover.Kind == HitKind.Back);
+            Color backColor = backLit ? Color.Yellow : Color.LightGray;
             string backText = backFocused ? "> Back <" : "  Back  ";
             spriteBatch.DrawString(_fonts[1], backText, new Vector2(320, buttonY), backColor);
 

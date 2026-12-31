@@ -102,15 +102,16 @@ namespace SpaceMercsVibed
 
             int hover = HitTest(mouse.Position);
             _hovered = hover >= 0 && IsEnabled(hover) ? hover : -1;
-            if (_hovered >= 0)
-                _selected = _hovered;
 
             if (IsPressed(kb, Keys.Escape))
                 _game.ChangeScreen(_returnScreen);
             else if (IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space))
                 Activate(_selected);
             else if (IsLeftMouseButtonPressed(mouse) && _hovered >= 0)
+            {
+                _selected = _hovered;
                 Activate(_hovered);
+            }
 
             _prevKeyboard = kb;
             _prevMouse = mouse;
@@ -136,14 +137,16 @@ namespace SpaceMercsVibed
                         _popup = Popup.Save;
                     return;
                 }
-                if (_overwriteButton.Contains(mouse.Position))
-                    _saveFocus = 0;
-                else if (_overwriteCancel.Contains(mouse.Position))
-                    _saveFocus = 1;
                 if (clicked && _overwriteButton.Contains(mouse.Position))
+                {
+                    _saveFocus = 0;
                     CommitSave();
+                }
                 else if (clicked && _overwriteCancel.Contains(mouse.Position))
+                {
+                    _saveFocus = 1;
                     _popup = Popup.Save;
+                }
                 return;
             }
 
@@ -165,11 +168,6 @@ namespace SpaceMercsVibed
             else
                 TypeName(kb);
 
-            if (_saveButton.Contains(mouse.Position) && NameIsValid())
-                _saveFocus = 0;
-            else if (_cancelButton.Contains(mouse.Position))
-                _saveFocus = 1;
-
             if (!clicked)
                 return;
             for (int i = 0; i < _recentAreas.Count && i < _recent.Count; i++)
@@ -182,9 +180,15 @@ namespace SpaceMercsVibed
                 }
             }
             if (_saveButton.Contains(mouse.Position))
+            {
+                _saveFocus = 0;
                 AskSave();
+            }
             else if (_cancelButton.Contains(mouse.Position))
+            {
+                _saveFocus = 1;
                 _popup = Popup.None;
+            }
         }
 
         void TypeName(KeyboardState kb)
@@ -433,9 +437,10 @@ namespace SpaceMercsVibed
             for (int i = 0; i < _options.Length; i++)
             {
                 bool enabled = IsEnabled(i);
-                bool hot = enabled && (i == _hovered || (_hovered < 0 && i == _selected));
-                Color c = !enabled ? Color.DarkGray : hot ? Color.Yellow : Color.Gray;
-                string text = hot ? $"> {_options[i]} <" : $"  {_options[i]}";
+                bool selected = i == _selected;
+                bool lit = enabled && (selected || i == _hovered);
+                Color c = !enabled ? Color.DarkGray : lit ? Color.Yellow : Color.Gray;
+                string text = selected ? $"> {_options[i]} <" : $"  {_options[i]}";
                 Vector2 size = _fonts[0].MeasureString(text);
                 Rectangle area = _buttonAreas[i];
                 Vector2 pos = new Vector2(area.X, area.Y + (area.Height - size.Y) / 2f);
@@ -469,14 +474,16 @@ namespace SpaceMercsVibed
                 Rectangle area = _recentAreas[i];
                 bool hot = area.Contains(mouse);
                 string name = _recent[i].Name ?? "";
-                spriteBatch.DrawString(_fonts[1], (hot ? "> " : "  ") + name, new Vector2(area.X, area.Y), hot ? Color.Yellow : Color.Gray);
+                spriteBatch.DrawString(_fonts[1], "  " + name, new Vector2(area.X, area.Y), hot ? Color.Yellow : Color.Gray);
             }
 
             bool valid = NameIsValid();
-            bool saveHot = valid && _saveFocus == 0;
-            bool cancelHot = _saveFocus == 1;
-            spriteBatch.DrawString(_fonts[1], saveHot ? "> Save <" : "  Save", new Vector2(_saveButton.X, _saveButton.Y), valid ? (saveHot ? Color.Yellow : Color.LightGray) : Color.DarkGray);
-            spriteBatch.DrawString(_fonts[1], cancelHot ? "> Cancel <" : "  Cancel", new Vector2(_cancelButton.X, _cancelButton.Y), cancelHot ? Color.Yellow : Color.LightGray);
+            bool saveChosen = _saveFocus == 0;
+            bool cancelChosen = _saveFocus == 1;
+            bool saveLit = valid && (saveChosen || _saveButton.Contains(mouse));
+            bool cancelLit = cancelChosen || _cancelButton.Contains(mouse);
+            spriteBatch.DrawString(_fonts[1], saveChosen ? "> Save <" : "  Save", new Vector2(_saveButton.X, _saveButton.Y), valid ? (saveLit ? Color.Yellow : Color.LightGray) : Color.DarkGray);
+            spriteBatch.DrawString(_fonts[1], cancelChosen ? "> Cancel <" : "  Cancel", new Vector2(_cancelButton.X, _cancelButton.Y), cancelLit ? Color.Yellow : Color.LightGray);
             if (!string.IsNullOrEmpty(_error))
                 spriteBatch.DrawString(_fonts[1], _error, new Vector2(_panel.X + 36, _saveButton.Y - 24), Color.Orange);
         }
@@ -491,10 +498,13 @@ namespace SpaceMercsVibed
             Fill(spriteBatch, panel, new Color(8, 10, 16));
             DrawRect(spriteBatch, panel, new Color(96, 108, 124));
             spriteBatch.DrawString(_fonts[1], "This will overwrite the existing save.", new Vector2(panel.X + 28, panel.Y + 36), Color.White);
-            bool yesHot = _saveFocus == 0;
-            bool noHot = _saveFocus == 1;
-            spriteBatch.DrawString(_fonts[1], yesHot ? "> Overwrite <" : "  Overwrite", new Vector2(_overwriteButton.X, _overwriteButton.Y), yesHot ? Color.Yellow : Color.LightGray);
-            spriteBatch.DrawString(_fonts[1], noHot ? "> Cancel <" : "  Cancel", new Vector2(_overwriteCancel.X, _overwriteCancel.Y), noHot ? Color.Yellow : Color.LightGray);
+            Point mouse = Mouse.GetState().Position;
+            bool yesChosen = _saveFocus == 0;
+            bool noChosen = _saveFocus == 1;
+            bool yesLit = yesChosen || _overwriteButton.Contains(mouse);
+            bool noLit = noChosen || _overwriteCancel.Contains(mouse);
+            spriteBatch.DrawString(_fonts[1], yesChosen ? "> Overwrite <" : "  Overwrite", new Vector2(_overwriteButton.X, _overwriteButton.Y), yesLit ? Color.Yellow : Color.LightGray);
+            spriteBatch.DrawString(_fonts[1], noChosen ? "> Cancel <" : "  Cancel", new Vector2(_overwriteCancel.X, _overwriteCancel.Y), noLit ? Color.Yellow : Color.LightGray);
         }
 
         void Fill(SpriteBatch spriteBatch, Rectangle rect, Color color)

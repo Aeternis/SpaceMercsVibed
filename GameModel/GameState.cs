@@ -32,6 +32,8 @@ namespace SpaceMercsVibed
         public int MothershipUpkeep = 0;
         
         public GameEvent ActiveEvent {get; set;} = null;
+        // Choice whose resolution is on screen. -1 while the player is still choosing.
+        public int ActiveEventChoice = -1;
 
         public CombatEncounter ActiveEncounter {get; set; } = null;
         public bool HasActiveEvent => ActiveEvent != null;
@@ -57,6 +59,8 @@ namespace SpaceMercsVibed
         public Generator Generator;
 
         public List<Pilot> Pilots = new List<Pilot>();
+        // Hero callsigns already gained this run. Kept after the pilot is killed.
+        public List<string> HiredHeroes = new List<string>();
         public List<Pilot> DeployedPilots = new List<Pilot>();
         public List<Ship> Ships = new List<Ship>();
         public List<Ship> DeployedShips = new List<Ship>();
@@ -165,7 +169,8 @@ namespace SpaceMercsVibed
             if(ActiveEvent==null && Generator.RollDie(40-Difficulty) == 1)
             {
                 ActiveEvent = Generator.TriggerNewEvent(this);
-                return true;
+                ActiveEventChoice = -1;
+                return ActiveEvent != null;
             }
             return false;
         }

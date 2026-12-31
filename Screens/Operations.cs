@@ -100,11 +100,7 @@ namespace SpaceMercsVibed
             int hit = UiPointer.HitTest(_buttons, button => button.Area, mouse.Position);
             _hasHover = hit >= 0;
             if (_hasHover)
-            {
                 _hover = _buttons[hit];
-                if (_hover.Kind == HitKind.Choice)
-                    _selectedChoice = _hover.Index;
-            }
 
             bool clicked = UiPointer.LeftPressed(mouse, _prevMouse) && _hasHover;
             if (IsPressed(kb, Keys.Escape) || IsPressed(kb, Keys.Back))
@@ -138,7 +134,7 @@ namespace SpaceMercsVibed
                 }
                 else if (clicked && _hover.Kind == HitKind.Continue)
                 {
-                    if (ContinueAfterResolution(company, false))
+                    if (ContinueAfterResolution(company))
                         return;
                 }
                 else if (IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space))
@@ -167,24 +163,14 @@ namespace SpaceMercsVibed
 
                 choice.ChooseOption(company);
 
-                bool leftForDay = false;
-                if (card.AdvancesDay)
-                {
-                    bool billsWereDue = company.BillsDue;
-                    bool hadEvent = company.HasActiveEvent;
-                    company.AdvanceDay(_game, _fonts);
-                    leftForDay = (company.BillsDue && !billsWereDue)
-                        || (company.HasActiveEvent && !hadEvent);
-                }
-
                 if (string.IsNullOrWhiteSpace(choice.getResolutionText()))
-                    return ContinueAfterResolution(company, leftForDay);
+                    return ContinueAfterResolution(company);
 
                 card.ResolvedIndex = _selectedChoice;
                 return false;
             }
 
-            return ContinueAfterResolution(company, false);
+            return ContinueAfterResolution(company);
         }
 
         private void LayoutButtons(CompanyRecord company)
@@ -261,14 +247,28 @@ namespace SpaceMercsVibed
             return y;
         }
 
-        // Moves past a resolved card. If the day advance already opened another
-        // screen, the card still advances but that screen stays up.
-        private bool ContinueAfterResolution(CompanyRecord company, bool leaveScreenUp)
+        // Leaves the result, then advances the day. If that opens Office or
+        // Bridge, the card still advances but that screen stays up.
+        private bool ContinueAfterResolution(CompanyRecord company)
         {
+            MissionCard finished = null;
+            if (company.HasActiveCard)
+                finished = company.ActiveMission.CardDeck[company.ActiveMissionCard];
+
             EffectRegistry.ClearRegistry();
             company.ActiveMissionCard++;
 
-            if (!leaveScreenUp && company.ActiveEncounter != null)
+            bool leftForDay = false;
+            if (finished != null && finished.AdvancesDay)
+            {
+                bool billsWereDue = company.BillsDue;
+                bool hadEvent = company.HasActiveEvent;
+                company.AdvanceDay(_game, _fonts);
+                leftForDay = (company.BillsDue && !billsWereDue)
+                    || (company.HasActiveEvent && !hadEvent);
+            }
+
+            if (!leftForDay && company.ActiveEncounter != null)
             {
                 _game.ChangeScreen(new CombatScreen(_game, _fonts));
                 return true;
@@ -302,6 +302,26 @@ namespace SpaceMercsVibed
                 company.Credits += reward.credits;
                 company.WeaponInventory.AddRange(reward.weapons);
                 company.ModuleInventory.AddRange(reward.modules);
+                if (reward.pilots != null)
+                {
+                    if (company.Pilots == null)
+                        company.Pilots = new List<Pilot>();
+                    for (int i = 0; i < reward.pilots.Count; i++)
+                    {
+                        if (reward.pilots[i] != null)
+                            company.Pilots.Add(reward.pilots[i]);
+                    }
+                }
+                if (reward.ships != null)
+                {
+                    if (company.Ships == null)
+                        company.Ships = new List<Ship>();
+                    for (int i = 0; i < reward.ships.Count; i++)
+                    {
+                        if (reward.ships[i] != null)
+                            company.Ships.Add(reward.ships[i]);
+                    }
+                }
                 reward.rewarded = true;
             }
 
@@ -431,27 +451,9 @@ namespace SpaceMercsVibed
                 sb.DrawString(_fonts[1], resolvedText ?? "", new Vector2(left, y), Color.LightGray, 0f, Vector2.Zero, 0.95f, SpriteEffects.None, 0f);
                 if(EffectRegistry.HasEffects())
                 {
-                    List<string> positiveEffects = EffectRegistry.GetRegistryEntries(EffectRegistry.POSITIVE_RESULT);
-                    List<string> neutralEffects = EffectRegistry.GetRegistryEntries(EffectRegistry.NEUTRAL_RESULT);
-                    List<string> negativeEffects = EffectRegistry.GetRegistryEntries(EffectRegistry.NEGATIVE_RESULT);
                     int temp_y = y;
-                    
-                    foreach(string st in positiveEffects)
-                    {
-                        y+=25;
-                        sb.DrawString(_fonts[1], st ?? "", new Vector2(left+10, y), Color.LimeGreen, 0f, Vector2.Zero, 0.95f, SpriteEffects.None, 0f);
-                    }
-                    foreach(string st in neutralEffects)
-                    {
-                        y+=25;
-                        sb.DrawString(_fonts[1], st ?? "", new Vector2(left+10, y), Color.LightGray, 0f, Vector2.Zero, 0.95f, SpriteEffects.None, 0f);
-                    }
-                    foreach(string st in negativeEffects)
-                    {
-                        y+=25;
-                        sb.DrawString(_fonts[1], st ?? "", new Vector2(left+10, y), Color.Orange, 0f, Vector2.Zero, 0.95f, SpriteEffects.None, 0f);
-                    }
-                    y += 120 - y + temp_y;
+                    EffectRegistry.DrawConsequences(sb, _fonts[1], left, y);
+                    y = temp_y + 120;
                 }
                 else {
                     y += 120;
@@ -488,11 +490,12 @@ namespace SpaceMercsVibed
                     var choice = card.Choices[i];
                     bool enabled = choice.IsEnabled(_game.Company) && buttonsEnabled;
                     bool selected = (i == _selectedChoice);
+                    bool hovered = _hasHover && _hover.Kind == HitKind.Choice && _hover.Index == i;
 
                     Color color;
                     if (!enabled)
                         color = Color.DarkGray;
-                    else if (selected)
+                    else if (selected || hovered)
                         color = Color.Yellow;
                     else
                         color = Color.LightGray;

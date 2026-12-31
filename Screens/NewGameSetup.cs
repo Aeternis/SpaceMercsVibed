@@ -90,13 +90,8 @@ namespace SpaceMercsVibed
             LayoutButtons();
             int hit = UiPointer.HitTest(_buttons, button => button.Area, mouse.Position);
             _hasHover = hit >= 0;
-            int focusBeforeHover = _focusedField;
-            bool openBeforeHover = _dropdownOpen;
             if (_hasHover)
-            {
                 _hover = _buttons[hit];
-                PreviewHover(_hover);
-            }
 
             bool clicked = UiPointer.LeftPressed(mouse, _prevMouse) && _hasHover;
             if (!clicked)
@@ -139,46 +134,11 @@ namespace SpaceMercsVibed
             }
             else
             {
-                ActivatePointer(_hover, focusBeforeHover, openBeforeHover);
+                ActivatePointer(_hover, _focusedField, _dropdownOpen);
             }
 
             _prevKeyboard = kb;
             _prevMouse = mouse;
-        }
-
-        private void PreviewHover(HitButton button)
-        {
-            switch (button.Kind)
-            {
-                case HitKind.Difficulty:
-                    _focusedField = 0;
-                    _dropdownOpen = false;
-                    break;
-                case HitKind.Commander:
-                    _focusedField = 1;
-                    _dropdownOpen = false;
-                    break;
-                case HitKind.MothershipName:
-                    _focusedField = 2;
-                    _dropdownOpen = false;
-                    break;
-                case HitKind.Hull:
-                case HitKind.HullOption:
-                    _focusedField = 3;
-                    break;
-                case HitKind.Faction:
-                case HitKind.FactionOption:
-                    _focusedField = 4;
-                    break;
-                case HitKind.Back:
-                    _focusedField = 5;
-                    _dropdownOpen = false;
-                    break;
-                case HitKind.Start:
-                    _focusedField = 6;
-                    _dropdownOpen = false;
-                    break;
-            }
         }
 
         private void ActivatePointer(HitButton button, int focusBeforeHover, bool openBeforeHover)
@@ -227,9 +187,13 @@ namespace SpaceMercsVibed
                     _dropdownOpen = false;
                     break;
                 case HitKind.Back:
+                    _focusedField = 5;
+                    _dropdownOpen = false;
                     _game.ChangeScreen(new MainMenuScreen(_game, _fonts));
                     break;
                 case HitKind.Start:
+                    _focusedField = 6;
+                    _dropdownOpen = false;
                     StartNewGame();
                     break;
             }
@@ -335,16 +299,29 @@ namespace SpaceMercsVibed
             return UiPointer.Measure(_fonts[1], "[" + new string('M', 18) + "]", 0, 0);
         }
 
+        // Easy 20,000, Normal 10,000, Hard 5,000. Any other index uses the Normal purse.
+        private static int StartingCredits(int difficulty)
+        {
+            if (difficulty == 0)
+                return 20000;
+            if (difficulty == 2)
+                return 5000;
+            return 10000;
+        }
+
         private void StartNewGame()
         {
             _game.Company = new DataLoader().NewRun();
             _game.Company.CommanderName = _commanderName;
+            _game.Company.MothershipName = _mothershipName;
             _game.Company.Mothership = new Mothership(_mothershipName, Mothership.MOTHERSHIP_TYPES[_mothershipType]);
             _game.Company.Faction = _factions[_faction];
             _game.Company.Difficulty = _difficulty;
+            _game.Company.Credits = StartingCredits(_difficulty);
             _game.Company.CurrentDay = 1;
             _game.Company.ActiveMission = null;
             _game.Company.ActiveEvent = null;
+            _game.Company.ActiveEventChoice = -1;
             DatasphereLibrary.EnsureFile();
             _game.Company.Generator.GenerateNewMissions(_game.Company);
             _game.Company.GenerateStartingLoadout();
@@ -416,7 +393,7 @@ namespace SpaceMercsVibed
 
             spriteBatch.DrawString(_fonts[0], "NEW GAME SETUP", new Vector2(LeftCol, 30), Color.White);
 
-            DrawLabel(spriteBatch, "Difficulty:", LeftCol, FieldY(0), _focusedField == 0);
+            DrawLabel(spriteBatch, "Difficulty:", LeftCol, FieldY(0), FieldLit(0));
             foreach (HitButton button in _buttons)
             {
                 if (button.Kind != HitKind.Difficulty)
@@ -429,20 +406,20 @@ namespace SpaceMercsVibed
             }
             DrawDescription(spriteBatch, GetDifficultyDescription(_difficulty), rightCol, FieldY(0));
 
-            DrawLabel(spriteBatch, "Commander Name:", LeftCol, FieldY(1), _focusedField == 1);
-            DrawTextBox(spriteBatch, _commanderName, LeftCol + 220, FieldY(1), _focusedField == 1);
+            DrawLabel(spriteBatch, "Commander Name:", LeftCol, FieldY(1), FieldLit(1));
+            DrawTextBox(spriteBatch, _commanderName, LeftCol + 220, FieldY(1), FieldLit(1), _focusedField == 1);
             DrawDescription(spriteBatch, "Your personal callsign.", rightCol, FieldY(1));
 
-            DrawLabel(spriteBatch, "Mothership Name:", LeftCol, FieldY(2), _focusedField == 2);
-            DrawTextBox(spriteBatch, _mothershipName, LeftCol + 220, FieldY(2), _focusedField == 2);
+            DrawLabel(spriteBatch, "Mothership Name:", LeftCol, FieldY(2), FieldLit(2));
+            DrawTextBox(spriteBatch, _mothershipName, LeftCol + 220, FieldY(2), FieldLit(2), _focusedField == 2);
             DrawDescription(spriteBatch, "Name of your carrier.", rightCol, FieldY(2));
 
-            DrawLabel(spriteBatch, "Mothership Type:", LeftCol, FieldY(3), _focusedField == 3);
+            DrawLabel(spriteBatch, "Mothership Type:", LeftCol, FieldY(3), FieldLit(3));
             string typeDisplay = _dropdownOpen && _focusedField == 3
                 ? $"[ {Mothership.MOTHERSHIP_TYPES[_mothershipType]} ]"
                 : $"  {Mothership.MOTHERSHIP_TYPES[_mothershipType]}  ";
             spriteBatch.DrawString(_fonts[1], typeDisplay, new Vector2(LeftCol + 220, FieldY(3)),
-                _focusedField == 3 ? Color.Yellow : Color.LightGray);
+                FieldLit(3) ? Color.Yellow : Color.LightGray);
             DrawDescription(spriteBatch, GetMothershipDescription(_mothershipType), rightCol, FieldY(3));
 
             if (_dropdownOpen && _focusedField == 3)
@@ -459,12 +436,12 @@ namespace SpaceMercsVibed
                 }
             }
 
-            DrawLabel(spriteBatch, "Faction:", LeftCol, FieldY(4), _focusedField == 4);
+            DrawLabel(spriteBatch, "Faction:", LeftCol, FieldY(4), FieldLit(4));
             string factionDisplay = _dropdownOpen && _focusedField == 4
                 ? $"[ {_factions[_faction]} ]"
                 : $"  {_factions[_faction]}  ";
             spriteBatch.DrawString(_fonts[1], factionDisplay, new Vector2(LeftCol + 220, FieldY(4)),
-                _focusedField == 4 ? Color.Yellow : Color.LightGray);
+                FieldLit(4) ? Color.Yellow : Color.LightGray);
             DrawDescription(spriteBatch, GetFactionDescription(_faction), rightCol, FieldY(4));
 
             if (_dropdownOpen && _focusedField == 4)
@@ -483,28 +460,49 @@ namespace SpaceMercsVibed
 
             float buttonY = _game.GraphicsDevice.Viewport.Height - 70;
 
-            Color backColor = (_focusedField == 5) ? Color.Yellow : Color.Gray;
-            string backText = (_focusedField == 5) ? "> Back <" : "  Back  ";
+            bool backFocused = _focusedField == 5;
+            Color backColor = FieldLit(5) ? Color.Yellow : Color.Gray;
+            string backText = backFocused ? "> Back <" : "  Back  ";
             spriteBatch.DrawString(_fonts[1], backText, new Vector2(60, buttonY), backColor);
 
-            Color startColor = (_focusedField == 6) ? Color.Yellow : Color.LightGreen;
-            string startText = (_focusedField == 6) ? "> Start Game <" : "  Start Game  ";
+            bool startFocused = _focusedField == 6;
+            Color startColor = FieldLit(6) ? Color.Yellow : Color.LightGreen;
+            string startText = startFocused ? "> Start Game <" : "  Start Game  ";
             spriteBatch.DrawString(_fonts[1], startText, new Vector2(280, buttonY), startColor);
 
             spriteBatch.DrawString(_fonts[1], "U/D Navigate  |  L/R Change  |  Enter Select  |  Esc Cancel",
                 new Vector2(60, buttonY + 35), Color.DarkGray);
         }
 
-        private void DrawLabel(SpriteBatch sb, string text, float x, float y, bool focused)
+        private bool FieldLit(int field)
         {
-            sb.DrawString(_fonts[1], text, new Vector2(x, y), focused ? Color.Yellow : Color.White);
+            if (_focusedField == field)
+                return true;
+            if (!_hasHover)
+                return false;
+            switch (field)
+            {
+                case 0: return _hover.Kind == HitKind.Difficulty;
+                case 1: return _hover.Kind == HitKind.Commander;
+                case 2: return _hover.Kind == HitKind.MothershipName;
+                case 3: return _hover.Kind == HitKind.Hull || _hover.Kind == HitKind.HullOption;
+                case 4: return _hover.Kind == HitKind.Faction || _hover.Kind == HitKind.FactionOption;
+                case 5: return _hover.Kind == HitKind.Back;
+                case 6: return _hover.Kind == HitKind.Start;
+                default: return false;
+            }
         }
 
-        private void DrawTextBox(SpriteBatch sb, string text, float x, float y, bool focused)
+        private void DrawLabel(SpriteBatch sb, string text, float x, float y, bool lit)
+        {
+            sb.DrawString(_fonts[1], text, new Vector2(x, y), lit ? Color.Yellow : Color.White);
+        }
+
+        private void DrawTextBox(SpriteBatch sb, string text, float x, float y, bool lit, bool focused)
         {
             string display = focused ? text + "_" : text;
             sb.DrawString(_fonts[1], "[" + display.PadRight(18) + "]", new Vector2(x, y),
-                focused ? Color.Yellow : Color.LightGray);
+                lit ? Color.Yellow : Color.LightGray);
         }
 
         private void DrawDescription(SpriteBatch sb, string text, float x, float y)

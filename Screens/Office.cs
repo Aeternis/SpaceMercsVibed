@@ -113,10 +113,7 @@ namespace SpaceMercsVibed
             int hit = UiPointer.HitTest(_buttons, button => button.Area, mouse.Position);
             _hasHover = hit >= 0;
             if (_hasHover)
-            {
                 _hover = _buttons[hit];
-                PreviewHover(_hover);
-            }
 
             bool clicked = UiPointer.LeftPressed(mouse, _prevMouse) && _hasHover;
             if (clicked && _hover.Kind == HitKind.Menu && !_game.Company.BillsDue)
@@ -154,14 +151,19 @@ namespace SpaceMercsVibed
             _prevMouse = mouse;
         }
 
-        private void PreviewHover(HitButton button)
+        private void ActivatePointer(HitButton button)
         {
             switch (button.Kind)
             {
+                case HitKind.Tab:
+                    _focusArea = 0;
+                    _selectedTab = button.Index;
+                    break;
                 case HitKind.Pay:
                     _focusArea = 1;
                     _selectedTab = 0;
                     _financialFocus = 1;
+                    PayBills();
                     break;
                 case HitKind.Commander:
                     _focusArea = 1;
@@ -177,40 +179,12 @@ namespace SpaceMercsVibed
                     _focusArea = 1;
                     _selectedTab = 3;
                     _customFocus = 2;
+                    SaveCustomization();
                     break;
                 case HitKind.Revert:
                     _focusArea = 1;
                     _selectedTab = 3;
                     _customFocus = 3;
-                    break;
-            }
-        }
-
-        private void ActivatePointer(HitButton button)
-        {
-            switch (button.Kind)
-            {
-                case HitKind.Tab:
-                    _focusArea = 0;
-                    _selectedTab = button.Index;
-                    break;
-                case HitKind.Pay:
-                    PayBills();
-                    break;
-                case HitKind.Commander:
-                    _focusArea = 1;
-                    _selectedTab = 3;
-                    _customFocus = 0;
-                    break;
-                case HitKind.Mothership:
-                    _focusArea = 1;
-                    _selectedTab = 3;
-                    _customFocus = 1;
-                    break;
-                case HitKind.Save:
-                    SaveCustomization();
-                    break;
-                case HitKind.Revert:
                     RevertCustomization();
                     break;
             }
@@ -462,26 +436,25 @@ namespace SpaceMercsVibed
 
                     // Pay the Bills button
                     bool buttonFocused = _focusArea == 1 && _financialFocus == 1;
+                    bool buttonLit = buttonFocused || (_hasHover && _hover.Kind == HitKind.Pay);
                     bool buttonEnabled = billsDue;
                     bool bankruptcyProjected = _game.Company.BankruptcyProjected;
-                    string buttonText = "  Authorize Payment  ";
+                    string buttonText = bankruptcyProjected ? "  Bankrupt (end run)  " : "  Authorize Payment  ";
 
                     Color buttonColor;
-                    if (bankruptcyProjected)
-                    {
-                        buttonText = "  Bankrupt (end run)  ";
-                    }
-                    if (!buttonEnabled) {
-                        buttonColor = Color.DarkGray ;
-                    } 
-                    else if (buttonFocused && bankruptcyProjected)
+                    if (!buttonEnabled)
+                        buttonColor = Color.DarkGray;
+                    else if (bankruptcyProjected && buttonLit)
                     {
                         buttonColor = Color.DarkRed;
-                        buttonText = "> Bankrupt (end run) <";
+                        if (buttonFocused)
+                            buttonText = "> Bankrupt (end run) <";
                     }
-                    else if (buttonFocused){
+                    else if (buttonLit)
+                    {
                         buttonColor = Color.Yellow;
-                        buttonText = "> Authorize Payment <";
+                        if (buttonFocused)
+                            buttonText = "> Authorize Payment <";
                     }
                     else
                         buttonColor = Color.LightGreen;
@@ -545,31 +518,35 @@ namespace SpaceMercsVibed
         {
             // Commander Name
             bool cmdFocused = (_focusArea == 1 && _customFocus == 0);
+            bool cmdLit = cmdFocused || (_hasHover && _hover.Kind == HitKind.Commander);
             sb.DrawString(_fonts[1], "Commander Name:", new Vector2(x, y), Color.Gray);
-            DrawTextBox(sb, _editCommanderName, x + 220, y, cmdFocused);
+            DrawTextBox(sb, _editCommanderName, x + 220, y, cmdLit, cmdFocused);
             y += 50;
 
             // Mothership Name
             bool shipFocused = (_focusArea == 1 && _customFocus == 1);
+            bool shipLit = shipFocused || (_hasHover && _hover.Kind == HitKind.Mothership);
             sb.DrawString(_fonts[1], "Mothership Name:", new Vector2(x, y), Color.Gray);
-            DrawTextBox(sb, _editMothershipName, x + 220, y, shipFocused);
+            DrawTextBox(sb, _editMothershipName, x + 220, y, shipLit, shipFocused);
             y += 70;
 
             // Save / Revert buttons
             bool saveFocused = (_focusArea == 1 && _customFocus == 2);
             bool revertFocused = (_focusArea == 1 && _customFocus == 3);
+            bool saveLit = saveFocused || (_hasHover && _hover.Kind == HitKind.Save);
+            bool revertLit = revertFocused || (_hasHover && _hover.Kind == HitKind.Revert);
 
             string saveText = saveFocused ? "> Save <" : "  Save  ";
             string revertText = revertFocused ? "> Revert <" : "  Revert  ";
 
-            sb.DrawString(_fonts[1], saveText, new Vector2(x, y), saveFocused ? Color.Yellow : Color.LightGreen);
-            sb.DrawString(_fonts[1], revertText, new Vector2(x + 160, y), revertFocused ? Color.Yellow : Color.LightGray);
+            sb.DrawString(_fonts[1], saveText, new Vector2(x, y), saveLit ? Color.Yellow : Color.LightGreen);
+            sb.DrawString(_fonts[1], revertText, new Vector2(x + 160, y), revertLit ? Color.Yellow : Color.LightGray);
         }
 
-        private void DrawTextBox(SpriteBatch sb, string text, float x, float y, bool focused)
+        private void DrawTextBox(SpriteBatch sb, string text, float x, float y, bool lit, bool focused)
         {
             string display = focused ? text + "_" : text;
-            Color color = focused ? Color.Yellow : Color.White;
+            Color color = lit ? Color.Yellow : Color.White;
             sb.DrawString(_fonts[1], "[" + display.PadRight(20) + "]", new Vector2(x, y), color);
         }
     }

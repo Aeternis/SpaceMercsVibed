@@ -25,7 +25,8 @@ namespace SpaceMercsVibed
 
         public Mothership(string name, string m_type)
         {
-            
+            Name = name ?? "";
+            MothershipType = m_type ?? "";
         }
     }
     public class PilotQuirk
@@ -44,6 +45,12 @@ namespace SpaceMercsVibed
         public const int AdvancedExperience = 1200;
         public List<int> Behaviors { get; } = new List<int> { NpcPilot.AI_ROOKIE };
         public int DefaultBehavior = NpcPilot.AI_ROOKIE;
+        // Hero YAML fields. Generated pilots leave these at their defaults.
+        public int StartingXp = 0;
+        public string BaseBehavior = "";
+        public List<string> Traits = new();
+        public List<string> StartingBehaviors = new();
+        public List<string> PilotingEffects = new();
 
         // One new advanced behavior for each 1200 experience, until the pilot has all of them.
         // Calling this again after the set is full does not roll another.
@@ -86,7 +93,9 @@ namespace SpaceMercsVibed
                 return false;
 
             Behaviors.Sort();
-            DefaultBehavior = HighestBehavior();
+            // A hero's BaseBehavior stays the default. Generated pilots take the highest.
+            if (string.IsNullOrEmpty(BaseBehavior))
+                DefaultBehavior = HighestBehavior();
             return true;
         }
 
@@ -144,6 +153,22 @@ namespace SpaceMercsVibed
                 this.Quirks.Add(new PilotQuirk());
             }
 
+        }
+
+        // A captured enemy joins as a company pilot. Advanced personalities keep that
+        // behavior and start at the first unlock. Everyone's base behavior is Coward.
+        public static Pilot FromCapturedEnemy(string callsign, string firstName, string lastName, int behavior)
+        {
+            bool advanced = behavior != NpcPilot.AI_ROOKIE && behavior != NpcPilot.AI_COWARD;
+            string call = string.IsNullOrEmpty(callsign) ? "Unknown" : callsign;
+            Pilot pilot = new Pilot(call, firstName ?? "", lastName ?? "", advanced ? AdvancedExperience : 0, 0);
+            pilot.Behaviors.Clear();
+            pilot.Behaviors.Add(NpcPilot.AI_COWARD);
+            if (advanced)
+                pilot.Behaviors.Add(behavior);
+            pilot.Behaviors.Sort();
+            pilot.DefaultBehavior = NpcPilot.AI_COWARD;
+            return pilot;
         }
     }
     public class CombatUnit

@@ -8,19 +8,24 @@ public class CombatEncounter
 {
     public List<NpcUnit> AllNpcs = new();
     public List<PlayerUnit> squadron = new();
-    public CombatEncounter(int difficulty, List<PlayerUnit> playerUnits, List<Ship> hostiles, List<Ship> allies, Random random = null)
+    public CombatEncounter(int difficulty, List<PlayerUnit> playerUnits, List<Ship> hostiles, List<Ship> allies, Random random = null, CompanyRecord company = null)
     {
         foreach(PlayerUnit u in playerUnits)
         {
             squadron.Add(u);
         }
+        HashSet<string> used = PilotNames.RosterCallsigns(company);
         foreach(Ship s in hostiles)
         {
-            this.AllNpcs.Add(new NpcUnit(s, NpcPilot.ALLEGIANCE_HOSTILE, difficulty, random));
+            NpcUnit unit = new NpcUnit(s, NpcPilot.ALLEGIANCE_HOSTILE, difficulty, random);
+            PilotNames.AssignNpc(unit.Pilot, random, used);
+            this.AllNpcs.Add(unit);
         }
         foreach(Ship s in allies)
         {
-            this.AllNpcs.Add(new NpcUnit(s, NpcPilot.ALLEGIANCE_ALLIED, difficulty, random));
+            NpcUnit unit = new NpcUnit(s, NpcPilot.ALLEGIANCE_ALLIED, difficulty, random);
+            PilotNames.AssignNpc(unit.Pilot, random, used);
+            this.AllNpcs.Add(unit);
         }
     }
 }
@@ -69,6 +74,8 @@ public class NpcPilot
     public static readonly int ALLEGIANCE_NEUTRAL = 1;
     public static readonly int ALLEGIANCE_ALLIED = 2;
     public string Callsign = "Jimbob";
+    public string FirstName = "";
+    public string LastName = "";
     public int skillLevel = AI_ROOKIE;
 
     public int Allegiance = 0;
@@ -125,6 +132,48 @@ public class NpcPilot
         if (behavior == AI_CHASER)
             return "Chaser";
         return "Rookie";
+    }
+
+    public static bool TryParseBehavior(string name, out int behavior)
+    {
+        string text = name == null ? "" : name.Trim();
+        if (text.Length == 0 || text.Equals("Rookie", StringComparison.OrdinalIgnoreCase))
+        {
+            behavior = AI_ROOKIE;
+            return true;
+        }
+        if (text.Equals("Coward", StringComparison.OrdinalIgnoreCase))
+        {
+            behavior = AI_COWARD;
+            return true;
+        }
+        if (text.Equals("Cautious", StringComparison.OrdinalIgnoreCase))
+        {
+            behavior = AI_CAUTIOUS;
+            return true;
+        }
+        if (text.Equals("Deepstrike", StringComparison.OrdinalIgnoreCase))
+        {
+            behavior = AI_DEEPSTRIKE;
+            return true;
+        }
+        if (text.Equals("Support", StringComparison.OrdinalIgnoreCase))
+        {
+            behavior = AI_SUPPORT;
+            return true;
+        }
+        if (text.Equals("Veteran", StringComparison.OrdinalIgnoreCase))
+        {
+            behavior = AI_VETERAN;
+            return true;
+        }
+        if (text.Equals("Chaser", StringComparison.OrdinalIgnoreCase))
+        {
+            behavior = AI_CHASER;
+            return true;
+        }
+        behavior = AI_ROOKIE;
+        return false;
     }
 }
 
@@ -276,6 +325,10 @@ public class Combatant
     public int Behavior = NpcPilot.AI_ROOKIE;
     public float RetreatTimer;
     public Combatant RetreatFrom;
+    // A player coward stores orders during this window and flies them once it ends.
+    public const float CowardOrderLockSeconds = 2f;
+    public float FleeOrderLock;
+    bool _fleeOrderWaiting;
     public float StickTargetTimer;
     // Sensors or comms loss. The ship is out of the fight, still on the field, and running for the edge.
     public const float WithdrawJinkSeconds = 3f;
@@ -420,6 +473,8 @@ public class Combatant
         MovePoint = point;
         AttackTarget = null;
         Orbiting = false;
+        if (IsPlayer && FleeOrderLock > 0f)
+            _fleeOrderWaiting = true;
         if (playerOrder)
             LogPlayerOrder("ordered to move.");
     }
@@ -434,6 +489,8 @@ public class Combatant
         LeadTimer = 0f;
         HasLastVelocity = false;
         Orbiting = false;
+        if (IsPlayer && FleeOrderLock > 0f)
+            _fleeOrderWaiting = true;
         if (playerOrder)
             LogAttackOrder(target);
     }
@@ -680,7 +737,15 @@ public class Combatant
             return;
         }
 
-        if (RetreatTimer > 0f)
+        if (FleeOrderLock > 0f)
+        {
+            FleeOrderLock -= dt;
+            if (FleeOrderLock < 0f)
+                FleeOrderLock = 0f;
+        }
+
+        bool holdFlee = RetreatTimer > 0f && !(IsPlayer && _fleeOrderWaiting && FleeOrderLock <= 0f);
+        if (holdFlee)
         {
             FlyRetreat(dt);
             RetreatTimer -= dt;
@@ -725,6 +790,12 @@ public class Combatant
             {
                 FlyToward(MovePoint, dt);
             }
+        }
+
+        if (!holdFlee)
+        {
+            RetreatTimer = 0f;
+            _fleeOrderWaiting = false;
         }
 
         if (IsPlayer && !view.Contains(Position))
@@ -1359,10 +1430,18 @@ public class Combatant
             return;
         if (Behavior == NpcPilot.AI_COWARD)
         {
-            IssueAttack(attacker);
+            bool starting = RetreatTimer <= 0f;
+            if (!(IsPlayer && _fleeOrderWaiting))
+                IssueAttack(attacker);
             RetreatFrom = attacker;
             RetreatTimer = 3f;
             Orbiting = false;
+            if (IsPlayer && starting)
+            {
+                FleeOrderLock = CowardOrderLockSeconds;
+                _fleeOrderWaiting = false;
+                LogPlayerOrder("is fleeing.");
+            }
             return;
         }
         if (Behavior == NpcPilot.AI_CAUTIOUS || Behavior == NpcPilot.AI_SUPPORT)
@@ -1536,14 +1615,14 @@ public class Combatant
         if (parts == null || parts.Count == 0)
             return null;
         if (parts.Count <= 3)
-            return parts[random.Next(parts.Count)];
+            return PickLiving(parts, random);
         if (parts.Count == 4)
             return PickScout(parts, random);
         if (parts.Count == 5)
             return PickExplorer(parts, random);
         if (parts.Count == 6)
             return PickYacht(parts, random);
-        return parts[random.Next(parts.Count)];
+        return PickLiving(parts, random);
     }
 
     ShipComponent PickYacht(List<ShipComponent> parts, Random random)
@@ -1582,18 +1661,12 @@ public class Combatant
         return PickWeighted(parts, random, ("Starboard Wing", 50), ("Forward Hull", 25), ("Aft Hull", 25));
     }
 
+    // A destroyed component is left out of every angle. The other weights in that
+    // angle stay as they are, so the shot lands on whatever is still intact there.
     static ShipComponent PickWeighted(List<ShipComponent> parts, Random random, params (string Name, int Weight)[] table)
     {
         int total = 0;
-        for (int i = 0; i < table.Length; i++)
-        {
-            if (table[i].Weight > 0 && FindPart(parts, table[i].Name) != null)
-                total += table[i].Weight;
-        }
-        if (total <= 0)
-            return parts[random.Next(parts.Count)];
-
-        int roll = random.Next(total);
+        bool named = false;
         for (int i = 0; i < table.Length; i++)
         {
             if (table[i].Weight <= 0)
@@ -1601,11 +1674,52 @@ public class Combatant
             ShipComponent part = FindPart(parts, table[i].Name);
             if (part == null)
                 continue;
+            named = true;
+            if (part.Destroyed)
+                continue;
+            total += table[i].Weight;
+        }
+        if (total <= 0)
+            return named ? null : PickLiving(parts, random);
+
+        int roll = random.Next(total);
+        for (int i = 0; i < table.Length; i++)
+        {
+            if (table[i].Weight <= 0)
+                continue;
+            ShipComponent part = FindPart(parts, table[i].Name);
+            if (part == null || part.Destroyed)
+                continue;
             roll -= table[i].Weight;
             if (roll < 0)
                 return part;
         }
-        return parts[parts.Count - 1];
+        return null;
+    }
+
+    static ShipComponent PickLiving(List<ShipComponent> parts, Random random)
+    {
+        int living = 0;
+        for (int i = 0; i < parts.Count; i++)
+        {
+            ShipComponent part = parts[i];
+            if (part != null && !part.Destroyed)
+                living++;
+        }
+        if (living == 0)
+            return null;
+
+        int pick = random.Next(living);
+        for (int i = 0; i < parts.Count; i++)
+        {
+            ShipComponent part = parts[i];
+            if (part == null || part.Destroyed)
+                continue;
+            if (pick == 0)
+                return part;
+            pick--;
+        }
+        return null;
     }
 
     static ShipComponent FindPart(List<ShipComponent> parts, string name)
@@ -1983,7 +2097,7 @@ public class Combatant
 
     void NoteCockpitDestroyed(Random random)
     {
-        if (_cockpitFateRolled || !IsPlayer || random == null)
+        if (_cockpitFateRolled || random == null)
             return;
         _cockpitFateRolled = true;
         int roll = (random.Next() % 100) + 1;
@@ -2077,6 +2191,8 @@ public class Combatant
         AttackTarget = null;
         Orbiting = false;
         RetreatTimer = 0f;
+        FleeOrderLock = 0f;
+        _fleeOrderWaiting = false;
         StickTargetTimer = 0f;
         if (withdraw)
             BeginWithdraw();

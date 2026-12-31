@@ -12,6 +12,40 @@
   OnCrit: []
   OnDestroy: []
 
+- Name: "Reinforced Armor Mk I"
+  CpuCost: 1
+  EngCost: 1
+  WepCost: 1
+  CritPips: 1
+  Rarity: 25
+  Removable: true
+  Optional: true
+  Unique: false
+  Tags: []
+  OnInstall: 
+    - Increase Armor
+  OnCrit: []
+  OnDestroy: 
+    - Decrease Armor
+
+- Name: "Reinforced Armor Mk II"
+  CpuCost: 3
+  EngCost: 3
+  WepCost: 3
+  CritPips: 1
+  Rarity: 10
+  Removable: true
+  Optional: true
+  Unique: false
+  Tags: []
+  OnInstall: 
+    - Increase Armor
+    - Increase Armor
+  OnCrit: []
+  OnDestroy: 
+    - Decrease Armor
+    - Decrease Armor
+
 - Name: "Light Shear-Screen"
   CpuCost: 1
   EngCost: 1

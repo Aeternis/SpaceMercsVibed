@@ -36,3 +36,16 @@
       ResolutionText: "It doesn't take long to track down which corporation owns the rig, and to send a message to their local representative. They thank you for your help and wire a small sum for your trouble."
       SideEffects: 
         - Low Reward
+
+- Name: NewPilot
+  Title: Scrapper's Offer
+  Text: Your squadron comes across a group of salvage rigs tearing apart a derelict. One of the salvage pilots hails, asking if your company is hiring.
+  AdvancesDay: false
+  CardChoices:
+    - Text: Accept the pilot
+      ResolutionText: The salvage pilot excitedly says he will arrange one of his compatriots to drop him off on your mothership within a day or two, once his current task is complete.
+      SideEffects:
+        - Gain Pilot
+    - Text: Reject the pilot
+      ResolutionText: You instruct your squadron to politely decline the untried pilot.
+      SideEffects: []

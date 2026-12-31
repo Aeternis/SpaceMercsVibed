@@ -119,42 +119,54 @@ namespace SpaceMercsVibed
         }
         public GameEvent TriggerNewEvent(CompanyRecord c)
         {
-            int i = seed.Next() % GameEvent.AllGameEvents.Keys.Count;
-            string index = GameEvent.AllGameEvents.Keys.ToArray()[i];
-            return  GameEvent.AllGameEvents[index];
+            if (GameEvent.AllGameEvents == null || GameEvent.AllGameEvents.Count == 0)
+                return null;
+            var open = new List<GameEvent>();
+            foreach (GameEvent ev in GameEvent.AllGameEvents.Values)
+            {
+                if (ev != null && !HeroPilots.OffersHiredHero(ev, c))
+                    open.Add(ev);
+            }
+            if (open.Count == 0)
+                return null;
+            return open[seed.Next() % open.Count];
         }
         public Pilot StartingPilot(CompanyRecord company)
         {
-            string callsign = "Spiff";
-            string firstname = "Tracer";
-            string lastname = "Bullet";
-            int startingXp = 0;
-            int numQuirks = 0;
-
-            startingXp = RollNDice(10-company.Difficulty, 100);
-            numQuirks = RollNDice(5-company.Difficulty, 2);
-            callsign = callsign + numQuirks.ToString();
-            
-            return new Pilot(callsign, firstname, lastname, startingXp, numQuirks);
-        }
-        public Ship StartingShip(CompanyRecord company)
-        {
-
-            ShipType chosenType = null;
-            List<ShipType> allShipsByWeight = new List<ShipType>();
-            foreach(String key in ShipType.AllShipTypes.Keys)
+            int startingXp = RollNDice(10-company.Difficulty, 100);
+            int numQuirks = RollNDice(5-company.Difficulty, 2);
+            HashSet<string> used = PilotNames.RosterCallsigns(company);
+            List<Pilot> pending = company?.ActiveMission?.Reward?.pilots;
+            if (pending != null)
             {
-                ShipType option = ShipType.AllShipTypes[key];
-                for(int i=0;i<option.Rarity;++i) 
+                for (int i = 0; i < pending.Count; i++)
                 {
-                    allShipsByWeight.Add(ShipType.AllShipTypes[key]);
+                    Pilot held = pending[i];
+                    if (held != null && !string.IsNullOrWhiteSpace(held.PilotCallsign))
+                        used.Add(held.PilotCallsign);
                 }
             }
+            PilotNames.Drawn drawn = PilotNames.Draw(seed, used, "Spiff", "Tracer", "Bullet");
+            return new Pilot(drawn.Callsign, drawn.FirstName, drawn.LastName, startingXp, numQuirks);
+        }
+        // Rarity is a weight. Each point is one ticket, the same draw used for a new company's ships.
+        public ShipType WeightedShipType()
+        {
+            List<ShipType> allShipsByWeight = new List<ShipType>();
+            foreach (string key in ShipType.AllShipTypes.Keys)
+            {
+                ShipType option = ShipType.AllShipTypes[key];
+                for (int i = 0; i < option.Rarity; ++i)
+                    allShipsByWeight.Add(option);
+            }
             int selection = seed.Next() % allShipsByWeight.Count;
-            
-            chosenType = allShipsByWeight[selection];
-            
-            return new Ship(chosenType.Identifier, chosenType.Name, chosenType.TotalArmor, chosenType.TotalStructure, chosenType, chosenType.CpuMod + chosenType.HullType.baseCpu,  chosenType.EngMod + chosenType.HullType.baseEng,  chosenType.WepMod + chosenType.HullType.baseWep, chosenType.Upkeep); 
+            return allShipsByWeight[selection];
+        }
+
+        public Ship StartingShip(CompanyRecord company)
+        {
+            ShipType chosenType = WeightedShipType();
+            return new Ship(chosenType.Identifier, chosenType.Name, chosenType.TotalArmor, chosenType.TotalStructure, chosenType, chosenType.CpuMod + chosenType.HullType.baseCpu,  chosenType.EngMod + chosenType.HullType.baseEng,  chosenType.WepMod + chosenType.HullType.baseWep, chosenType.Upkeep);
         }
         public ShipModule RandomModule()
         {

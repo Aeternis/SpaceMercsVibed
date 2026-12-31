@@ -240,6 +240,7 @@ namespace SpaceMercsVibed
         public List<string> Requirements = new();
         public string Satisfies = "";
         public List<string> Exclusions = new();
+        public bool Unique = true;
 
 
         public static Dictionary<string, ShipModule> AllShipModules = new Dictionary<string, ShipModule>();
@@ -274,6 +275,7 @@ namespace SpaceMercsVibed
             sm.Requirements = CopyNames(this.Requirements);
             sm.Satisfies = this.Satisfies ?? "";
             sm.Exclusions = CopyNames(this.Exclusions);
+            sm.Unique = this.Unique;
             return sm;
         }
 
@@ -615,15 +617,16 @@ namespace SpaceMercsVibed
             {
                 ammoStr = "["+this.Ammunition+"/"+this.Ammunition+"]";
             }
+            string damageStr = " - Damage " + this.Damage;
             if(this.Destroyed)
             {
-                return "[!] "+ this.Name + ammoStr + " - Size " + this.SizeClass + "[DESTROYED]";
+                return "[!] "+ this.Name + ammoStr + damageStr + "[DESTROYED]";
             }
             if(this.CriticalHits>0)
             {
-                return "[!] "+ this.Name + ammoStr + " - Size " + this.SizeClass + "[CRITS: "+this.CriticalHits+"/"+this.SizeClass+"]";
+                return "[!] "+ this.Name + ammoStr + damageStr + "[CRITS: "+this.CriticalHits+"/"+this.SizeClass+"]";
             } else {
-                return this.Name + ammoStr + " - Size " + this.SizeClass;
+                return this.Name + ammoStr + damageStr;
             }
         }
 
@@ -1020,11 +1023,14 @@ namespace SpaceMercsVibed
         // Requirements each need another installed module that satisfies them.
         // An exclusion blocks install while another module satisfies that value.
         // A non-empty Satisfies blocks install while another module excludes that value.
+        // A unique module cannot share its name with another module already on the ship.
         // The incoming module and the one being removed do not count.
         public string ModuleLimitReason(ShipModule module, ShipModule removing)
         {
             if (module == null)
                 return "Cannot install.";
+            if (module.Unique && HasSameName(module, removing))
+                return "Duplicate Module.";
             if (module.Requirements != null)
             {
                 for (int i = 0; i < module.Requirements.Count; i++)
@@ -1117,6 +1123,27 @@ namespace SpaceMercsVibed
             {
                 if (string.Equals(module.Requirements[i], value, StringComparison.Ordinal))
                     return true;
+            }
+            return false;
+        }
+
+        bool HasSameName(ShipModule incoming, ShipModule removing)
+        {
+            if (incoming == null || string.IsNullOrEmpty(incoming.Name) || components == null)
+                return false;
+            for (int i = 0; i < components.Count; i++)
+            {
+                ShipComponent part = components[i];
+                if (part == null || part.Modules == null)
+                    continue;
+                for (int m = 0; m < part.Modules.Count; m++)
+                {
+                    ShipModule other = part.Modules[m];
+                    if (other == null || ReferenceEquals(other, incoming) || ReferenceEquals(other, removing))
+                        continue;
+                    if (string.Equals(other.Name, incoming.Name, StringComparison.Ordinal))
+                        return true;
+                }
             }
             return false;
         }

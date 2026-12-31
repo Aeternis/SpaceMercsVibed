@@ -227,6 +227,7 @@ namespace SpaceMercsVibed
                 Difficulty = company.Difficulty,
                 ActiveMissionCard = company.ActiveMissionCard,
                 ActiveEvent = company.ActiveEvent != null ? company.ActiveEvent.Title : null,
+                ActiveEventChoice = company.ActiveEventChoice,
                 Random = CaptureRandom(company.Generator != null ? company.Generator.seed : null)
             };
 
@@ -244,6 +245,14 @@ namespace SpaceMercsVibed
             {
                 for (int i = 0; i < company.Pilots.Count; i++)
                     state.Pilots.Add(CapturePilot(company.Pilots[i]));
+            }
+            if (company.HiredHeroes != null)
+            {
+                for (int i = 0; i < company.HiredHeroes.Count; i++)
+                {
+                    if (!string.IsNullOrWhiteSpace(company.HiredHeroes[i]))
+                        state.HiredHeroes.Add(company.HiredHeroes[i]);
+                }
             }
             if (company.Ships != null)
             {
@@ -327,6 +336,15 @@ namespace SpaceMercsVibed
                         company.Pilots.Add(pilot);
                 }
             }
+            company.HiredHeroes = new List<string>();
+            if (state.HiredHeroes != null)
+            {
+                for (int i = 0; i < state.HiredHeroes.Count; i++)
+                {
+                    if (!string.IsNullOrWhiteSpace(state.HiredHeroes[i]))
+                        company.HiredHeroes.Add(state.HiredHeroes[i]);
+                }
+            }
 
             company.Ships = new List<Ship>();
             if (state.Ships != null)
@@ -388,6 +406,11 @@ namespace SpaceMercsVibed
                 }
             }
             company.ActiveEvent = FindEvent(state.ActiveEvent);
+            company.ActiveEventChoice = state.ActiveEventChoice;
+            if (company.ActiveEvent?.Choices == null
+                || company.ActiveEventChoice < 0
+                || company.ActiveEventChoice >= company.ActiveEvent.Choices.Count)
+                company.ActiveEventChoice = -1;
             company.ActiveRepair = RestoreRepair(company, state.ActiveRepair);
 
             if (generator != null && state.EventsDeck != null)
@@ -416,12 +439,28 @@ namespace SpaceMercsVibed
             dto.Experience = pilot.Experience;
             dto.DefaultBehavior = pilot.DefaultBehavior;
             dto.QuirkCount = pilot.Quirks != null ? pilot.Quirks.Count : 0;
+            dto.StartingXp = pilot.StartingXp;
+            dto.BaseBehavior = pilot.BaseBehavior ?? "";
+            CopyNames(dto.Traits, pilot.Traits);
+            CopyNames(dto.StartingBehaviors, pilot.StartingBehaviors);
+            CopyNames(dto.PilotingEffects, pilot.PilotingEffects);
             if (pilot.Behaviors != null)
             {
                 for (int i = 0; i < pilot.Behaviors.Count; i++)
                     dto.Behaviors.Add(pilot.Behaviors[i]);
             }
             return dto;
+        }
+
+        static void CopyNames(List<string> dest, List<string> source)
+        {
+            if (dest == null || source == null)
+                return;
+            for (int i = 0; i < source.Count; i++)
+            {
+                if (source[i] != null)
+                    dest.Add(source[i]);
+            }
         }
 
         static Pilot RestorePilot(PilotDto dto)
@@ -432,6 +471,11 @@ namespace SpaceMercsVibed
             var pilot = new Pilot(dto.Callsign ?? "", dto.FirstName ?? "", dto.LastName ?? "", dto.Experience, quirks);
             pilot.Salary = dto.Salary;
             pilot.DefaultBehavior = dto.DefaultBehavior;
+            pilot.StartingXp = dto.StartingXp;
+            pilot.BaseBehavior = dto.BaseBehavior ?? "";
+            pilot.Traits = dto.Traits ?? new List<string>();
+            pilot.StartingBehaviors = dto.StartingBehaviors ?? new List<string>();
+            pilot.PilotingEffects = dto.PilotingEffects ?? new List<string>();
             pilot.Behaviors.Clear();
             if (dto.Behaviors != null)
             {
@@ -715,6 +759,16 @@ namespace SpaceMercsVibed
                     for (int i = 0; i < mission.Reward.modules.Count; i++)
                         dto.RewardModules.Add(CaptureModule(mission.Reward.modules[i]));
                 }
+                if (mission.Reward.pilots != null)
+                {
+                    for (int i = 0; i < mission.Reward.pilots.Count; i++)
+                        dto.RewardPilots.Add(CapturePilot(mission.Reward.pilots[i]));
+                }
+                if (mission.Reward.ships != null)
+                {
+                    for (int i = 0; i < mission.Reward.ships.Count; i++)
+                        dto.RewardShips.Add(CaptureShip(mission.Reward.ships[i]));
+                }
             }
             if (mission.CardDeck != null)
             {
@@ -773,6 +827,24 @@ namespace SpaceMercsVibed
                     ShipModule module = RestoreModule(dto.RewardModules[i], null);
                     if (module != null)
                         mission.Reward.modules.Add(module);
+                }
+            }
+            if (dto.RewardPilots != null)
+            {
+                for (int i = 0; i < dto.RewardPilots.Count; i++)
+                {
+                    Pilot pilot = RestorePilot(dto.RewardPilots[i]);
+                    if (pilot != null)
+                        mission.Reward.pilots.Add(pilot);
+                }
+            }
+            if (dto.RewardShips != null)
+            {
+                for (int i = 0; i < dto.RewardShips.Count; i++)
+                {
+                    Ship ship = RestoreShip(dto.RewardShips[i]);
+                    if (ship != null)
+                        mission.Reward.ships.Add(ship);
                 }
             }
             mission.CardDeck = new List<MissionCard>();
@@ -1166,8 +1238,10 @@ namespace SpaceMercsVibed
             public int ActiveMissionCard { get; set; }
             public int ActiveMission { get; set; } = -1;
             public string ActiveEvent { get; set; }
+            public int ActiveEventChoice { get; set; } = -1;
             public MothershipDto Mothership { get; set; }
             public List<PilotDto> Pilots { get; set; } = new();
+            public List<string> HiredHeroes { get; set; } = new();
             public List<ShipDto> Ships { get; set; } = new();
             public List<int> DeployedPilots { get; set; } = new();
             public List<int> DeployedShips { get; set; } = new();
@@ -1198,6 +1272,11 @@ namespace SpaceMercsVibed
             public int Experience { get; set; }
             public int DefaultBehavior { get; set; }
             public int QuirkCount { get; set; }
+            public int StartingXp { get; set; }
+            public string BaseBehavior { get; set; }
+            public List<string> Traits { get; set; } = new();
+            public List<string> StartingBehaviors { get; set; } = new();
+            public List<string> PilotingEffects { get; set; } = new();
             public List<int> Behaviors { get; set; } = new();
         }
 
@@ -1284,6 +1363,8 @@ namespace SpaceMercsVibed
             public int RewardCredits { get; set; }
             public List<WeaponDto> RewardWeapons { get; set; } = new();
             public List<ModuleDto> RewardModules { get; set; } = new();
+            public List<PilotDto> RewardPilots { get; set; } = new();
+            public List<ShipDto> RewardShips { get; set; } = new();
             public List<CardDto> Cards { get; set; } = new();
         }
 

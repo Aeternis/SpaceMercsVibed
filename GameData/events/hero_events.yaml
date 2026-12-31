@@ -1,0 +1,36 @@
+Title: Spiff Has Crashed (Again)
+Description: "A weak signal reaches your mothership. It seems to be coming from an uninhabited moon in the outer system, and the sender ID is a pilot called T. Bullet.\n\n \"Greetings, Commander. I'm sure you've heard of me...\"\n\n\"My ship is a total loss, but I am unhurt, as always. If you would be so kind as to send a recovery ship, I would gladly join your company.\""
+Choices:
+  - Text: Rescue Spiff
+    ResolutionText: "When your recovery tug reaches Spiff's crash site, its crew reports that Spiff's red-painted strike interceptor is indeed a total loss.\n\nHowever, they are able to pry one working system from the half-buried wreckage, as well as rescuing Spiff himself."
+    SideEffects:
+      - Gain Hero Spiff
+      - Gain Module
+  - Text: Ignore the Message
+    ResolutionText: You ignore the message. Someone else will rescue the ill-fated Spiff, and he'll be their problem for a while.
+    SideEffects: []
+
+Title: The Wake of Disaster
+Description: "Your bridge officers report that a single strike-ship is approaching your mothership, asking on comms to speak directly to the commander.\n\n\"Commander, my name is McAffee. I find myself rather... between employers at the moment. If you have the funds to bring me on, my ship and I are at your disposal.\"\n\nThe contract he sends over shows a hefty 10,000-credit signing bonus."
+Choices:
+  - Text: Hire Wake
+    ResolutionText: "You gladly transfer McAffee's fee, and welcome him aboard."
+    SideEffects:
+      - Gain Hero Wake
+      - Gain Ship
+      - Lose Credits High
+  - Text: Refuse Wake
+    ResolutionText: "You politely decline the pilot's offer. He calmly thanks you for your time, cuts the channel, and flies off."
+    SideEffects: []
+
+Title: Rapp's Ransom
+Description: "A disreputable cargo ship inbound to a nearby station hails you. \n\n\"We, err, have a pilot aboard the people at a previous port wanted gone. They paid us to take her this far, but didn't say what to do with her when we got here...\"\n\n\"If yo've got a few spare credits, she's yours, eh?\""
+Choices:
+  - Text: Ransom the Pilot
+    ResolutionText: "You send your recovery tug over for the prisoner, a striking woman with a bruise on her face and a torn flight-suit.\n\nOnce aboard, she thanks you profusely and happily signs on.\n\nShe doesn't seem to want to talk about what happened."
+    SideEffects:
+      - Gain Hero Steffie
+      - Lose Credits Low
+  - Text: Refuse Wake
+    ResolutionText: "You politely decline the offer.\n\n\"Suit yourself, merc. We'll find another spot to dump her.\""
+    SideEffects: []

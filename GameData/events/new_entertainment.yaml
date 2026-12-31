@@ -2,5 +2,6 @@ Title: New Entertainment
 Description: You don't know who's responsible, but someone managed to get a whole batch of new books and holovid programs all the way from the Core Worlds. The files quickly spread around the ship.
 Choices:
   - Text: Continue
-    ResolutionText: One of the holovid programs in particular seems to be a favorite on board.\n\n--- Morale increased by 1 ---
-    SideEffect: Increase Morale
+    ResolutionText: "One of the holovid programs in particular seems to be a favorite on board."
+    SideEffects:
+      - Increase Morale

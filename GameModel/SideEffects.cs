@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
+using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 
 namespace SpaceMercsVibed
@@ -41,10 +42,15 @@ namespace SpaceMercsVibed
             CompanyLevelEffects.Add("None", NullEffect);
             CompanyLevelEffects.Add("Low Reward", LowCreditReward);
             CompanyLevelEffects.Add("High Reward", HighCreditReward);
+            CompanyLevelEffects.Add("Lose Credits Low", LoseCreditsLow);
+            CompanyLevelEffects.Add("Lose Credits Medium", LoseCreditsMedium);
+            CompanyLevelEffects.Add("Lose Credits High", LoseCreditsHigh);
             CompanyLevelEffects.Add("Reduce Morale", ReduceMorale);
             CompanyLevelEffects.Add("Increase Morale", IncreaseMorale);
             CompanyLevelEffects.Add("Gain Module", GainModule);
             CompanyLevelEffects.Add("Gain Weapon", GainWeapon);
+            CompanyLevelEffects.Add("Gain Pilot", GainPilot);
+            CompanyLevelEffects.Add("Gain Ship", GainShip);
             CompanyLevelEffects.Add("Combat", Combat);
 
             CombatantLevelEffects.Add("Weak Ion", WeakIonPulse);
@@ -70,6 +76,8 @@ namespace SpaceMercsVibed
             ShipConfigurationEffects.Add("Decrease Firing Arc", DecreaseFiringArc);
             ShipConfigurationEffects.Add("Increase Weapon Size", IncreaseWeaponSize);
             ShipConfigurationEffects.Add("Decrease Weapon Size", DecreaseWeaponSize);
+            ShipConfigurationEffects.Add("Increase Armor", IncreaseArmor);
+            ShipConfigurationEffects.Add("Decrease Armor", DecreaseArmor);
         }
 
         public static bool HasShipConfiguration(string name)
@@ -171,6 +179,29 @@ namespace SpaceMercsVibed
             }
             return results;
         }
+
+        // Same colors as a resolved mission card: gains in green, losses in orange.
+        public static int DrawConsequences(SpriteBatch sb, SpriteFont font, float x, float y)
+        {
+            if (!HasEffects() || sb == null || font == null)
+                return (int)y;
+            y = DrawConsequenceGroup(sb, font, x + 10f, y, GetRegistryEntries(POSITIVE_RESULT), Color.LimeGreen);
+            y = DrawConsequenceGroup(sb, font, x + 10f, y, GetRegistryEntries(NEUTRAL_RESULT), Color.LightGray);
+            y = DrawConsequenceGroup(sb, font, x + 10f, y, GetRegistryEntries(NEGATIVE_RESULT), Color.Orange);
+            return (int)y;
+        }
+
+        static float DrawConsequenceGroup(SpriteBatch sb, SpriteFont font, float x, float y, List<string> lines, Color color)
+        {
+            if (lines == null)
+                return y;
+            for (int i = 0; i < lines.Count; i++)
+            {
+                y += 25f;
+                sb.DrawString(font, lines[i] ?? "", new Vector2(x, y), color, 0f, Vector2.Zero, 0.95f, SpriteEffects.None, 0f);
+            }
+            return y;
+        }
         private static void IncreaseEvasion(Ship s)
         {
             s.PermanentEvasionBonus++;
@@ -194,6 +225,33 @@ namespace SpaceMercsVibed
         private static void DecreaseWeaponSize(Ship s)
         {
             s.WeaponSize--;
+        }
+        private static void IncreaseArmor(Ship s)
+        {
+            if (s == null || s.components == null)
+                return;
+            for (int i = 0; i < s.components.Count; i++)
+            {
+                ShipComponent part = s.components[i];
+                if (part == null)
+                    continue;
+                part.Armor++;
+                part.MaxArmor++;
+            }
+        }
+        private static void DecreaseArmor(Ship s)
+        {
+            if (s == null || s.components == null)
+                return;
+            for (int i = 0; i < s.components.Count; i++)
+            {
+                ShipComponent part = s.components[i];
+                if (part == null)
+                    continue;
+                part.MaxArmor--;
+                if (part.Armor > part.MaxArmor)
+                    part.Armor = part.MaxArmor;
+            }
         }
         private static void IncreaseShielding(Ship s)
         {
@@ -255,11 +313,19 @@ namespace SpaceMercsVibed
             DatasphereLibrary.Recording = false;
             try
             {
+                // The lead ship is always an Albatross Mk. I. Difficulty 0 or higher
+                // adds that many ships plus one more, drawn with the starting-ship weights.
+                // A negative difficulty fields only the Albatross.
+                int difficulty = c.ActiveMission.Difficulty;
                 hostiles.Add(new Ship(ShipType.AllShipTypes["ABT-A1"]));
-                for(int i = 0; i < c.ActiveMission.Difficulty; ++i)
+                if (difficulty >= 0)
                 {
-                    hostiles.Add(new Ship(ShipType.AllShipTypes["SX-EM1"]));
+                    int extra = difficulty + 1;
+                    for (int i = 0; i < extra; i++)
+                        hostiles.Add(new Ship(c.Generator.WeightedShipType()));
                 }
+                for (int i = 0; i < hostiles.Count; i++)
+                    ApplySpawnWear(hostiles[i], difficulty);
             }
             finally
             {
@@ -270,17 +336,120 @@ namespace SpaceMercsVibed
                 playerUnits.Add(new PlayerUnit(c.DeployedShips[i], c.DeployedPilots[i]));
             }
             
-            c.ActiveEncounter = new CombatEncounter(c.ActiveMission.Difficulty, playerUnits, hostiles, allies, Seed);
+            c.ActiveEncounter = new CombatEncounter(c.ActiveMission.Difficulty, playerUnits, hostiles, allies, Seed, c);
+        }
+
+        // Below difficulty 3, each hostile has a 40% - 10% per difficulty point chance
+        // to arrive with 1 to 3 crits on optional modules and weapons. Filling a crit
+        // bar can destroy that system, and Check Explode may take the component with it.
+        private static void ApplySpawnWear(Ship ship, int difficulty)
+        {
+            if (ship == null || ship.components == null || difficulty >= 3 || Seed == null)
+                return;
+            int chance = 40 - (10 * difficulty);
+            if (chance <= 0)
+                return;
+            if ((Seed.Next() % 100) + 1 > chance)
+                return;
+
+            int hits = 1 + (Seed.Next() % 3);
+            for (int hit = 0; hit < hits; hit++)
+            {
+                int eligible = CountWearTargets(ship);
+                if (eligible == 0)
+                    return;
+                CritWearTarget(ship, Seed.Next() % eligible);
+            }
+        }
+
+        private static int CountWearTargets(Ship ship)
+        {
+            int count = 0;
+            for (int i = 0; i < ship.components.Count; i++)
+            {
+                ShipComponent part = ship.components[i];
+                if (part == null || part.Destroyed)
+                    continue;
+                if (part.Weapons != null)
+                {
+                    for (int w = 0; w < part.Weapons.Count; w++)
+                    {
+                        ShipWeapon weapon = part.Weapons[w];
+                        if (weapon != null && !weapon.Destroyed)
+                            count++;
+                    }
+                }
+                if (part.Modules == null)
+                    continue;
+                for (int m = 0; m < part.Modules.Count; m++)
+                {
+                    ShipModule module = part.Modules[m];
+                    if (module != null && module.Optional && !module.Broken)
+                        count++;
+                }
+            }
+            return count;
+        }
+
+        private static void CritWearTarget(Ship ship, int pick)
+        {
+            for (int i = 0; i < ship.components.Count; i++)
+            {
+                ShipComponent part = ship.components[i];
+                if (part == null || part.Destroyed)
+                    continue;
+                if (part.Weapons != null)
+                {
+                    for (int w = 0; w < part.Weapons.Count; w++)
+                    {
+                        ShipWeapon weapon = part.Weapons[w];
+                        if (weapon == null || weapon.Destroyed)
+                            continue;
+                        if (pick == 0)
+                        {
+                            weapon.Crit();
+                            return;
+                        }
+                        pick--;
+                    }
+                }
+                if (part.Modules == null)
+                    continue;
+                for (int m = 0; m < part.Modules.Count; m++)
+                {
+                    ShipModule module = part.Modules[m];
+                    if (module == null || !module.Optional || module.Broken)
+                        continue;
+                    if (pick == 0)
+                    {
+                        module.Crit(null);
+                        return;
+                    }
+                    pick--;
+                }
+            }
         }
         private static void NullEffect(CompanyRecord c)
         {
             RegisterEffect("No Consequences.", NEUTRAL_RESULT);
         }
-        private static void LoseCredits(CompanyRecord c)
+        private static void LoseCreditsLow(CompanyRecord c)
         {
-            int credits =  2500 + (Seed.Next() % 11) * 100;
-            RegisterEffect("Credits Lost: "+credits, NEGATIVE_RESULT);
-            c.Credits -= credits;
+            LoseCredits(c, 2000);
+        }
+        private static void LoseCreditsMedium(CompanyRecord c)
+        {
+            LoseCredits(c, 5000);
+        }
+        private static void LoseCreditsHigh(CompanyRecord c)
+        {
+            LoseCredits(c, 10000);
+        }
+        private static void LoseCredits(CompanyRecord c, int credits)
+        {
+            RegisterEffect("Credits Lost: " + credits, NEGATIVE_RESULT);
+            if (c != null)
+                c.Credits -= credits;
         }
         private static void LowCreditReward(CompanyRecord c)
         {
@@ -297,14 +466,14 @@ namespace SpaceMercsVibed
         private static void ReduceMorale(CompanyRecord c)
         {
             int moraleValue = c.Difficulty + 2;
-            c.ChangeCrewMorale(moraleValue);
-            RegisterEffect("Company morale has reduced by "+moraleValue, POSITIVE_RESULT);
+            c.ChangeCrewMorale(-moraleValue);
+            RegisterEffect("Company morale has reduced by "+moraleValue, NEGATIVE_RESULT);
         }
         private static void IncreaseMorale(CompanyRecord c)
         {
             int moraleValue = 1;
             c.ChangeCrewMorale(moraleValue);
-            RegisterEffect("Company morale has reduced by "+moraleValue, NEGATIVE_RESULT);
+            RegisterEffect("Company morale has increased by "+moraleValue, POSITIVE_RESULT);
         }
         private static void GainModule(CompanyRecord c)
         {
@@ -332,6 +501,46 @@ namespace SpaceMercsVibed
             else
             {
                 c.WeaponInventory.Add(sw);
+            }
+        }
+        private static void GainPilot(CompanyRecord c)
+        {
+            if (c?.Generator == null)
+                return;
+            Pilot pilot = c.Generator.StartingPilot(c);
+            RegisterEffect("Obtained pilot: " + pilot.PilotCallsign, POSITIVE_RESULT);
+            if (c.ActiveMission != null)
+            {
+                if (c.ActiveMission.Reward == null)
+                    c.ActiveMission.Reward = new RewardCollection();
+                c.ActiveMission.Reward.Add(pilot);
+            }
+            else
+            {
+                if (c.Pilots == null)
+                    c.Pilots = new List<Pilot>();
+                c.Pilots.Add(pilot);
+            }
+        }
+        private static void GainShip(CompanyRecord c)
+        {
+            if (c?.Generator == null)
+                return;
+            Ship ship = c.Generator.StartingShip(c);
+            if (ship == null)
+                return;
+            RegisterEffect("Obtained ship: " + ship.Name, POSITIVE_RESULT);
+            if (c.ActiveMission != null)
+            {
+                if (c.ActiveMission.Reward == null)
+                    c.ActiveMission.Reward = new RewardCollection();
+                c.ActiveMission.Reward.Add(ship);
+            }
+            else
+            {
+                if (c.Ships == null)
+                    c.Ships = new List<Ship>();
+                c.Ships.Add(ship);
             }
         }
 

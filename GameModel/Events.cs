@@ -51,28 +51,31 @@ namespace SpaceMercsVibed
         }
         public string Resolve(CardChoice selection, CompanyRecord c)
         {
-            foreach(Action<CompanyRecord> eff in selection.SideEffects)
-            {
-                eff.Invoke(c);
-            }
-            if(this.SequentialEvent != null)
-            {
-                c.ActiveEvent = SequentialEvent;
-            }
-            else
-            {
-                c.ActiveEvent = null;
-            }
-            string retval = selection.ResolutionText;
-            if(retval == "") retval = "Event Resolved.";
+            if (selection != null)
+                selection.ChooseOption(c);
+            Advance(c);
+            string retval = selection != null ? selection.ResolutionText : "";
+            if (retval == "") retval = "Event Resolved.";
             return retval;
+        }
+
+        // The choice's effects have already run. Move to the follow-up event, or close this one.
+        public void Advance(CompanyRecord c)
+        {
+            if (c == null)
+                return;
+            if (SequentialEvent != null)
+                c.ActiveEvent = SequentialEvent;
+            else
+                c.ActiveEvent = null;
+            c.ActiveEventChoice = -1;
         }
     }
     public class CardChoice
     {
         public string Text;
         public string ResolutionText;
-        public List<Action<CompanyRecord>> SideEffects;
+        public List<string> SideEffects;
 
         //public static Dictionary<String, CardChoice> AllCardChoices = new Dictionary<String, CardChoice>();
         public bool IsEnabled(CompanyRecord c)
@@ -83,20 +86,40 @@ namespace SpaceMercsVibed
         {
             CardChoice ret = new CardChoice(this.Text);
             ret.ResolutionText = this.ResolutionText;
-            foreach(Action<CompanyRecord> eff in this.SideEffects)
+            if (SideEffects != null)
             {
-                ret.SideEffects.Add(eff);
+                for (int i = 0; i < SideEffects.Count; i++)
+                    ret.SideEffects.Add(SideEffects[i]);
             }
             return ret;
         }
         public bool ChooseOption(CompanyRecord C)
         {
-
-            foreach(Action<CompanyRecord> effect in this.SideEffects)
+            if (SideEffects == null)
+                return true;
+            for (int i = 0; i < SideEffects.Count; i++)
             {
+                string key = SideEffects[i];
+                if (string.IsNullOrWhiteSpace(key))
+                    continue;
+                if (!EffectRegistry.CompanyLevelEffects.TryGetValue(key, out Action<CompanyRecord> effect) || effect == null)
+                    throw new InvalidOperationException("Action key '" + key + "' was not found in ActionRegistry.AllActions.");
                 effect.Invoke(C);
             }
             return true;
+        }
+        public void RequireKnownEffects()
+        {
+            if (SideEffects == null)
+                return;
+            for (int i = 0; i < SideEffects.Count; i++)
+            {
+                string key = SideEffects[i];
+                if (string.IsNullOrWhiteSpace(key))
+                    continue;
+                if (!EffectRegistry.CompanyLevelEffects.ContainsKey(key))
+                    throw new InvalidOperationException("Action key '" + key + "' was not found in ActionRegistry.AllActions.");
+            }
         }
         public CardChoice()
         {
@@ -110,12 +133,13 @@ namespace SpaceMercsVibed
             ResolutionText = "";
             SideEffects = new();
         }
-        public CardChoice(string title, string resolution, Action<CompanyRecord> sideeffect)
+        public CardChoice(string title, string resolution, string sideEffect)
         {
             Text = title;
             ResolutionText = resolution;
             SideEffects = new();
-            SideEffects.Add( sideeffect );
+            if (!string.IsNullOrWhiteSpace(sideEffect))
+                SideEffects.Add(sideEffect);
         }
         public string getResolutionText()
         {
@@ -235,6 +259,8 @@ namespace SpaceMercsVibed
         public int credits = 0;
         public List<ShipWeapon> weapons = new();
         public List<ShipModule> modules = new();
+        public List<Pilot> pilots = new();
+        public List<Ship> ships = new();
 
         public void Add(ShipWeapon w)
         {
@@ -250,6 +276,22 @@ namespace SpaceMercsVibed
         {
             this.credits += value;
         }
+        public void Add(Pilot pilot)
+        {
+            if (pilot == null)
+                return;
+            if (pilots == null)
+                pilots = new List<Pilot>();
+            pilots.Add(pilot);
+        }
+        public void Add(Ship ship)
+        {
+            if (ship == null)
+                return;
+            if (ships == null)
+                ships = new List<Ship>();
+            ships.Add(ship);
+        }
         public List<string> DisplayRewards()
         {
             List<string> ret = new();
@@ -264,6 +306,26 @@ namespace SpaceMercsVibed
             foreach (ShipModule mod in this.modules)
             {
                 ret.Add($"    - {mod.DisplayName()}");
+            }
+            if (pilots != null && pilots.Count > 0)
+            {
+                ret.Add("Pilots Recruited:");
+                for (int i = 0; i < pilots.Count; i++)
+                {
+                    Pilot pilot = pilots[i];
+                    string call = pilot == null || string.IsNullOrEmpty(pilot.PilotCallsign) ? "Unknown" : pilot.PilotCallsign;
+                    ret.Add($"    - {call}");
+                }
+            }
+            if (ships != null && ships.Count > 0)
+            {
+                ret.Add("Ships Acquired:");
+                for (int i = 0; i < ships.Count; i++)
+                {
+                    Ship ship = ships[i];
+                    string name = ship == null || string.IsNullOrEmpty(ship.Name) ? "Unknown" : ship.Name;
+                    ret.Add($"    - {name}");
+                }
             }
             return ret;
         }

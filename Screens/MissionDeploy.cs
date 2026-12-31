@@ -32,6 +32,8 @@ namespace SpaceMercsVibed
 
         // 0-5 = ships, 6-11 = pilots, 12 = Confirm, 13 = Cancel
         private int _focus = 0;
+        private bool _hasHover;
+        private HitButton _hover;
         private int[] _shipSelection = new int[SlotCount];   // index into available ships + 1 (0 = NONE)
         private int[] _pilotSelection = new int[SlotCount];  // index into available pilots + 1 (0 = NONE)
         private int _openShipSlot = -1;
@@ -123,25 +125,16 @@ namespace SpaceMercsVibed
             bool onDropdown = _openShipSlot >= 0 && _dropdownBounds.Contains(mouse.Position);
 
             int hit = UiPointer.HitTest(_buttons, button => button.Area, mouse.Position);
-            bool hasHover = hit >= 0 && !onDropdown;
-            HitButton hover = default;
-            if (hasHover)
-            {
-                hover = _buttons[hit];
-                if (hover.Kind == HitKind.Ship)
-                    _focus = hover.Index;
-                else if (hover.Kind == HitKind.Pilot)
-                    _focus = hover.Index + SlotCount;
-                else if (hover.Kind == HitKind.Confirm)
-                    _focus = FocusConfirm;
-                else if (hover.Kind == HitKind.Cancel)
-                    _focus = FocusCancel;
-            }
+            _hasHover = hit >= 0 && !onDropdown;
+            if (_hasHover)
+                _hover = _buttons[hit];
 
             bool clicked = UiPointer.LeftPressed(mouse, _prevMouse);
 
-            if (IsPressed(kb, Keys.Escape) || (clicked && hasHover && hover.Kind == HitKind.Cancel && !onDropdown))
+            if (IsPressed(kb, Keys.Escape) || (clicked && _hasHover && _hover.Kind == HitKind.Cancel && !onDropdown))
             {
+                if (clicked && _hasHover && _hover.Kind == HitKind.Cancel)
+                    _focus = FocusCancel;
                 if (_openShipSlot >= 0 && IsPressed(kb, Keys.Escape))
                     _openShipSlot = -1;
                 else
@@ -165,20 +158,23 @@ namespace SpaceMercsVibed
             {
                 // The pointer is on the list's padding. Leave it open.
             }
-            else if (clicked && hasHover && hover.Kind == HitKind.Confirm && CanConfirm())
+            else if (clicked && _hasHover && _hover.Kind == HitKind.Confirm)
             {
+                _focus = FocusConfirm;
                 _openShipSlot = -1;
-                ConfirmDeployment();
+                if (CanConfirm())
+                    ConfirmDeployment();
             }
-            else if (clicked && hasHover && hover.Kind == HitKind.Ship)
+            else if (clicked && _hasHover && _hover.Kind == HitKind.Ship)
             {
-                _focus = hover.Index;
-                _openShipSlot = _openShipSlot == hover.Index ? -1 : hover.Index;
+                _focus = _hover.Index;
+                _openShipSlot = _openShipSlot == _hover.Index ? -1 : _hover.Index;
             }
-            else if (clicked && hasHover && hover.Kind == HitKind.Pilot)
+            else if (clicked && _hasHover && _hover.Kind == HitKind.Pilot)
             {
+                _focus = _hover.Index + SlotCount;
                 _openShipSlot = -1;
-                ChangePilot(hover.Index, 1);
+                ChangePilot(_hover.Index, 1);
             }
             else if (clicked && _openShipSlot >= 0)
                 _openShipSlot = -1;
@@ -500,21 +496,24 @@ namespace SpaceMercsVibed
             for (int i = 0; i < SlotCount; i++)
             {
                 bool focused = _focus == (i + SlotCount);
+                bool lit = focused || (_hasHover && _hover.Kind == HitKind.Pilot && _hover.Index == i);
                 string label = PilotLabel(i);
-                Color c = focused ? Color.Yellow : Color.LightGray;
+                Color c = lit ? Color.Yellow : Color.LightGray;
                 string text = focused ? "[ " + label + " ]" : "  " + label + "  ";
                 spriteBatch.DrawString(_fonts[0], text, new Vector2(SlotX + i * SlotStride, SlotStartY + 190), c, 0f, Vector2.Zero, SlotScale, SpriteEffects.None, 0f);
             }
 
             bool canConfirm = CanConfirm();
             bool confirmFocused = _focus == FocusConfirm;
+            bool confirmLit = confirmFocused || (_hasHover && _hover.Kind == HitKind.Confirm);
             bool cancelFocused = _focus == FocusCancel;
+            bool cancelLit = cancelFocused || (_hasHover && _hover.Kind == HitKind.Cancel);
 
-            Color confirmColor = !canConfirm ? Color.DarkGray : (confirmFocused ? Color.Yellow : Color.LightGreen);
+            Color confirmColor = !canConfirm ? Color.DarkGray : (confirmLit ? Color.Yellow : Color.LightGreen);
             string confirmText = confirmFocused ? "> Confirm <" : "  Confirm  ";
             spriteBatch.DrawString(_fonts[0], confirmText, new Vector2(200, 480), confirmColor);
 
-            Color cancelColor = cancelFocused ? Color.Yellow : Color.LightGray;
+            Color cancelColor = cancelLit ? Color.Yellow : Color.LightGray;
             string cancelText = cancelFocused ? "> Cancel <" : "  Cancel  ";
             spriteBatch.DrawString(_fonts[0], cancelText, new Vector2(420, 480), cancelColor);
 
@@ -536,12 +535,13 @@ namespace SpaceMercsVibed
         private void DrawShipSlot(SpriteBatch spriteBatch, int slot)
         {
             bool focused = _focus == slot;
+            bool lit = focused || (_hasHover && _hover.Kind == HitKind.Ship && _hover.Index == slot);
             float x = SlotX + slot * SlotStride;
             float y = SlotStartY;
-            Color bracket = focused ? Color.Yellow : Color.LightGray;
-            x = DrawScaled(spriteBatch, focused ? "[ " : "  ", x, y, bracket);
-            x = DrawShipName(spriteBatch, SelectedShip(slot), x, y, focused ? Color.Yellow : Color.LightGray);
-            DrawScaled(spriteBatch, focused ? " ]" : "  ", x, y, bracket);
+            Color color = lit ? Color.Yellow : Color.LightGray;
+            x = DrawScaled(spriteBatch, focused ? "[ " : "  ", x, y, color);
+            x = DrawShipName(spriteBatch, SelectedShip(slot), x, y, color);
+            DrawScaled(spriteBatch, focused ? " ]" : "  ", x, y, color);
         }
 
         private void DrawShipDropdown(SpriteBatch spriteBatch)
