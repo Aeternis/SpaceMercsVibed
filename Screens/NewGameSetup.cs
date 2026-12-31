@@ -46,6 +46,7 @@ namespace SpaceMercsVibed
         private HitButton _hover;
         private KeyboardState _prevKeyboard;
         private MouseState _prevMouse;
+        private Texture2D _pixel;
 
         private readonly string[] _difficulties = { "Easy", "Normal", "Hard" };
         private readonly string[] _factions = { "Freelancer", "Cardonan", "Brigand" };
@@ -63,12 +64,21 @@ namespace SpaceMercsVibed
         {
             _prevKeyboard = Keyboard.GetState();
             _prevMouse = Mouse.GetState();
+            _game.Stars.Load(_game.GraphicsDevice);
+            _pixel?.Dispose();
+            _pixel = new Texture2D(_game.GraphicsDevice, 1, 1);
+            _pixel.SetData(new[] { Color.White });
         }
 
-        public void Unload() { }
+        public void Unload()
+        {
+            _pixel?.Dispose();
+            _pixel = null;
+        }
 
         public void Update(GameTime gameTime)
         {
+            _game.Stars.Update(gameTime);
             var kb = Keyboard.GetState();
             var mouse = Mouse.GetState();
 
@@ -388,7 +398,9 @@ namespace SpaceMercsVibed
 
         public void Draw(SpriteBatch spriteBatch)
         {
+            _game.Stars.Draw(spriteBatch);
             LayoutButtons();
+            DrawFormPanel(spriteBatch);
             int rightCol = 520;
 
             spriteBatch.DrawString(_fonts[0], "NEW GAME SETUP", new Vector2(LeftCol, 30), Color.White);
@@ -472,6 +484,81 @@ namespace SpaceMercsVibed
 
             spriteBatch.DrawString(_fonts[1], "U/D Navigate  |  L/R Change  |  Enter Select  |  Esc Cancel",
                 new Vector2(60, buttonY + 35), Color.DarkGray);
+        }
+
+        void DrawFormPanel(SpriteBatch spriteBatch)
+        {
+            if (_pixel == null)
+                return;
+            Rectangle bounds = FormBounds();
+            bounds.Inflate(22, 16);
+            Viewport view = _game.GraphicsDevice.Viewport;
+            const int margin = 8;
+            if (bounds.X < margin)
+            {
+                bounds.Width -= margin - bounds.X;
+                bounds.X = margin;
+            }
+            if (bounds.Y < margin)
+            {
+                bounds.Height -= margin - bounds.Y;
+                bounds.Y = margin;
+            }
+            if (bounds.Right > view.Width - margin)
+                bounds.Width = view.Width - margin - bounds.X;
+            if (bounds.Bottom > view.Height - margin)
+                bounds.Height = view.Height - margin - bounds.Y;
+            if (bounds.Width < 1 || bounds.Height < 1)
+                return;
+            spriteBatch.Draw(_pixel, bounds, Color.Black);
+            DrawRect(spriteBatch, bounds, new Color(64, 68, 76));
+        }
+
+        Rectangle FormBounds()
+        {
+            Rectangle bounds = TextRect(LeftCol, 30, _fonts[0].MeasureString("NEW GAME SETUP"), 1f);
+            for (int i = 0; i < _buttons.Count; i++)
+                bounds = Rectangle.Union(bounds, _buttons[i].Area);
+            string[] labels =
+            {
+                "Difficulty:",
+                "Commander Name:",
+                "Mothership Name:",
+                "Mothership Type:",
+                "Faction:"
+            };
+            for (int i = 0; i < labels.Length; i++)
+                bounds = Rectangle.Union(bounds, TextRect(LeftCol, FieldY(i), _fonts[1].MeasureString(labels[i]), 1f));
+            string[] notes =
+            {
+                GetDifficultyDescription(_difficulty),
+                "Your personal callsign.",
+                "Name of your carrier.",
+                GetMothershipDescription(_mothershipType),
+                GetFactionDescription(_faction)
+            };
+            for (int i = 0; i < notes.Length; i++)
+                bounds = Rectangle.Union(bounds, TextRect(520, FieldY(i), _fonts[1].MeasureString(notes[i] ?? ""), 0.85f));
+            float buttonY = _game.GraphicsDevice.Viewport.Height - 70;
+            bounds = Rectangle.Union(bounds, TextRect(60, buttonY + 35, _fonts[1].MeasureString("U/D Navigate  |  L/R Change  |  Enter Select  |  Esc Cancel"), 1f));
+            return bounds;
+        }
+
+        static Rectangle TextRect(float x, float y, Vector2 size, float scale)
+        {
+            return new Rectangle(
+                (int)Math.Floor(x),
+                (int)Math.Floor(y),
+                Math.Max(1, (int)Math.Ceiling(size.X * scale)),
+                Math.Max(1, (int)Math.Ceiling(size.Y * scale)));
+        }
+
+        void DrawRect(SpriteBatch spriteBatch, Rectangle rect, Color color)
+        {
+            spriteBatch.Draw(_pixel, new Rectangle(rect.X, rect.Y, rect.Width, 1), color);
+            spriteBatch.Draw(_pixel, new Rectangle(rect.X, rect.Bottom - 1, rect.Width, 1), color);
+            spriteBatch.Draw(_pixel, new Rectangle(rect.X, rect.Y, 1, rect.Height), color);
+            spriteBatch.Draw(_pixel, new Rectangle(rect.Right - 1, rect.Y, 1, rect.Height), color);
         }
 
         private bool FieldLit(int field)

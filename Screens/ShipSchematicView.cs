@@ -463,6 +463,7 @@ namespace SpaceMercsVibed
                 box = (maxGrid - (cols - 1) * gap) / cols;
                 if (box < 4)
                     box = 4;
+                gridW = cols * box + (cols - 1) * gap;
             }
             int rows = count < 1 ? 0 : (count + cols - 1) / cols;
             int gridH = rows < 1 ? 0 : rows * box + (rows - 1) * gap;
@@ -472,6 +473,10 @@ namespace SpaceMercsVibed
             bool wrecked = part.Destroyed || (part.MaxStructure > 0 && part.Structure <= 0);
             Color nameColor = wrecked ? Color.OrangeRed : Color.White;
             float nameTop = gridTop - 3f;
+            Rectangle plate = Rectangle.Empty;
+            bool hasPlate = false;
+            if (gridH > 0)
+                UnionInto(ref plate, ref hasPlate, new Rectangle((int)(anchor.X - gridW / 2f), (int)gridTop, gridW, gridH));
             if (_font != null)
             {
                 Vector2 measured = _font.MeasureString(name);
@@ -480,10 +485,16 @@ namespace SpaceMercsVibed
                 if (!keepLabelSize && measured.X > maxLabel && measured.X > 1f)
                     labelScale = maxLabel / measured.X;
                 nameTop = gridTop - 3f - measured.Y * labelScale;
+                UnionInto(ref plate, ref hasPlate, CenteredTextRect(anchor.X, gridTop - 3f, measured, labelScale));
+                if (TryHullBarBounds(part, anchor.X, nameTop, hullSide, keepLabelSize, out Rectangle bars))
+                    UnionInto(ref plate, ref hasPlate, bars);
+                DrawComponentPlate(spriteBatch, plate, hasPlate);
                 DrawHullBars(spriteBatch, part, anchor.X, nameTop, hullSide, keepLabelSize);
                 spriteBatch.DrawString(_font, name, new Vector2(anchor.X, gridTop - 3f), nameColor,
                     0f, new Vector2(measured.X / 2f, measured.Y), labelScale, SpriteEffects.None, 0f);
             }
+            else
+                DrawComponentPlate(spriteBatch, plate, hasPlate);
 
             if (_pixel == null)
                 return;
@@ -519,6 +530,88 @@ namespace SpaceMercsVibed
                     DrawRect(spriteBatch, rect, Color.White);
                 }
             }
+        }
+
+        void DrawComponentPlate(SpriteBatch spriteBatch, Rectangle area, bool draw)
+        {
+            if (!draw || _pixel == null || area.Width < 1 || area.Height < 1)
+                return;
+            area.Inflate(4, 4);
+            spriteBatch.Draw(_pixel, area, new Color(46, 48, 54));
+        }
+
+        static void UnionInto(ref Rectangle box, ref bool any, Rectangle next)
+        {
+            if (next.Width < 1 || next.Height < 1)
+                return;
+            if (!any)
+            {
+                box = next;
+                any = true;
+                return;
+            }
+            box = Rectangle.Union(box, next);
+        }
+
+        static Rectangle CenteredTextRect(float centerX, float bottom, Vector2 measured, float scale)
+        {
+            int width = Math.Max(1, (int)Math.Ceiling(measured.X * scale));
+            int height = Math.Max(1, (int)Math.Ceiling(measured.Y * scale));
+            return new Rectangle(
+                (int)Math.Floor(centerX - width / 2f),
+                (int)Math.Floor(bottom - height),
+                width,
+                height);
+        }
+
+        bool TryHullBarBounds(ShipComponent part, float centerX, float nameTop, int hullSide, bool keepLabelSize, out Rectangle area)
+        {
+            area = Rectangle.Empty;
+            if (part == null)
+                return false;
+            int armorMax = part.MaxArmor < 0 ? 0 : part.MaxArmor;
+            int structureMax = part.MaxStructure < 0 ? 0 : part.MaxStructure;
+            int longest = armorMax > structureMax ? armorMax : structureMax;
+            if (longest < 1 || (armorMax <= 0 && structureMax <= 0))
+                return false;
+            int pip = keepLabelSize ? 3 : 6;
+            int gap = keepLabelSize ? 1 : 2;
+            int maxBar = (int)(hullSide * 0.34f);
+            if (maxBar < pip)
+                maxBar = pip;
+            int width = longest * pip + (longest - 1) * gap;
+            if (width > maxBar)
+            {
+                gap = 1;
+                pip = (maxBar - (longest - 1)) / longest;
+                if (pip < 2)
+                    pip = 2;
+                width = longest * pip + (longest - 1) * gap;
+            }
+            float below = nameTop - 2f;
+            float top = below;
+            float bottom = below;
+            bool any = false;
+            if (structureMax > 0)
+            {
+                below -= pip;
+                top = below;
+                bottom = below + pip;
+                any = true;
+                below -= 2f;
+            }
+            if (armorMax > 0)
+            {
+                below -= pip;
+                top = below;
+                if (!any)
+                    bottom = below + pip;
+            }
+            int x = (int)Math.Round(centerX - width / 2f);
+            int y = (int)Math.Round(top);
+            int height = Math.Max(1, (int)Math.Round(bottom) - y);
+            area = new Rectangle(x, y, Math.Max(1, width), height);
+            return true;
         }
 
         void DrawHullBars(SpriteBatch spriteBatch, ShipComponent part, float centerX, float nameTop, int hullSide, bool keepLabelSize)
@@ -973,6 +1066,8 @@ namespace SpaceMercsVibed
             string name = part == null || string.IsNullOrEmpty(part.Name) ? "Component" : part.Name;
             bool wrecked = part != null && (part.Destroyed || (part.MaxStructure > 0 && part.Structure <= 0));
             Color nameColor = wrecked ? Color.OrangeRed : Color.White;
+            Rectangle plate = new Rectangle(left, top, barW, Math.Max(0, stackH));
+            bool hasPlate = stackH > 0;
             if (_font != null && part != null)
             {
                 Vector2 measured = _font.MeasureString(name);
@@ -982,6 +1077,15 @@ namespace SpaceMercsVibed
                     labelScale = maxLabel / measured.X;
                 WeaponSlotMetrics(part, hullSide, out string slotsLabel, out float slotsScale, out float slotsBlock);
                 float nameTop = top - 3f - slotsBlock - measured.Y * labelScale;
+                UnionInto(ref plate, ref hasPlate, CenteredTextRect(anchor.X, top - 3f - slotsBlock, measured, labelScale));
+                if (slotsLabel != null)
+                {
+                    Vector2 slotsSize = _font.MeasureString(slotsLabel);
+                    UnionInto(ref plate, ref hasPlate, CenteredTextRect(anchor.X, top - 3f, slotsSize, slotsScale));
+                }
+                if (TryHullBarBounds(part, anchor.X, nameTop, hullSide, false, out Rectangle bars))
+                    UnionInto(ref plate, ref hasPlate, bars);
+                DrawComponentPlate(spriteBatch, plate, hasPlate);
                 DrawHullBars(spriteBatch, part, anchor.X, nameTop, hullSide, false);
                 spriteBatch.DrawString(_font, name, new Vector2(anchor.X, top - 3f - slotsBlock), nameColor,
                     0f, new Vector2(measured.X / 2f, measured.Y), labelScale, SpriteEffects.None, 0f);
@@ -992,6 +1096,8 @@ namespace SpaceMercsVibed
                         0f, new Vector2(slotsSize.X / 2f, slotsSize.Y), slotsScale, SpriteEffects.None, 0f);
                 }
             }
+            else
+                DrawComponentPlate(spriteBatch, plate, hasPlate);
 
             if (_pixel == null || cells.Count < 1)
                 return;

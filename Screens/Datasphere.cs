@@ -20,6 +20,7 @@ namespace SpaceMercsVibed
         readonly SpaceMercsGame _game;
         readonly SpriteFont[] _fonts;
         readonly IScreen _returnTo;
+        readonly bool _fromMainMenu;
         readonly ShipSchematicView _schematic = new();
         readonly string[] _categoryNames = { "Ships", "Modules", "Weapons" };
 
@@ -47,6 +48,7 @@ namespace SpaceMercsVibed
         {
             _game = game;
             _fonts = fonts;
+            _fromMainMenu = returnTo == null;
             _returnTo = returnTo ?? new MainMenuScreen(game, fonts);
         }
 
@@ -54,6 +56,8 @@ namespace SpaceMercsVibed
         {
             _previousKeyboard = Keyboard.GetState();
             _previousMouse = Mouse.GetState();
+            if (_fromMainMenu)
+                _game.Stars.Load(_game.GraphicsDevice);
             _pixel?.Dispose();
             _pixel = new Texture2D(_game.GraphicsDevice, 1, 1);
             _pixel.SetData(new[] { Color.White });
@@ -81,6 +85,8 @@ namespace SpaceMercsVibed
 
         public void Update(GameTime gameTime)
         {
+            if (_fromMainMenu)
+                _game.Stars.Update(gameTime);
             KeyboardState kb = Keyboard.GetState();
             MouseState mouse = Mouse.GetState();
             Layout();
@@ -421,6 +427,8 @@ namespace SpaceMercsVibed
 
         public void Draw(SpriteBatch spriteBatch)
         {
+            if (_fromMainMenu)
+                _game.Stars.Draw(spriteBatch);
             Layout();
             spriteBatch.DrawString(_fonts[0], "DATASPHERE", new Vector2(36, 28), Color.White);
             spriteBatch.DrawString(_fonts[1], "Category", new Vector2(_categoryPanel.X, _categoryPanel.Y - 28), Color.LightGray);

@@ -13,6 +13,22 @@
 
 #---------------------------------- Content ---------------------------------#
 
+#begin BrunoAceSC-Regular.ttf
+/importer:FontImporter
+/processor:FontDescriptionProcessor
+/processorParam:PremultiplyAlpha=True
+/processorParam:TextureFormat=Compressed
+/processorParam:Version=3.8.5.1
+/build:BrunoAceSC-Regular.ttf
+
+#begin BrunoAceSC.spritefont
+/importer:FontDescriptionImporter
+/processor:FontDescriptionProcessor
+/processorParam:PremultiplyAlpha=True
+/processorParam:TextureFormat=Compressed
+/processorParam:Version=3.8.5.1
+/build:BrunoAceSC.spritefont
+
 #begin cursor.png
 /importer:TextureImporter
 /processor:TextureProcessor
@@ -38,6 +54,38 @@
 /processorParam:TextureFormat=Color
 /processorParam:Version=3.8.5.1
 /build:cursor2.png
+
+#begin DotGothic16-Regular.ttf
+/importer:FontImporter
+/processor:FontDescriptionProcessor
+/processorParam:PremultiplyAlpha=True
+/processorParam:TextureFormat=Compressed
+/processorParam:Version=3.8.5.1
+/build:DotGothic16-Regular.ttf
+
+#begin ShareTechMono-Regular.ttf
+/importer:FontImporter
+/processor:FontDescriptionProcessor
+/processorParam:PremultiplyAlpha=True
+/processorParam:TextureFormat=Compressed
+/processorParam:Version=3.8.5.1
+/build:ShareTechMono-Regular.ttf
+
+#begin TradeWinds-Regular.ttf
+/importer:FontImporter
+/processor:FontDescriptionProcessor
+/processorParam:PremultiplyAlpha=True
+/processorParam:TextureFormat=Compressed
+/processorParam:Version=3.8.5.1
+/build:TradeWinds-Regular.ttf
+
+#begin TradeWinds.spritefont
+/importer:FontDescriptionImporter
+/processor:FontDescriptionProcessor
+/processorParam:PremultiplyAlpha=True
+/processorParam:TextureFormat=Compressed
+/processorParam:Version=3.8.5.1
+/build:TradeWinds.spritefont
 
 #begin Ubuntu_Paragraph.spritefont
 /importer:FontDescriptionImporter

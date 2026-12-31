@@ -8,6 +8,7 @@ namespace SpaceMercsVibed
     {
 
         public CompanyRecord Company { get; set; } = new CompanyRecord();
+        public Starfield Stars { get; } = new Starfield();
         private GraphicsDeviceManager _graphics;
         private SpriteBatch _spriteBatch;
         private SpriteFont[] _fonts;
@@ -30,7 +31,7 @@ namespace SpaceMercsVibed
 
             Content.RootDirectory = "Content";
             IsMouseVisible = true;
-            Window.Title = "Space Mercs";
+            Window.Title = "Silver Strand Rogues";
         }
         public void ResetGameState()
         {
@@ -39,6 +40,12 @@ namespace SpaceMercsVibed
         protected override void Initialize()
         {
             base.Initialize();
+        }
+
+        protected override void UnloadContent()
+        {
+            Stars.Dispose();
+            base.UnloadContent();
         }
 
         protected override void LoadContent()

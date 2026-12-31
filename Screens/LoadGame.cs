@@ -16,6 +16,7 @@ namespace SpaceMercsVibed
         readonly SpriteFont[] _fonts;
         readonly IScreen _returnTo;
         readonly bool _confirmLoss;
+        readonly bool _fromMainMenu;
 
         List<SaveEntry> _files = new();
         int _selected = -1;
@@ -42,6 +43,7 @@ namespace SpaceMercsVibed
         {
             _game = game;
             _fonts = fonts;
+            _fromMainMenu = returnTo == null;
             _returnTo = returnTo ?? new MainMenuScreen(game, fonts);
             _confirmLoss = confirmLoss;
         }
@@ -50,6 +52,8 @@ namespace SpaceMercsVibed
         {
             _previousKeyboard = Keyboard.GetState();
             _previousMouse = Mouse.GetState();
+            if (_fromMainMenu)
+                _game.Stars.Load(_game.GraphicsDevice);
             _pixel?.Dispose();
             _pixel = new Texture2D(_game.GraphicsDevice, 1, 1);
             _pixel.SetData(new[] { Color.White });
@@ -70,6 +74,8 @@ namespace SpaceMercsVibed
 
         public void Update(GameTime gameTime)
         {
+            if (_fromMainMenu)
+                _game.Stars.Update(gameTime);
             KeyboardState kb = Keyboard.GetState();
             MouseState mouse = Mouse.GetState();
             Layout();
@@ -417,6 +423,8 @@ namespace SpaceMercsVibed
 
         public void Draw(SpriteBatch spriteBatch)
         {
+            if (_fromMainMenu)
+                _game.Stars.Draw(spriteBatch);
             Layout();
             Fill(spriteBatch, _panel, new Color(8, 10, 16));
             DrawRect(spriteBatch, _panel, new Color(96, 108, 124));

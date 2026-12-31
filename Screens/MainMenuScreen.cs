@@ -32,6 +32,7 @@ namespace SpaceMercsVibed
         private int _hoveredIndex = -1;
         private KeyboardState _previousKeyboard;
         private MouseState _previousMouse;
+        private SpriteFont _titleFont;
 
         public MainMenuScreen(SpaceMercsGame game, SpriteFont[] fonts)
         {
@@ -43,12 +44,15 @@ namespace SpaceMercsVibed
         {
             _previousKeyboard = Keyboard.GetState();
             _previousMouse = Mouse.GetState();
+            _game.Stars.Load(_game.GraphicsDevice);
+            _titleFont = _game.Content.Load<SpriteFont>("BrunoAceSC");
         }
 
         public void Unload() { }
 
         public void Update(GameTime gameTime)
         {
+            _game.Stars.Update(gameTime);
             var keyboard = Keyboard.GetState();
             var mouse = Mouse.GetState();
             LayoutButtons();
@@ -187,13 +191,10 @@ namespace SpaceMercsVibed
 
         public void Draw(SpriteBatch spriteBatch)
         {
+            _game.Stars.Draw(spriteBatch);
             LayoutButtons();
 
-            string title = "MAIN MENU";
-            Vector2 titleSize = _fonts[0].MeasureString(title);
-            spriteBatch.DrawString(_fonts[0], title,
-                new Vector2((_game.GraphicsDevice.Viewport.Width - titleSize.X) / 2, 80),
-                Color.White);
+            DrawGameTitle(spriteBatch, _titleFont, 200f);
 
             for (int i = 0; i < _options.Length; i++)
             {
@@ -210,6 +211,24 @@ namespace SpaceMercsVibed
 
             spriteBatch.DrawString(_fonts[1], "Arrow Keys / WASD to navigate  |  Enter to select",
                 new Vector2(40, _game.GraphicsDevice.Viewport.Height - 40), Color.DarkGray);
+        }
+
+        public static void DrawGameTitle(SpriteBatch spriteBatch, SpriteFont font, float aboveY)
+        {
+            if (spriteBatch == null || font == null)
+                return;
+            const string silver = "Silver Strand ";
+            const string rogues = "Rogues";
+            Vector2 silverSize = font.MeasureString(silver);
+            Vector2 roguesSize = font.MeasureString(rogues);
+            float width = spriteBatch.GraphicsDevice.Viewport.Width;
+            float blockH = Math.Max(silverSize.Y, roguesSize.Y);
+            float x = (width - silverSize.X - roguesSize.X) / 2f;
+            float y = (aboveY - blockH) / 2f;
+            if (y < 12f)
+                y = 12f;
+            spriteBatch.DrawString(font, silver, new Vector2(x, y), new Color(196, 198, 204));
+            spriteBatch.DrawString(font, rogues, new Vector2(x + silverSize.X, y), new Color(166, 84, 42));
         }
 
     }

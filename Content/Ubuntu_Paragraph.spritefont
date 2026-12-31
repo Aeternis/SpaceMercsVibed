@@ -14,7 +14,7 @@ with.
     Since we placed the TTF file in the same folder as this .spritefont,
     we reference it with the full filename (including .ttf).
     -->
-    <FontName>Ubuntu-Regular.ttf</FontName>
+    <FontName>ShareTechMono-Regular.ttf</FontName>
 
     <!-- Size of the font in points. -->
     <Size>14</Size>

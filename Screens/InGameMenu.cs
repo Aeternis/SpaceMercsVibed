@@ -16,6 +16,7 @@ namespace SpaceMercsVibed
         private int _hovered = -1;
         private KeyboardState _prevKeyboard;
         private MouseState _prevMouse;
+        private SpriteFont _titleFont;
         private IScreen _returnScreen;
         private Texture2D _pixel;
 
@@ -63,6 +64,7 @@ namespace SpaceMercsVibed
         {
             _prevKeyboard = Keyboard.GetState();
             _prevMouse = Mouse.GetState();
+            _titleFont = _game.Content.Load<SpriteFont>("BrunoAceSC");
             _pixel?.Dispose();
             _pixel = new Texture2D(_game.GraphicsDevice, 1, 1);
             _pixel.SetData(new[] { Color.White });
@@ -432,7 +434,7 @@ namespace SpaceMercsVibed
         public void Draw(SpriteBatch spriteBatch)
         {
             LayoutButtons();
-            spriteBatch.DrawString(_fonts[0], "GAME MENU", new Vector2(100, 80), Color.White);
+            MainMenuScreen.DrawGameTitle(spriteBatch, _titleFont, 160f);
 
             for (int i = 0; i < _options.Length; i++)
             {

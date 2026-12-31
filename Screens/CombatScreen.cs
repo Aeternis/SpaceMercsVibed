@@ -67,6 +67,7 @@ namespace SpaceMercsVibed
             _prevMouse = Mouse.GetState();
             _dragArmed = false;
             _dragging = false;
+            _game.Stars.Load(_game.GraphicsDevice);
             EnsureTextures();
 
             if (_deployed)
@@ -109,6 +110,8 @@ namespace SpaceMercsVibed
 
             if (_resultsReady)
             {
+                if (!_paused)
+                    _game.Stars.Update(gameTime);
                 Viewport resultsView = _game.GraphicsDevice.Viewport;
                 UpdateActionLog(mouse, resultsView);
                 bool onLog = ActionLogBlocks(mouse.Position, resultsView);
@@ -147,6 +150,8 @@ namespace SpaceMercsVibed
                 _paused = !_paused;
             if (!_game.IsActive)
                 _paused = true;
+            if (!_paused)
+                _game.Stars.Update(gameTime);
 
             bool menuClicked = mouse.LeftButton == ButtonState.Pressed
                 && _prevMouse.LeftButton == ButtonState.Released
@@ -224,6 +229,7 @@ namespace SpaceMercsVibed
 
         public void Draw(SpriteBatch spriteBatch)
         {
+            _game.Stars.Draw(spriteBatch);
             if (_pixel == null || _chevron == null || _ring == null || _shieldOutline == null)
                 return;
 
