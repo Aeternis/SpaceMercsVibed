@@ -245,12 +245,20 @@ namespace SpaceMercsVibed
             {
                 this.CardPool = new CardPool(this.CardNames);
             }
-            int fudged_duration = Duration + g.RollDie(4)-2;
+            int duration = Duration;
+            string closingCard = null;
+            if (string.Equals(Name, "Intercept Hostiles", StringComparison.OrdinalIgnoreCase))
+            {
+                // About half the length of a patrol or guard contract, in days and in cards.
+                duration = Math.Max(1, Duration / 2);
+                closingCard = "Intercept";
+            }
+            int fudged_duration = duration + g.RollDie(4)-2;
             fudged_duration = (fudged_duration < 1)?1:fudged_duration;
             int fudged_pay = BasePay + ((BasePay / 100) * (g.RollDie(30)-15));
             int fudged_difficulty = Difficulty + c.DifficultyVariance();
             int cards = g.RollNDice(fudged_duration, 4);
-            return new Mission(Name, Description, fudged_duration, cards, fudged_pay, BasePay, fudged_difficulty, MaxShips, c.CurrentDay, c.CurrentDay+PostDuration, CardPool, g);
+            return new Mission(Name, Description, fudged_duration, cards, fudged_pay, BasePay, fudged_difficulty, MaxShips, c.CurrentDay, c.CurrentDay+PostDuration, CardPool, g, closingCard);
         }
     }
     public class RewardCollection
@@ -344,6 +352,9 @@ namespace SpaceMercsVibed
         public int DayPosted = 0;
         public int DayExpires = 0;
         public int NumCards = 0;
+        public int CombatCount = 0;
+        public int ReportedCombatMin = 0;
+        public int ReportedCombatMax = 0;
         public RewardCollection Reward = new();
         public List<MissionCard> CardDeck;
 
@@ -353,7 +364,7 @@ namespace SpaceMercsVibed
             Reward ??= new RewardCollection();
         }
 
-        public Mission(string name, string description, int days, int cards, int pay, int basePay, int difficulty, int maxships, int dayposted, int dayexpires, CardPool pool, Generator g)
+        public Mission(string name, string description, int days, int cards, int pay, int basePay, int difficulty, int maxships, int dayposted, int dayexpires, CardPool pool, Generator g, string closingCard = null)
         {
             Name = name;
             Duration = days;
@@ -374,7 +385,10 @@ namespace SpaceMercsVibed
                 cardsAdvanceDays[index] = true;
             }
             
-            for(int i=0; i<NumCards; ++i)
+            int drawCount = NumCards;
+            if (!string.IsNullOrEmpty(closingCard) && drawCount > 0)
+                drawCount = NumCards - 1;
+            for(int i=0; i<drawCount; ++i)
             {
                 MissionCard newCard = pool.Draw(g);
                 if(cardsAdvanceDays[i])
@@ -383,6 +397,98 @@ namespace SpaceMercsVibed
                 }
                 CardDeck.Add(newCard);
             }
+            if (!string.IsNullOrEmpty(closingCard) && NumCards > 0)
+            {
+                MissionCard closing = InstantiateCard(closingCard);
+                if (cardsAdvanceDays[NumCards - 1])
+                    closing.AdvancesDay = true;
+                CardDeck.Add(closing);
+            }
+            RecordCombats(g);
+        }
+
+        static MissionCard InstantiateCard(string name)
+        {
+            if (CardTemplate.AllCardTemplates == null
+                || !CardTemplate.AllCardTemplates.TryGetValue(name, out CardTemplate template)
+                || template == null)
+                throw new ArgumentException("Invalid card name: " + name);
+            return new MissionCard(template.Name, template.Title, template.Text, template.CardChoices);
+        }
+
+        public void RecordCombats(Generator g)
+        {
+            CombatCount = CountCombatCards(CardDeck);
+            int drop = 0;
+            if (g != null && g.seed != null)
+                drop = g.seed.Next() % 4;
+            int low = CombatCount - drop;
+            if (low < 0)
+                low = 0;
+            if (IsInterceptHostiles() && low < 1)
+                low = 1;
+
+            int high = CombatCount;
+            int span = CombatCount + 1;
+            if (g != null && g.seed != null && span > 0)
+                high = CombatCount + (g.seed.Next() % span);
+            if (high < 1)
+                high = 1;
+
+            ReportedCombatMin = low;
+            ReportedCombatMax = high;
+        }
+
+        public string CombatEstimate()
+        {
+            if (ReportedCombatMin == CombatCount && ReportedCombatMax == CombatCount)
+                return CombatCount + " combats";
+            return ReportedCombatMin + "-" + ReportedCombatMax + " Combats";
+        }
+
+        public bool IsInterceptHostiles()
+        {
+            return string.Equals(Name, "Intercept Hostiles", StringComparison.OrdinalIgnoreCase);
+        }
+
+        public static int CountCombatCards(List<MissionCard> deck)
+        {
+            int count = 0;
+            if (deck == null)
+                return 0;
+            for (int i = 0; i < deck.Count; i++)
+            {
+                if (CardOffersCombat(deck[i]))
+                    count++;
+            }
+            return count;
+        }
+
+        public static bool IsCombatEffect(string key)
+        {
+            if (string.IsNullOrWhiteSpace(key))
+                return false;
+            if (string.Equals(key, "Combat", StringComparison.Ordinal))
+                return true;
+            return key.StartsWith("Combat ", StringComparison.Ordinal);
+        }
+
+        public static bool CardOffersCombat(MissionCard card)
+        {
+            if (card?.Choices == null)
+                return false;
+            for (int i = 0; i < card.Choices.Count; i++)
+            {
+                CardChoice choice = card.Choices[i];
+                if (choice?.SideEffects == null)
+                    continue;
+                for (int s = 0; s < choice.SideEffects.Count; s++)
+                {
+                    if (IsCombatEffect(choice.SideEffects[s]))
+                        return true;
+                }
+            }
+            return false;
         }
 
         public void Fail()

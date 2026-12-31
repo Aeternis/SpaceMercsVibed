@@ -4,7 +4,7 @@
   HullTypeStr: Scout
   Rarity: 10
   TotalArmor: 4
-  TotalStructure: 12
+  TotalStructure: 16
   CpuMod: 0
   EngMod: 1
   WepMod: 4
@@ -34,7 +34,7 @@
   HullTypeStr: Scout
   Rarity: 3
   TotalArmor: 8
-  TotalStructure: 12
+  TotalStructure: 16
   CpuMod: 0
   EngMod: 1
   WepMod: 4

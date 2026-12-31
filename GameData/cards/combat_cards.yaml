@@ -7,3 +7,23 @@
       ResolutionText: ""
       SideEffects: 
         - Combat
+
+- Name: Intercept
+  Title: Intercept Hostiles
+  Text: Your pilots report the mission objective dead ahead. You order them into combat formation and bring up tactical command.
+  AdvancesDay: false
+  CardChoices:
+    - Text: Fight!
+      ResolutionText: ""
+      SideEffects:
+        - Combat Intercept
+
+- Name: Repel
+  Title: Repel Attack
+  Text: Your pilots report incoming hostiles on an intercept course with your employer's asset. You bring up the tactical command station.
+  AdvancesDay: false
+  CardChoices:
+    - Text: Fight!
+      ResolutionText: ""
+      SideEffects:
+        - Combat Defend

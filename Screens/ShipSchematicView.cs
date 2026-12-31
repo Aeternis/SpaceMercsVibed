@@ -94,6 +94,28 @@ namespace SpaceMercsVibed
             _tipSeconds = 0f;
         }
 
+        // Short labels for the half-size schematic. Full-size hangar, Datasphere, and refit keep the stored name.
+        public static string CompactComponentName(string name)
+        {
+            if (string.IsNullOrEmpty(name))
+                return "Component";
+            if (name.Equals("Port Wing", StringComparison.OrdinalIgnoreCase))
+                return "P WING";
+            if (name.Equals("Starboard Wing", StringComparison.OrdinalIgnoreCase))
+                return "S WING";
+            if (name.Equals("Forward Hull", StringComparison.OrdinalIgnoreCase) || name.Equals("Front Hull", StringComparison.OrdinalIgnoreCase))
+                return "F HULL";
+            if (name.Equals("Center Hull", StringComparison.OrdinalIgnoreCase))
+                return "C HULL";
+            if (name.Equals("Aft Hull", StringComparison.OrdinalIgnoreCase))
+                return "A HULL";
+            if (name.Equals("Port Bow", StringComparison.OrdinalIgnoreCase))
+                return "P BOW";
+            if (name.Equals("Starboard Bow", StringComparison.OrdinalIgnoreCase))
+                return "S BOW";
+            return name;
+        }
+
         // Usual hangar chevron, after name, identifier, and the power pools line.
         public static int HangarChevronSide(int screenWidth, int screenHeight)
         {
@@ -469,7 +491,9 @@ namespace SpaceMercsVibed
             int gridH = rows < 1 ? 0 : rows * box + (rows - 1) * gap;
             float gridTop = anchor.Y - gridH / 2f;
 
-            string name = string.IsNullOrEmpty(part.Name) ? "Component" : part.Name;
+            string name = keepLabelSize
+                ? CompactComponentName(part.Name)
+                : (string.IsNullOrEmpty(part.Name) ? "Component" : part.Name);
             bool wrecked = part.Destroyed || (part.MaxStructure > 0 && part.Structure <= 0);
             Color nameColor = wrecked ? Color.OrangeRed : Color.White;
             float nameTop = gridTop - 3f;

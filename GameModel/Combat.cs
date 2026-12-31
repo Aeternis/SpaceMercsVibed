@@ -6,10 +6,16 @@ using SpaceMercsVibed;
 
 public class CombatEncounter
 {
+    public const int DEPLOY_MEETING = 0;
+    public const int DEPLOY_DEFEND = 1;
+    public const int DEPLOY_INTERCEPT = 2;
+
     public List<NpcUnit> AllNpcs = new();
     public List<PlayerUnit> squadron = new();
-    public CombatEncounter(int difficulty, List<PlayerUnit> playerUnits, List<Ship> hostiles, List<Ship> allies, Random random = null, CompanyRecord company = null)
+    public int Deployment = DEPLOY_MEETING;
+    public CombatEncounter(int difficulty, List<PlayerUnit> playerUnits, List<Ship> hostiles, List<Ship> allies, Random random = null, CompanyRecord company = null, int deployment = DEPLOY_MEETING)
     {
+        Deployment = deployment;
         foreach(PlayerUnit u in playerUnits)
         {
             squadron.Add(u);

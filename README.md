@@ -33,11 +33,13 @@ Each ship can be inspected, repaired, refitted, or scrapped. Ships with four or 
 
 ## Missions
 
-The mission board lists open contracts. Accepting one deploys up to six flight-capable ships, each with a pilot. Operations then walks that contract as a deck of cards. A choice can change the company or start a fight. A card that advances the day does so after its result is dismissed. Finishing the deck pays the contract and grants rewards already earned: credits, weapons, modules, pilots, and ships. A lost fight pays no contract fee and charges a failure fee of 10% of the base pay. Card rewards are still collected.
+The mission board lists open contracts. Beside each contract's difficulty it shows an estimate of the fights aboard, such as "1-3 Combats" or "2 combats" when the estimate lands on the real count. Accepting one deploys up to six flight-capable ships, each with a pilot. Operations then walks that contract as a deck of cards. A choice can change the company or start a fight. A card that advances the day does so after its result is dismissed. Finishing the deck pays the contract and grants rewards already earned: credits, weapons, modules, pilots, and ships. A lost fight pays no contract fee and charges a failure fee of 10% of the base pay. Card rewards are still collected.
+
+Standard Patrol draws a mixed deck. Intercept Hostiles runs about half as long, can include ordinary fights, and always ends on a single intercept. Guard Asset uses repel fights instead.
 
 ## Combat
 
-Fights are real-time and can be paused with Space. Left-click selects a ship, a drag selects the player squadron, right-click moves, and right-click on a hostile orders an intercept. Losing window focus pauses the fight. Armor is lost before structure. Critical hits damage weapons and modules. Losing an essential system disables the ship or forces a withdrawal. Disabled enemy hulls can be bought as salvage from the battle results. Hovering a wreck shows a compact schematic. The same starfield sits behind the fight and holds still while the fight is paused.
+Fights are real-time and can be paused with Space. A meeting starts with the squadron on the left and the hostiles in the far corner. A defense puts the squadron in a circle at the center and the hostiles around the edge. An intercept puts each side in a small group near an edge of the screen. Left-click selects a ship, a drag selects the player squadron, right-click moves, and right-click on a hostile orders an intercept. Losing window focus pauses the fight. Armor is lost before structure. Critical hits damage weapons and modules. Losing an essential system disables the ship or forces a withdrawal. Disabled enemy hulls can be bought as salvage from the battle results. Hovering a wreck shows a compact schematic. The same starfield sits behind the fight and holds still while the fight is paused.
 
 ## Pilots
 

@@ -4,7 +4,7 @@
   HullTypeStr: Yacht
   Rarity: 10
   TotalArmor: 24
-  TotalStructure: 24
+  TotalStructure: 36
   CpuMod: 2
   EngMod: 2
   WepMod: 2
@@ -34,7 +34,7 @@
   HullTypeStr: Yacht
   Rarity: 3
   TotalArmor: 24
-  TotalStructure: 30
+  TotalStructure: 42
   CpuMod: 2
   EngMod: 2
   WepMod: 2

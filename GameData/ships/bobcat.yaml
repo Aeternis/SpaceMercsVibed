@@ -4,7 +4,7 @@
   HullTypeStr: Explorer
   Rarity: 10
   TotalArmor: 10
-  TotalStructure: 15
+  TotalStructure: 25
   CpuMod: 5
   EngMod: 0
   WepMod: 0
@@ -36,7 +36,7 @@
   HullTypeStr: Explorer
   Rarity: 3
   TotalArmor: 15
-  TotalStructure: 15
+  TotalStructure: 25
   CpuMod: 5
   EngMod: 0
   WepMod: 0

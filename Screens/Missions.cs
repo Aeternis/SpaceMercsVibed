@@ -198,7 +198,7 @@ namespace SpaceMercsVibed
                     var m = missions[i];
                     spriteBatch.DrawString(_fonts[1], prefix + m.Name, new Vector2(leftX, listY + i * 48), color);
 
-                    string sub = $"    Diff {m.Difficulty}  |  {m.Duration} days  |  Pay {m.Pay}";
+                    string sub = $"    Diff {m.Difficulty}  |  {m.CombatEstimate()}  |  {m.Duration} days  |  Pay {m.Pay}";
                     Color subColor = (hovered || listFocused) ? Color.Yellow : selected ? Color.Gray : Color.DarkGray;
                     spriteBatch.DrawString(_fonts[1], sub, new Vector2(leftX, listY + i * 48 + 22),
                         subColor, 0f, Vector2.Zero, 0.8f, SpriteEffects.None, 0f);
@@ -219,7 +219,7 @@ namespace SpaceMercsVibed
                 detailY += 80;
                 spriteBatch.DrawString(_fonts[1], $"Pay: {m.Pay}", new Vector2(rightX, detailY), Color.LightGreen);
                 detailY += 32;
-                spriteBatch.DrawString(_fonts[1], $"Difficulty: {m.Difficulty}", new Vector2(rightX, detailY), Color.Orange);
+                spriteBatch.DrawString(_fonts[1], $"Difficulty: {m.Difficulty}    {m.CombatEstimate()}", new Vector2(rightX, detailY), Color.Orange);
                 detailY += 32;
                 spriteBatch.DrawString(_fonts[1], $"Duration: {m.Duration} days", new Vector2(rightX, detailY), Color.LightBlue);
                 detailY += 32;

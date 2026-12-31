@@ -325,23 +325,174 @@ namespace SpaceMercsVibed
                     enemies.Add(npc);
             }
 
-            PlaceOpposition(enemies, viewport, center);
             PlaceLine(neutrals, new Vector2(420, 100), new Vector2(viewport.Width - 220, 100), center);
 
+            if (encounter.Deployment == CombatEncounter.DEPLOY_DEFEND)
+                PlaceDefend(enemies, encounter.squadron, viewport, center);
+            else if (encounter.Deployment == CombatEncounter.DEPLOY_INTERCEPT)
+                PlaceIntercept(enemies, encounter.squadron, viewport);
+            else
+            {
+                PlaceOpposition(enemies, viewport, center);
+                PlacePlayerGrid(encounter.squadron, center);
+            }
+
             int playerCount = encounter.squadron.Count;
-            for (int i = 0; i < playerCount; i++)
+            float allyY = 120 + ((playerCount + 2) / 3) * 48 + 36;
+            PlaceLine(allies, new Vector2(88, allyY), new Vector2(88, allyY + Math.Max(0, allies.Count - 1) * 48), center);
+        }
+
+        void PlacePlayerGrid(List<PlayerUnit> squadron, Vector2 center)
+        {
+            if (squadron == null)
+                return;
+            for (int i = 0; i < squadron.Count; i++)
             {
                 int column = i % 3;
                 int row = i / 3;
                 Vector2 position = new Vector2(88 + column * 48, 120 + row * 48);
-                Pilot pilot = encounter.squadron[i].Pilot;
-                if (pilot != null)
-                    _squadPilots.Add(pilot);
-                AddUnit(Combatant.FromPlayer(encounter.squadron[i], position, HeadingToward(position, center)));
+                AddPlayer(squadron[i], position, HeadingToward(position, center));
             }
+        }
 
-            float allyY = 120 + ((playerCount + 2) / 3) * 48 + 36;
-            PlaceLine(allies, new Vector2(88, allyY), new Vector2(88, allyY + Math.Max(0, allies.Count - 1) * 48), center);
+        void PlaceDefend(List<NpcUnit> enemies, List<PlayerUnit> squadron, Viewport viewport, Vector2 center)
+        {
+            Random random = CompanyRandom();
+            float radius = viewport.Height / 6f;
+            if (squadron != null)
+            {
+                for (int i = 0; i < squadron.Count; i++)
+                {
+                    Vector2 position = RandomInCircle(random, center, radius);
+                    float heading = UnitRandom(random) * MathF.PI * 2f;
+                    AddPlayer(squadron[i], position, heading);
+                }
+            }
+            for (int i = 0; i < enemies.Count; i++)
+            {
+                Vector2 position = RandomInMargin(random, viewport, 150f, 32f);
+                AddUnit(Combatant.FromNpc(enemies[i], position, HeadingToward(position, center)));
+            }
+        }
+
+        void PlaceIntercept(List<NpcUnit> enemies, List<PlayerUnit> squadron, Viewport viewport)
+        {
+            Random random = CompanyRandom();
+            float radius = viewport.Height / 10f;
+            Vector2 enemyCenter = RandomEdgeAnchor(random, viewport, radius);
+            Vector2 playerCenter = PlayerEdgeAnchor(random, viewport, radius, enemyCenter);
+            float enemyHeading = UnitRandom(random) * MathF.PI * 2f;
+            for (int i = 0; i < enemies.Count; i++)
+            {
+                Vector2 position = RandomInCircle(random, enemyCenter, radius);
+                AddUnit(Combatant.FromNpc(enemies[i], position, enemyHeading));
+            }
+            if (squadron == null)
+                return;
+            for (int i = 0; i < squadron.Count; i++)
+            {
+                Vector2 position = RandomInCircle(random, playerCenter, radius);
+                AddPlayer(squadron[i], position, HeadingToward(position, enemyCenter));
+            }
+        }
+
+        void AddPlayer(PlayerUnit unit, Vector2 position, float heading)
+        {
+            if (unit?.Pilot != null)
+                _squadPilots.Add(unit.Pilot);
+            AddUnit(Combatant.FromPlayer(unit, position, heading));
+        }
+
+        Random CompanyRandom()
+        {
+            if (_game.Company == null || _game.Company.Generator == null)
+                return null;
+            return _game.Company.Generator.seed;
+        }
+
+        static float UnitRandom(Random random)
+        {
+            return random != null ? (float)random.NextDouble() : 0.5f;
+        }
+
+        static Vector2 RandomInCircle(Random random, Vector2 center, float radius)
+        {
+            float angle = UnitRandom(random) * MathF.PI * 2f;
+            float dist = radius * MathF.Sqrt(UnitRandom(random));
+            return center + new Vector2(MathF.Cos(angle) * dist, MathF.Sin(angle) * dist);
+        }
+
+        static Vector2 RandomInMargin(Random random, Viewport viewport, float band, float inset)
+        {
+            float width = viewport.Width;
+            float height = viewport.Height;
+            float minX = inset;
+            float maxX = MathF.Max(inset, width - inset);
+            float minY = inset;
+            float maxY = MathF.Max(inset, height - inset);
+            for (int n = 0; n < 48; n++)
+            {
+                float x = minX + UnitRandom(random) * (maxX - minX);
+                float y = minY + UnitRandom(random) * (maxY - minY);
+                float fromEdge = MathF.Min(MathF.Min(x, width - x), MathF.Min(y, height - y));
+                if (fromEdge <= band)
+                    return new Vector2(x, y);
+            }
+            return new Vector2(maxX, height * 0.5f);
+        }
+
+        static float EdgeAnchorMargin(Viewport viewport, float radius)
+        {
+            float margin = radius + 32f;
+            float limit = MathF.Min(viewport.Width, viewport.Height) * 0.5f;
+            if (margin > limit)
+                margin = limit;
+            return margin;
+        }
+
+        static Vector2 RandomEdgeAnchor(Random random, Viewport viewport, float radius)
+        {
+            float margin = EdgeAnchorMargin(viewport, radius);
+            float width = viewport.Width;
+            float height = viewport.Height;
+            int edge = random != null ? random.Next() % 4 : 0;
+            float alongX = margin + UnitRandom(random) * MathF.Max(0f, width - margin * 2f);
+            float alongY = margin + UnitRandom(random) * MathF.Max(0f, height - margin * 2f);
+            switch (edge)
+            {
+                case 0: return new Vector2(alongX, margin);
+                case 1: return new Vector2(alongX, height - margin);
+                case 2: return new Vector2(margin, alongY);
+                default: return new Vector2(width - margin, alongY);
+            }
+        }
+
+        static Vector2 PlayerEdgeAnchor(Random random, Viewport viewport, float radius, Vector2 enemyCenter)
+        {
+            float minDist = viewport.Width / 3f;
+            for (int n = 0; n < 32; n++)
+            {
+                Vector2 player = RandomEdgeAnchor(random, viewport, radius);
+                if (Vector2.Distance(player, enemyCenter) >= minDist)
+                    return player;
+            }
+            return OppositeEdgeAnchor(enemyCenter, viewport, radius);
+        }
+
+        static Vector2 OppositeEdgeAnchor(Vector2 enemy, Viewport viewport, float radius)
+        {
+            float margin = EdgeAnchorMargin(viewport, radius);
+            float left = enemy.X;
+            float right = viewport.Width - enemy.X;
+            float top = enemy.Y;
+            float bottom = viewport.Height - enemy.Y;
+            if (top <= left && top <= right && top <= bottom)
+                return new Vector2(Math.Clamp(enemy.X, margin, viewport.Width - margin), viewport.Height - margin);
+            if (bottom <= left && bottom <= right)
+                return new Vector2(Math.Clamp(enemy.X, margin, viewport.Width - margin), margin);
+            if (left <= right)
+                return new Vector2(viewport.Width - margin, Math.Clamp(enemy.Y, margin, viewport.Height - margin));
+            return new Vector2(margin, Math.Clamp(enemy.Y, margin, viewport.Height - margin));
         }
 
         void PlaceOpposition(List<NpcUnit> enemies, Viewport viewport, Vector2 center)
@@ -1367,7 +1518,7 @@ namespace SpaceMercsVibed
                     ShipComponent part = unit.Vessel.components[i];
                     if (part == null || string.IsNullOrEmpty(part.Name))
                         continue;
-                    float width = _fonts[1].MeasureString(part.Name).X;
+                    float width = _fonts[1].MeasureString(ShipSchematicView.CompactComponentName(part.Name)).X;
                     if (width > textW)
                         textW = width;
                 }

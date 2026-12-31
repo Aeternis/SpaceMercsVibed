@@ -52,6 +52,8 @@ namespace SpaceMercsVibed
             CompanyLevelEffects.Add("Gain Pilot", GainPilot);
             CompanyLevelEffects.Add("Gain Ship", GainShip);
             CompanyLevelEffects.Add("Combat", Combat);
+            CompanyLevelEffects.Add("Combat Defend", CombatDefend);
+            CompanyLevelEffects.Add("Combat Intercept", CombatIntercept);
 
             CombatantLevelEffects.Add("Weak Ion", WeakIonPulse);
             CombatantLevelEffects.Add("Standard Ion", StandardIonPulse);
@@ -305,6 +307,18 @@ namespace SpaceMercsVibed
 
         private static void Combat(CompanyRecord c)
         {
+            BeginCombat(c, CombatEncounter.DEPLOY_MEETING);
+        }
+        private static void CombatDefend(CompanyRecord c)
+        {
+            BeginCombat(c, CombatEncounter.DEPLOY_DEFEND);
+        }
+        private static void CombatIntercept(CompanyRecord c)
+        {
+            BeginCombat(c, CombatEncounter.DEPLOY_INTERCEPT);
+        }
+        private static void BeginCombat(CompanyRecord c, int deployment)
+        {
             List<Ship> hostiles = new();
             List<Ship> allies = new();
             List<PlayerUnit> playerUnits = new();
@@ -336,7 +350,7 @@ namespace SpaceMercsVibed
                 playerUnits.Add(new PlayerUnit(c.DeployedShips[i], c.DeployedPilots[i]));
             }
             
-            c.ActiveEncounter = new CombatEncounter(c.ActiveMission.Difficulty, playerUnits, hostiles, allies, Seed, c);
+            c.ActiveEncounter = new CombatEncounter(c.ActiveMission.Difficulty, playerUnits, hostiles, allies, Seed, c, deployment);
         }
 
         // Below difficulty 3, each hostile has a 40% - 10% per difficulty point chance

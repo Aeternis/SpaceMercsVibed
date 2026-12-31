@@ -384,7 +384,7 @@ namespace SpaceMercsVibed
             {
                 for (int i = 0; i < state.Missions.Count; i++)
                 {
-                    Mission mission = RestoreMission(state.Missions[i]);
+                    Mission mission = RestoreMission(state.Missions[i], generator);
                     if (mission != null)
                         company.Missions.Add(mission);
                 }
@@ -745,6 +745,9 @@ namespace SpaceMercsVibed
             dto.DayPosted = mission.DayPosted;
             dto.DayExpires = mission.DayExpires;
             dto.NumCards = mission.NumCards;
+            dto.CombatCount = mission.CombatCount;
+            dto.ReportedCombatMin = mission.ReportedCombatMin;
+            dto.ReportedCombatMax = mission.ReportedCombatMax;
             if (mission.Reward != null)
             {
                 dto.Rewarded = mission.Reward.rewarded;
@@ -790,7 +793,7 @@ namespace SpaceMercsVibed
             return dto;
         }
 
-        static Mission RestoreMission(MissionDto dto)
+        static Mission RestoreMission(MissionDto dto, Generator generator)
         {
             if (dto == null)
                 return null;
@@ -807,7 +810,10 @@ namespace SpaceMercsVibed
                 MaxShips = dto.MaxShips,
                 DayPosted = dto.DayPosted,
                 DayExpires = dto.DayExpires,
-                NumCards = dto.NumCards
+                NumCards = dto.NumCards,
+                CombatCount = dto.CombatCount ?? 0,
+                ReportedCombatMin = dto.ReportedCombatMin ?? 0,
+                ReportedCombatMax = dto.ReportedCombatMax ?? 0
             };
             mission.Reward.rewarded = dto.Rewarded;
             mission.Reward.credits = dto.RewardCredits;
@@ -848,10 +854,13 @@ namespace SpaceMercsVibed
                 }
             }
             mission.CardDeck = new List<MissionCard>();
-            if (dto.Cards == null)
-                return mission;
-            for (int i = 0; i < dto.Cards.Count; i++)
-                mission.CardDeck.Add(RestoreCard(dto.Cards[i]));
+            if (dto.Cards != null)
+            {
+                for (int i = 0; i < dto.Cards.Count; i++)
+                    mission.CardDeck.Add(RestoreCard(dto.Cards[i]));
+            }
+            if (!dto.CombatCount.HasValue || !dto.ReportedCombatMin.HasValue || !dto.ReportedCombatMax.HasValue)
+                mission.RecordCombats(generator);
             return mission;
         }
 
@@ -1359,6 +1368,9 @@ namespace SpaceMercsVibed
             public int DayPosted { get; set; }
             public int DayExpires { get; set; }
             public int NumCards { get; set; }
+            public int? CombatCount { get; set; }
+            public int? ReportedCombatMin { get; set; }
+            public int? ReportedCombatMax { get; set; }
             public bool Rewarded { get; set; }
             public int RewardCredits { get; set; }
             public List<WeaponDto> RewardWeapons { get; set; } = new();

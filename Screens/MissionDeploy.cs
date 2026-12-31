@@ -49,6 +49,7 @@ namespace SpaceMercsVibed
         private KeyboardState _prevKeyboard;
         private MouseState _prevMouse;
         private Texture2D _pixel;
+        private readonly ShipSchematicView _schematic = new();
 
         public MissionDeployScreen(SpaceMercsGame game, SpriteFont[] fonts, Mission mission)
         {
@@ -70,6 +71,9 @@ namespace SpaceMercsVibed
             _pixel?.Dispose();
             _pixel = new Texture2D(_game.GraphicsDevice, 1, 1);
             _pixel.SetData(new[] { Color.White });
+            _schematic.Attach(_pixel, _fonts[1]);
+            _schematic.EnsureChevron(_game.GraphicsDevice);
+            _schematic.Hide();
 
             // Ships not currently deployed or sitting in the hangar for repair
             Ship repairing = _game.Company.ActiveRepair != null ? _game.Company.ActiveRepair.Ship : null;
@@ -86,6 +90,7 @@ namespace SpaceMercsVibed
 
         public void Unload()
         {
+            _schematic.DisposeChevron();
             _pixel?.Dispose();
             _pixel = null;
         }
@@ -280,14 +285,25 @@ namespace SpaceMercsVibed
             return ship.Identifier;
         }
 
+        private string ShipSlotName(Ship ship)
+        {
+            if (ship == null)
+                return "NONE";
+            if (!string.IsNullOrEmpty(ship.Identifier))
+                return ship.Identifier;
+            if (!string.IsNullOrEmpty(ship.Name))
+                return ship.Name;
+            return "NONE";
+        }
+
         private string ShipMarkedLabel(int slot)
         {
             Ship ship = SelectedShip(slot);
             if (ship == null)
                 return "NONE";
             if (!ship.IsFlightCapable() || ship.HasWearDamage())
-                return "[!] " + ShipListName(ship);
-            return ShipListName(ship);
+                return "[!] " + ShipSlotName(ship);
+            return ShipSlotName(ship);
         }
 
         private string DropdownText(int selection)
@@ -517,8 +533,6 @@ namespace SpaceMercsVibed
             string cancelText = cancelFocused ? "> Cancel <" : "  Cancel  ";
             spriteBatch.DrawString(_fonts[0], cancelText, new Vector2(420, 480), cancelColor);
 
-            DrawShipDropdown(spriteBatch);
-
             spriteBatch.DrawString(_fonts[0], "L/R Switch slot   |   U/D Cycle ship or pilot   |   Click a ship slot to list it   |   Enter Confirm   |   Esc Back",
                 new Vector2(60, 540), Color.DarkGray, 0f, Vector2.Zero, 0.75f, SpriteEffects.None, 0f);
 
@@ -530,6 +544,9 @@ namespace SpaceMercsVibed
             {
                 spriteBatch.DrawString(_fonts[0], "At least one ship + matching pilot required", new Vector2(60, 570), Color.OrangeRed, 0f, Vector2.Zero, 0.8f, SpriteEffects.None, 0f);
             }
+
+            DrawShipDropdown(spriteBatch);
+            DrawHoverPopup(spriteBatch, viewport);
         }
 
         private void DrawShipSlot(SpriteBatch spriteBatch, int slot)
@@ -539,8 +556,9 @@ namespace SpaceMercsVibed
             float x = SlotX + slot * SlotStride;
             float y = SlotStartY;
             Color color = lit ? Color.Yellow : Color.LightGray;
+            Ship ship = SelectedShip(slot);
             x = DrawScaled(spriteBatch, focused ? "[ " : "  ", x, y, color);
-            x = DrawShipName(spriteBatch, SelectedShip(slot), x, y, color);
+            x = DrawShipName(spriteBatch, ship, ShipSlotName(ship), x, y, color);
             DrawScaled(spriteBatch, focused ? " ]" : "  ", x, y, color);
         }
 
@@ -561,26 +579,195 @@ namespace SpaceMercsVibed
                 if (selection > 0 && selection <= _availableShips.Count)
                     ship = _availableShips[selection - 1];
                 Color name = i == _dropdownHover ? Color.Yellow : Color.LightGray;
-                DrawShipName(spriteBatch, ship, row.X + 4, row.Y + 1, name);
+                DrawShipName(spriteBatch, ship, ShipListName(ship), row.X + 4, row.Y + 1, name);
             }
         }
 
         // Unflyable craft get a red mark and a grey name. Worn craft get a yellow mark.
-        private float DrawShipName(SpriteBatch spriteBatch, Ship ship, float x, float y, Color nameColor)
+        private float DrawShipName(SpriteBatch spriteBatch, Ship ship, string label, float x, float y, Color nameColor)
         {
             if (ship == null)
                 return DrawScaled(spriteBatch, "NONE", x, y, nameColor);
             if (!ship.IsFlightCapable())
             {
                 x = DrawScaled(spriteBatch, "[!] ", x, y, Color.Red);
-                return DrawScaled(spriteBatch, ShipListName(ship), x, y, Color.Gray);
+                return DrawScaled(spriteBatch, label, x, y, Color.Gray);
             }
             if (ship.HasWearDamage())
             {
                 x = DrawScaled(spriteBatch, "[!] ", x, y, Color.Yellow);
-                return DrawScaled(spriteBatch, ShipListName(ship), x, y, nameColor);
+                return DrawScaled(spriteBatch, label, x, y, nameColor);
             }
-            return DrawScaled(spriteBatch, ShipListName(ship), x, y, nameColor);
+            return DrawScaled(spriteBatch, label, x, y, nameColor);
+        }
+
+        private void DrawHoverPopup(SpriteBatch spriteBatch, Viewport viewport)
+        {
+            if (_pixel == null || _openShipSlot >= 0 || !_hasHover)
+            {
+                _schematic.Hide();
+                return;
+            }
+
+            if (_hover.Kind == HitKind.Ship)
+            {
+                Ship ship = SelectedShip(_hover.Index);
+                if (ship == null || ship.components == null || ship.components.Count < 4 || ship.components.Count > 6)
+                {
+                    _schematic.Hide();
+                    return;
+                }
+                DrawShipPopup(spriteBatch, viewport, ship, ButtonBounds(HitKind.Ship, _hover.Index));
+                return;
+            }
+
+            _schematic.Hide();
+            if (_hover.Kind == HitKind.Pilot)
+            {
+                Pilot pilot = SelectedPilot(_hover.Index);
+                if (pilot != null)
+                    DrawPilotPopup(spriteBatch, viewport, pilot, ButtonBounds(HitKind.Pilot, _hover.Index));
+            }
+        }
+
+        private Rectangle ButtonBounds(HitKind kind, int index)
+        {
+            for (int i = 0; i < _buttons.Count; i++)
+            {
+                if (_buttons[i].Kind == kind && _buttons[i].Index == index)
+                    return _buttons[i].Area;
+            }
+            return Rectangle.Empty;
+        }
+
+        private void DrawShipPopup(SpriteBatch spriteBatch, Viewport viewport, Ship ship, Rectangle anchor)
+        {
+            if (_fonts == null || _fonts.Length < 2 || _fonts[1] == null)
+                return;
+
+            int side = ShipSchematicView.HangarChevronSide(viewport.Width, viewport.Height) / 2;
+            if (side < 140)
+                side = 140;
+
+            float textW = 0f;
+            for (int i = 0; i < ship.components.Count; i++)
+            {
+                ShipComponent part = ship.components[i];
+                if (part == null || string.IsNullOrEmpty(part.Name))
+                    continue;
+                float width = _fonts[1].MeasureString(ShipSchematicView.CompactComponentName(part.Name)).X;
+                if (width > textW)
+                    textW = width;
+            }
+
+            int panelW = (int)Math.Ceiling(MathF.Max(side + 48f, textW + 28f));
+            int panelH = side + 32;
+            Rectangle panel = PlacePopup(viewport, anchor, panelW, panelH);
+            spriteBatch.Draw(_pixel, panel, new Color(8, 10, 16) * 0.92f);
+            DrawRect(spriteBatch, panel, new Color(96, 108, 124));
+            float centerX = panel.X + panel.Width * 0.5f;
+            float centerY = panel.Y + panel.Height * 0.5f;
+            _schematic.Draw(spriteBatch, ship, centerX, centerY, side, true);
+        }
+
+        private void DrawPilotPopup(SpriteBatch spriteBatch, Viewport viewport, Pilot pilot, Rectangle anchor)
+        {
+            if (_fonts == null || _fonts.Length < 2 || _fonts[1] == null || pilot == null)
+                return;
+
+            pilot.Behaviors.Sort();
+            var lines = new List<(string Text, Color Color)>();
+            lines.Add(("Experience: " + pilot.Experience.ToString("N0"), Color.White));
+            for (int i = 0; i < pilot.Behaviors.Count; i++)
+            {
+                int behavior = pilot.Behaviors[i];
+                bool isDefault = behavior == pilot.DefaultBehavior;
+                string line = NpcPilot.BehaviorName(behavior);
+                if (isDefault)
+                    line += "   (default)";
+                lines.Add((line, isDefault ? Color.Yellow : Color.LightGray));
+            }
+
+            float textW = 0f;
+            float lineH = _fonts[1].MeasureString("Ay").Y;
+            for (int i = 0; i < lines.Count; i++)
+            {
+                float width = _fonts[1].MeasureString(lines[i].Text).X;
+                if (width > textW)
+                    textW = width;
+            }
+
+            int panelW = (int)Math.Ceiling(textW) + 28;
+            if (panelW < 160)
+                panelW = 160;
+            int step = (int)Math.Ceiling(lineH) + 6;
+            int panelH = 16 + lines.Count * step;
+            Rectangle panel = PlacePopup(viewport, anchor, panelW, panelH);
+            spriteBatch.Draw(_pixel, panel, new Color(8, 10, 16) * 0.92f);
+            DrawRect(spriteBatch, panel, new Color(96, 108, 124));
+            float y = panel.Y + 8;
+            for (int i = 0; i < lines.Count; i++)
+            {
+                spriteBatch.DrawString(_fonts[1], lines[i].Text, new Vector2(panel.X + 14, y), lines[i].Color);
+                y += step;
+            }
+        }
+
+        // Keep the popup off the hovered slot. Covering that slot would dismiss it.
+        private static Rectangle PlacePopup(Viewport viewport, Rectangle anchor, int panelW, int panelH)
+        {
+            const int gap = 8;
+            int y = anchor.IsEmpty ? gap : anchor.Y;
+            if (y + panelH > viewport.Height - gap)
+                y = viewport.Height - gap - panelH;
+            if (y < gap)
+                y = gap;
+
+            if (!anchor.IsEmpty)
+            {
+                int rightX = anchor.Right + gap;
+                if (rightX + panelW <= viewport.Width - gap)
+                {
+                    Rectangle right = new Rectangle(rightX, y, panelW, panelH);
+                    if (!right.Intersects(anchor))
+                        return right;
+                }
+
+                int leftX = anchor.X - gap - panelW;
+                if (leftX >= gap)
+                {
+                    Rectangle left = new Rectangle(leftX, y, panelW, panelH);
+                    if (!left.Intersects(anchor))
+                        return left;
+                }
+            }
+
+            int x = anchor.IsEmpty ? gap : anchor.X;
+            if (x + panelW > viewport.Width - gap)
+                x = viewport.Width - gap - panelW;
+            if (x < gap)
+                x = gap;
+
+            if (!anchor.IsEmpty)
+            {
+                int belowY = anchor.Bottom + gap;
+                if (belowY + panelH <= viewport.Height - gap)
+                {
+                    Rectangle below = new Rectangle(x, belowY, panelW, panelH);
+                    if (!below.Intersects(anchor))
+                        return below;
+                }
+
+                int aboveY = anchor.Y - gap - panelH;
+                if (aboveY >= gap)
+                {
+                    Rectangle above = new Rectangle(x, aboveY, panelW, panelH);
+                    if (!above.Intersects(anchor))
+                        return above;
+                }
+            }
+
+            return new Rectangle(x, y, panelW, panelH);
         }
 
         private float DrawScaled(SpriteBatch spriteBatch, string text, float x, float y, Color color)
