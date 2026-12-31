@@ -107,6 +107,8 @@ namespace SpaceMercsVibed
         {
             if (weapon == null || !CanAccept(CritSlotsOf(weapon)))
                 return false;
+            if (PartOf != null && PartOf.WeaponSize < weapon.SizeClass)
+                return false;
             if (PartOf != null && PartOf.WeaponPower < weapon.WepPowerCost())
                 return false;
             if (Weapons == null)
@@ -911,6 +913,8 @@ namespace SpaceMercsVibed
         {
             if (part != null && !part.CanAccept(ShipComponent.CritSlotsOf(weapon)))
                 return "not enough slots";
+            if (weapon != null && WeaponSize < weapon.SizeClass)
+                return "weapon size";
             if (weapon != null && WeaponPower < weapon.WepPowerCost())
                 return "power pool";
             return "cannot mount";

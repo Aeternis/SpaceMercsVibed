@@ -68,6 +68,8 @@ namespace SpaceMercsVibed
             ShipConfigurationEffects.Add("Decrease Evasion", DecreaseEvasion);
             ShipConfigurationEffects.Add("Increase Firing Arc", IncreaseFiringArc);
             ShipConfigurationEffects.Add("Decrease Firing Arc", DecreaseFiringArc);
+            ShipConfigurationEffects.Add("Increase Weapon Size", IncreaseWeaponSize);
+            ShipConfigurationEffects.Add("Decrease Weapon Size", DecreaseWeaponSize);
         }
 
         public static bool HasShipConfiguration(string name)
@@ -184,6 +186,14 @@ namespace SpaceMercsVibed
         private static void DecreaseFiringArc(Ship s)
         {
             s.PermanentFiringArcBonus--;
+        }
+        private static void IncreaseWeaponSize(Ship s)
+        {
+            s.WeaponSize++;
+        }
+        private static void DecreaseWeaponSize(Ship s)
+        {
+            s.WeaponSize--;
         }
         private static void IncreaseShielding(Ship s)
         {

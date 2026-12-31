@@ -277,6 +277,68 @@ public class Combatant
     public float RetreatTimer;
     public Combatant RetreatFrom;
     public float StickTargetTimer;
+    // Sensors or comms loss. The ship is out of the fight, still on the field, and running for the edge.
+    public const float WithdrawJinkSeconds = 3f;
+    public const float WithdrawOffscreenSeconds = 2f;
+    public bool Withdrawing { get; private set; }
+    public bool WithdrawEscaped { get; private set; }
+    public bool Surrendered { get; private set; }
+    public bool Captured { get; private set; }
+    public float WithdrawBlink { get; private set; }
+    float _withdrawJinkLeft;
+    float _withdrawCourseTimer;
+    float _withdrawDesiredHeading;
+    float _withdrawDesiredSpeed;
+    float _withdrawOffscreen;
+    Vector2 _withdrawExit;
+    bool _withdrawExitChosen;
+    bool _withdrawStarted;
+
+    public bool CanBeShot => (InFight || Withdrawing) && !WithdrawEscaped && !Surrendered;
+
+    // Stops the edge run. The first call reports the change so the screen can settle the ship once.
+    public bool Surrender()
+    {
+        if (Surrendered)
+            return false;
+        Surrendered = true;
+        WithdrawEscaped = false;
+        Speed = 0f;
+        Order = OrderKind.None;
+        AttackTarget = null;
+        Orbiting = false;
+        if (Log != null)
+        {
+            Log.Write(line =>
+            {
+                AppendName(line, this);
+                line.Yellow(" surrendered.");
+            });
+        }
+        return true;
+    }
+
+    public void MarkCaptured()
+    {
+        if (Captured || PilotDied)
+            return;
+        Captured = true;
+        if (Log == null || !PilotFateKnown)
+            return;
+        Log.Write(line =>
+        {
+            AppendName(line, this);
+            line.Yellow(" [CAPTURED].");
+        });
+    }
+
+    public bool ConsumeWithdrawStart()
+    {
+        if (!_withdrawStarted)
+            return false;
+        _withdrawStarted = false;
+        return true;
+    }
     public string BehaviorCaption = "";
     public float BehaviorCaptionTimer;
     public const float BehaviorCaptionSeconds = 1.6f;
@@ -364,7 +426,7 @@ public class Combatant
 
     public void IssueAttack(Combatant target, bool playerOrder = false)
     {
-        if (!InFight || target == null || !target.InFight)
+        if (!InFight || target == null || !target.CanBeShot)
             return;
         Order = OrderKind.Attack;
         AttackTarget = target;
@@ -600,8 +662,17 @@ public class Combatant
             IssueAttack(pick);
     }
 
-    public void Advance(float dt, Rectangle view)
+    public void Advance(float dt, Rectangle view, Random random)
     {
+        if (Surrendered)
+            return;
+
+        if (Withdrawing)
+        {
+            AdvanceWithdraw(dt, view, random);
+            return;
+        }
+
         if (!InFight)
         {
             Brake(dt);
@@ -618,7 +689,7 @@ public class Combatant
         }
         else if (Order == OrderKind.Attack)
         {
-            if (AttackTarget == null || !AttackTarget.InFight)
+            if (AttackTarget == null || !AttackTarget.CanBeShot)
             {
                 Order = OrderKind.None;
                 AttackTarget = null;
@@ -809,6 +880,90 @@ public class Combatant
         Position += new Vector2(MathF.Cos(Heading), MathF.Sin(Heading)) * Speed * dt;
     }
 
+    void AdvanceWithdraw(float dt, Rectangle view, Random random)
+    {
+        WithdrawBlink += dt;
+        if (_withdrawJinkLeft > 0f)
+        {
+            _withdrawJinkLeft -= dt;
+            _withdrawCourseTimer -= dt;
+            if (_withdrawCourseTimer <= 0f)
+            {
+                PickWithdrawCourse(random);
+                _withdrawCourseTimer = 0.45f + UnitRandom(random) * 0.5f;
+            }
+            FlyWithdrawCourse(dt);
+            if (_withdrawJinkLeft > 0f)
+                return;
+        }
+
+        if (!_withdrawExitChosen)
+        {
+            _withdrawExit = RandomEdgePoint(view, random);
+            _withdrawExitChosen = true;
+        }
+        FlyThrough(_withdrawExit, dt);
+        if (view.Contains(Position))
+        {
+            _withdrawOffscreen = 0f;
+            return;
+        }
+        _withdrawOffscreen += dt;
+        if (_withdrawOffscreen >= WithdrawOffscreenSeconds)
+            WithdrawEscaped = true;
+    }
+
+    void PickWithdrawCourse(Random random)
+    {
+        _withdrawDesiredHeading = UnitRandom(random) * MathF.PI * 2f;
+        _withdrawDesiredSpeed = UnitRandom(random) * MaxSpeed;
+    }
+
+    void FlyWithdrawCourse(float dt)
+    {
+        TurnToward(new Vector2(MathF.Cos(_withdrawDesiredHeading), MathF.Sin(_withdrawDesiredHeading)), dt);
+        if (Speed > _withdrawDesiredSpeed + 8f)
+            Brake(dt);
+        else if (Speed < _withdrawDesiredSpeed - 8f)
+            Accelerate(dt);
+        Translate(dt);
+    }
+
+    // Keep the heading once the edge point is close, so the ship crosses it instead of stopping.
+    void FlyThrough(Vector2 point, float dt)
+    {
+        Vector2 to = point - Position;
+        if (to.LengthSquared() > 24f * 24f)
+            TurnToward(to, dt);
+        Accelerate(dt);
+        Translate(dt);
+    }
+
+    static Vector2 RandomEdgePoint(Rectangle view, Random random)
+    {
+        int width = view.Width > 1 ? view.Width : 1;
+        int height = view.Height > 1 ? view.Height : 1;
+        int span = width * 2 + height * 2;
+        int pick = random == null ? 0 : random.Next(span);
+        if (pick < width)
+            return new Vector2(view.Left + pick, view.Top);
+        pick -= width;
+        if (pick < width)
+            return new Vector2(view.Left + pick, view.Bottom - 1);
+        pick -= width;
+        if (pick < height)
+            return new Vector2(view.Left, view.Top + pick);
+        pick -= height;
+        return new Vector2(view.Right - 1, view.Top + Math.Min(pick, height - 1));
+    }
+
+    static float UnitRandom(Random random)
+    {
+        if (random == null)
+            return 0.5f;
+        return (float)random.NextDouble();
+    }
+
     void FlyRetreat(float dt)
     {
         Orbiting = false;
@@ -945,7 +1100,7 @@ public class Combatant
         for (int i = 0; i < all.Count; i++)
         {
             Combatant other = all[i];
-            if (!IsEnemy(other))
+            if (!IsEnemy(other, all))
                 continue;
             float distance = Vector2.DistanceSquared(Position, other.Position);
             if (distance < best)
@@ -964,7 +1119,7 @@ public class Combatant
         for (int i = 0; i < all.Count; i++)
         {
             Combatant other = all[i];
-            if (!IsEnemy(other))
+            if (!IsEnemy(other, all))
                 continue;
             float range = LongestWeaponRange(other);
             if (range <= 0f)
@@ -1003,7 +1158,7 @@ public class Combatant
         for (int i = 0; i < all.Count; i++)
         {
             Combatant other = all[i];
-            if (!IsEnemy(other) || other.Vessel == null)
+            if (!IsEnemy(other, all) || other.Vessel == null)
                 continue;
             float score = other.Vessel.TurnSpeed
                 + other.Vessel.Acceleration * 0.2f
@@ -1024,7 +1179,7 @@ public class Combatant
         for (int i = 0; i < all.Count; i++)
         {
             Combatant other = all[i];
-            if (!IsEnemy(other))
+            if (!IsEnemy(other, all))
                 continue;
             int alliesOn = 0;
             for (int a = 0; a < all.Count; a++)
@@ -1045,15 +1200,37 @@ public class Combatant
         return bestUnit;
     }
 
-    bool IsEnemy(Combatant other)
+    bool IsEnemy(Combatant other, IReadOnlyList<Combatant> all)
     {
-        if (other == null || other == this || !other.InFight)
+        if (other == null || other == this)
+            return false;
+        // A ship running from lost sensors or comms is ignored unless it is the last player ship still worth chasing.
+        if (other.Withdrawing)
+        {
+            if (!LastActivePlayer(other, all))
+                return false;
+        }
+        else if (!other.InFight)
             return false;
         if (OnFriendlyTeam(this))
             return other.Allegiance == NpcPilot.ALLEGIANCE_HOSTILE;
         if (Allegiance == NpcPilot.ALLEGIANCE_HOSTILE)
             return OnFriendlyTeam(other);
         return false;
+    }
+
+    // True when other is a player ship and no different player ship is still fighting.
+    static bool LastActivePlayer(Combatant other, IReadOnlyList<Combatant> all)
+    {
+        if (other == null || !other.IsPlayer || all == null)
+            return false;
+        for (int i = 0; i < all.Count; i++)
+        {
+            Combatant unit = all[i];
+            if (unit != null && unit != other && unit.IsPlayer && unit.InFight)
+                return false;
+        }
+        return true;
     }
 
     bool SameTeam(Combatant other)
@@ -1243,7 +1420,7 @@ public class Combatant
         bool canAim = false;
         float distance = 0f;
         Vector2 toTarget = Vector2.Zero;
-        if (AttackTarget != null && AttackTarget != this && AttackTarget.InFight)
+        if (AttackTarget != null && AttackTarget != this && AttackTarget.CanBeShot)
         {
             toTarget = AttackTarget.Position - Position;
             distance = toTarget.Length();
@@ -1255,7 +1432,7 @@ public class Combatant
         }
 
         // One gun per shot. Behavior chooses which gun; the ship then waits out its cooldown.
-        if (GunCooldown > 0f || !canAim || AttackTarget == null || !AttackTarget.InFight)
+        if (GunCooldown > 0f || !canAim || AttackTarget == null || !AttackTarget.CanBeShot)
             return;
         if (RetreatTimer > 0f)
             return;
@@ -1313,7 +1490,7 @@ public class Combatant
                 damage = 0;
 
             struck = StrikeComponent(random);
-            if (struck != null && !struck.Destroyed && AttackTarget.InFight)
+            if (struck != null && !struck.Destroyed && AttackTarget.CanBeShot)
             {
                 int incoming = damage < 0 ? 0 : damage;
                 armorDealt = struck.Armor < incoming ? struck.Armor : incoming;
@@ -1550,7 +1727,7 @@ public class Combatant
     // component that stays intact, has a 50% chance to crit one system there.
     void ApplyHit(ShipComponent part, ShipWeapon weapon, Random random, Combatant attacker, int damage)
     {
-        if (!InFight || part == null || part.Destroyed || weapon == null)
+        if (!CanBeShot || part == null || part.Destroyed || weapon == null)
             return;
         int incoming = damage < 0 ? 0 : damage;
         int absorbed = part.Armor < incoming ? part.Armor : incoming;
@@ -1638,7 +1815,7 @@ public class Combatant
                 if (!wasBroken && module.Broken && module.IsCockpitModule() && PendingExplosion != ExplosionRequest.Ship)
                     NoteCockpitDestroyed(random);
                 if (module.Broken && !module.Optional)
-                    Disable(attacker, random, module.IsEngineModule(), LabelOf(module.Name, "Module"), ModuleFill(module), " destroyed");
+                    Disable(attacker, random, module.IsEngineModule(), LabelOf(module.Name, "Module"), ModuleFill(module), " destroyed", IsGuidanceModule(module));
                 return;
             }
             pick--;
@@ -1730,6 +1907,7 @@ public class Combatant
         bool requiredModule = false;
         bool engine = false;
         bool cockpit = false;
+        bool guidance = false;
         if (part.Modules != null)
         {
             for (int i = 0; i < part.Modules.Count; i++)
@@ -1745,6 +1923,8 @@ public class Combatant
                     engine = true;
                 if (!wasBroken && module.IsCockpitModule())
                     cockpit = true;
+                if (IsGuidanceModule(module))
+                    guidance = true;
                 if (!module.Optional)
                     requiredModule = true;
             }
@@ -1752,7 +1932,7 @@ public class Combatant
         if (!suppressShipLoss && cockpit)
             NoteCockpitDestroyed(random);
         if (!suppressShipLoss && (!IsWing(part) || requiredModule))
-            Disable(attacker, random, engine, LabelOf(part.Name, "Component"), Color.Yellow, " destroyed");
+            Disable(attacker, random, engine, LabelOf(part.Name, "Component"), Color.Yellow, " destroyed", guidance && !engine && !cockpit);
     }
 
     void ApplyCarriedDamage()
@@ -1770,15 +1950,35 @@ public class Combatant
                 DestroyComponent(part, null, null);
                 continue;
             }
-            if (part.Modules == null)
+        }
+        if (!InFight && !Withdrawing)
+            return;
+
+        ShipModule hard = null;
+        ShipModule guidance = null;
+        for (int i = 0; i < parts.Count; i++)
+        {
+            ShipComponent part = parts[i];
+            if (part == null || part.Modules == null || part.Destroyed)
                 continue;
             for (int m = 0; m < part.Modules.Count; m++)
             {
                 ShipModule module = part.Modules[m];
-                if (module != null && module.Broken && !module.Optional)
-                    Disable(null, null, false, LabelOf(module.Name, "System"), ModuleFill(module), " already destroyed");
+                if (module == null || !module.Broken || module.Optional)
+                    continue;
+                if (IsGuidanceModule(module))
+                {
+                    if (guidance == null)
+                        guidance = module;
+                }
+                else if (hard == null)
+                    hard = module;
             }
         }
+        if (hard != null)
+            Disable(null, null, hard.IsEngineModule(), LabelOf(hard.Name, "System"), ModuleFill(hard), " already destroyed", false);
+        else if (guidance != null)
+            Disable(null, null, false, LabelOf(guidance.Name, "System"), ModuleFill(guidance), " already destroyed", true);
     }
 
     void NoteCockpitDestroyed(Random random)
@@ -1811,6 +2011,8 @@ public class Combatant
             return null;
         if (PilotDied)
             return "[KILLED]";
+        if (Captured)
+            return "[CAPTURED]";
         if (EjectWhenDisabled)
             return "[EJECTED]";
         return "[SURVIVED]";
@@ -1844,8 +2046,20 @@ public class Combatant
         return true;
     }
 
-    void Disable(Combatant attacker, Random random, bool engineCause, string causeName, Color causeColor, string causeTail)
+    void Disable(Combatant attacker, Random random, bool engineCause, string causeName, Color causeColor, string causeTail, bool withdraw)
     {
+        if (PendingExplosion == ExplosionRequest.Ship)
+            return;
+        if (!InFight && !Withdrawing)
+            return;
+        // Engine or cockpit loss while running stops the escape and leaves a wreck. No second disable, and no engine blast.
+        if (Withdrawing && !withdraw)
+        {
+            Withdrawing = false;
+            _withdrawOffscreen = 0f;
+            _withdrawExitChosen = false;
+            return;
+        }
         if (!InFight)
             return;
         if (!PilotFateKnown)
@@ -1864,7 +2078,9 @@ public class Combatant
         Orbiting = false;
         RetreatTimer = 0f;
         StickTargetTimer = 0f;
-        if (engineCause)
+        if (withdraw)
+            BeginWithdraw();
+        else if (engineCause)
             ArmEngineExplosion(random);
         WriteDisableLog();
         if (attacker == null || random == null || !attacker.IsPlayer || attacker.Pilot == null)
@@ -1878,6 +2094,26 @@ public class Combatant
             attacker.Behavior = attacker.Pilot.DefaultBehavior;
             attacker.ShowBehaviorCaption();
         }
+    }
+
+    void BeginWithdraw()
+    {
+        Withdrawing = true;
+        WithdrawEscaped = false;
+        WithdrawBlink = 0f;
+        _withdrawJinkLeft = WithdrawJinkSeconds;
+        _withdrawCourseTimer = 0f;
+        _withdrawOffscreen = 0f;
+        _withdrawExitChosen = false;
+        _withdrawStarted = true;
+    }
+
+    static bool IsGuidanceModule(ShipModule module)
+    {
+        if (module == null || module.IsEngineModule() || module.IsCockpitModule())
+            return false;
+        string kind = module.EssentialType;
+        return kind == "Sensors" || kind == "Comms";
     }
 
     static bool IsWing(ShipComponent part)

@@ -178,12 +178,14 @@ namespace SpaceMercsVibed
                 Rectangle view = new Rectangle(0, 0, viewport.Width, viewport.Height);
 
                 _statusWave += dt;
+                Random random = _game.Company.Generator?.seed;
+                if (FightOver())
+                    NoteSurrenders();
                 for (int i = 0; i < _units.Count; i++)
                     _units[i].Think(dt, _units);
                 for (int i = 0; i < _units.Count; i++)
-                    _units[i].Advance(dt, view);
+                    _units[i].Advance(dt, view, random);
 
-                Random random = _game.Company.Generator?.seed;
                 if (random != null)
                 {
                     for (int i = 0; i < _units.Count; i++)
@@ -192,6 +194,9 @@ namespace SpaceMercsVibed
                 ResolvePendingExplosions();
                 ApplyPilotDeaths();
                 TickExplosions(dt);
+                if (FightOver())
+                    NoteSurrenders();
+                SettleWithdrawals();
 
                 if (!_resultsPending && FightOver())
                 {
@@ -235,12 +240,13 @@ namespace SpaceMercsVibed
 
             DrawDamageFloats(spriteBatch);
             DrawBehaviorCaptions(spriteBatch);
+            DrawSurrenders(spriteBatch, view);
             DrawBursts(spriteBatch);
 
             for (int i = 0; i < _selected.Count; i++)
             {
                 Combatant unit = _selected[i];
-                if (!unit.InFight && !unit.IsPlayer)
+                if (!unit.InFight && !unit.Withdrawing && !unit.IsPlayer)
                     continue;
                 DrawRect(spriteBatch, unit.Hitbox, Color.Yellow);
                 DrawLabel(spriteBatch, unit);
@@ -405,7 +411,7 @@ namespace SpaceMercsVibed
             for (int i = _units.Count - 1; i >= 0; i--)
             {
                 Combatant unit = _units[i];
-                if ((!unit.InFight && !unit.IsPlayer) || !unit.Hitbox.Contains(cursor))
+                if ((!unit.CanBeShot && !unit.IsPlayer) || !unit.Hitbox.Contains(cursor))
                     continue;
                 _selected.Add(unit);
                 return;
@@ -493,7 +499,7 @@ namespace SpaceMercsVibed
             for (int i = _units.Count - 1; i >= 0; i--)
             {
                 Combatant unit = _units[i];
-                if (!unit.InFight || unit.Allegiance != NpcPilot.ALLEGIANCE_HOSTILE)
+                if (!unit.CanBeShot || unit.Allegiance != NpcPilot.ALLEGIANCE_HOSTILE)
                     continue;
                 if (unit.Hitbox.Contains(cursor))
                     return unit;
@@ -744,6 +750,71 @@ namespace SpaceMercsVibed
             _units.Remove(unit);
         }
 
+        void NoteSurrenders()
+        {
+            NoteSide(0);
+            NoteSide(1);
+            NoteSide(2);
+            NoteSide(3);
+        }
+
+        bool OnSide(Combatant unit, int side)
+        {
+            if (unit == null)
+                return false;
+            if (side == 0)
+                return unit.IsPlayer;
+            if (side == 1)
+                return !unit.IsPlayer && unit.Allegiance == NpcPilot.ALLEGIANCE_HOSTILE;
+            if (side == 2)
+                return !unit.IsPlayer && unit.Allegiance == NpcPilot.ALLEGIANCE_ALLIED;
+            return !unit.IsPlayer && unit.Allegiance == NpcPilot.ALLEGIANCE_NEUTRAL;
+        }
+
+        // Runners surrender when nobody on their side is still fighting. Coasting wrecks stay wrecks.
+        void NoteSide(int side)
+        {
+            int runners = 0;
+            for (int i = 0; i < _units.Count; i++)
+            {
+                Combatant unit = _units[i];
+                if (!OnSide(unit, side))
+                    continue;
+                if (unit.InFight)
+                    return;
+                if (unit.Withdrawing || unit.Surrendered)
+                    runners++;
+            }
+            if (runners == 0)
+                return;
+            for (int i = 0; i < _units.Count; i++)
+            {
+                Combatant unit = _units[i];
+                if (!OnSide(unit, side) || !unit.Withdrawing || !unit.Surrender())
+                    continue;
+                CancelAttacksOn(unit);
+                if (unit.IsPlayer)
+                    LoseSurrenderedPlayer(unit);
+            }
+        }
+
+        void LoseSurrenderedPlayer(Combatant unit)
+        {
+            CompanyRecord company = _game.Company;
+            if (company == null || unit == null)
+                return;
+            Ship ship = unit.Vessel;
+            RemoveDeployedShip(company, ship);
+            if (ship != null && company.Ships != null)
+                company.Ships.Remove(ship);
+            Pilot pilot = unit.Pilot;
+            if (pilot == null || unit.PilotDied)
+                return;
+            unit.MarkCaptured();
+            company.Pilots?.Remove(pilot);
+            company.DeployedPilots?.Remove(pilot);
+        }
+
         void DestroyPlayerShip(Combatant unit)
         {
             CompanyRecord company = _game.Company;
@@ -763,6 +834,52 @@ namespace SpaceMercsVibed
             int roll = random == null ? 1 : (random.Next() % 100) + 1;
             if (roll <= 50)
                 company.Pilots?.Remove(pilot);
+        }
+
+        void SettleWithdrawals()
+        {
+            CompanyRecord company = _game.Company;
+            for (int i = 0; i < _units.Count; i++)
+            {
+                Combatant unit = _units[i];
+                if (!unit.ConsumeWithdrawStart())
+                    continue;
+                CancelAttacksOn(unit);
+                if (unit.IsPlayer)
+                    RemoveDeployedShip(company, unit.Vessel);
+            }
+            for (int i = _units.Count - 1; i >= 0; i--)
+            {
+                Combatant unit = _units[i];
+                if (!unit.WithdrawEscaped)
+                    continue;
+                if (unit.IsPlayer)
+                    _explodedPlayers++;
+                else if (unit.Allegiance == NpcPilot.ALLEGIANCE_HOSTILE)
+                {
+                    _explodedHostiles++;
+                    _explodedHostileTiers += ShipTier(unit);
+                }
+                CancelAttacksOn(unit);
+                _selected.Remove(unit);
+                _units.RemoveAt(i);
+            }
+        }
+
+        void CancelAttacksOn(Combatant target)
+        {
+            for (int i = 0; i < _units.Count; i++)
+            {
+                Combatant unit = _units[i];
+                if (unit.AttackTarget != target)
+                    continue;
+                unit.AttackTarget = null;
+                if (unit.Order == Combatant.OrderKind.Attack)
+                {
+                    unit.Order = Combatant.OrderKind.None;
+                    unit.Orbiting = false;
+                }
+            }
         }
 
         static void RemoveDeployedShip(CompanyRecord company, Ship ship)
@@ -994,6 +1111,22 @@ namespace SpaceMercsVibed
             return UiPointer.Measure(_fonts[0], "CONTINUE", x, y);
         }
 
+        void DrawSurrenders(SpriteBatch spriteBatch, Rectangle view)
+        {
+            if (_fonts == null || _fonts.Length < 1 || _fonts[0] == null)
+                return;
+            for (int i = 0; i < _units.Count; i++)
+            {
+                Combatant unit = _units[i];
+                if (unit == null || !unit.Surrendered || !view.Contains(unit.Position))
+                    continue;
+                string text = "Surrendered!";
+                Vector2 size = _fonts[0].MeasureString(text);
+                Vector2 position = new Vector2(unit.Position.X - size.X * 0.5f, unit.Position.Y - 72f);
+                spriteBatch.DrawString(_fonts[0], text, position, Color.Yellow);
+            }
+        }
+
         void DrawLabel(SpriteBatch spriteBatch, Combatant unit)
         {
             string label = unit.Callsign + "  " + unit.Vessel.Identifier;
@@ -1050,6 +1183,11 @@ namespace SpaceMercsVibed
 
         static Color ColorFor(Combatant unit)
         {
+            if (unit.Withdrawing)
+            {
+                bool blue = ((int)(unit.WithdrawBlink / 0.25f)) % 2 == 1;
+                return blue ? Color.CornflowerBlue : Color.Gray;
+            }
             if (!unit.InFight)
                 return Color.Gray;
             if (unit.IsPlayer)

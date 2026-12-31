@@ -477,7 +477,7 @@ namespace SpaceMercsVibed
             Viewport viewport = _game.GraphicsDevice.Viewport;
             _buttons.Clear();
             int x = 40;
-            int y = 192;
+            int y = 216;
             AddButton("Repair", HitKind.Repair, x, y);
             y += 40;
             AddButton("Stock Configuration", HitKind.Stock, x, y);
@@ -742,6 +742,7 @@ namespace SpaceMercsVibed
                     + "   CPU " + ship.ComputerPower + "/" + ship.MaxComputerPower;
                 spriteBatch.DrawString(_fonts[1], pools, new Vector2(40, 124), Color.LightGray, 0f, Vector2.Zero, 0.85f, SpriteEffects.None, 0f);
                 spriteBatch.DrawString(_fonts[1], OptionalLine(ship), new Vector2(40, 148), Color.LightGray, 0f, Vector2.Zero, 0.85f, SpriteEffects.None, 0f);
+                spriteBatch.DrawString(_fonts[1], "Maximum weapon size: " + ship.WeaponSize, new Vector2(40, 172), Color.LightGray, 0f, Vector2.Zero, 0.85f, SpriteEffects.None, 0f);
             }
 
             for (int i = 0; i < _buttons.Count; i++)

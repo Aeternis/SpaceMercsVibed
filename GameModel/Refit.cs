@@ -1099,6 +1099,8 @@ namespace SpaceMercsVibed
                 return "Cannot install.";
             if (Wrecked(part))
                 return "Component is destroyed.";
+            if (ship != null && ship.WeaponSize < weapon.SizeClass)
+                return "Too large for this hull.";
             if (part.WeaponHardpoints < 1)
                 return "No weapon slots.";
             if (!part.CanAccept(ShipComponent.CritSlotsOf(weapon)))

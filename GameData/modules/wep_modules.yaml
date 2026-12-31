@@ -7,7 +7,6 @@
   Removable: true
   Optional: true
   OnInstall: []
-  OnRemove: []
   OnCrit: []
   OnDestroy:
     - Check Explode
@@ -23,8 +22,18 @@
   OnInstall:
     - Increase Firing Arc
     - Increase Firing Arc
-  OnRemove: []
   OnCrit: []
   OnDestroy:
     - Decrease Firing Arc
     - Decrease Firing Arc
+
+  Name: "Weapon Mount Upgrade"
+  CpuCost: 0
+  EngCost: 0
+  WepCost: 3
+  CritPips: 1
+  Rarity: 10
+  Removable: true
+  Optional: true
+  OnInstall:
+    - Increase Weapon Size
