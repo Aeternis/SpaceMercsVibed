@@ -1,5 +1,0 @@
-Source File,Dest File,Processor Type,Content Type,Source File Size,Dest File Size,Build Seconds
-"C:/Users/micha/Documents/SpaceMercsVibed/Content/cursor.png","C:/Users/micha/Documents/SpaceMercsVibed/Content/bin/DesktopGL/Content/cursor.xnb","TextureProcessor","Texture2DContent",2156,4181,0.3113579
-"C:/Users/micha/Documents/SpaceMercsVibed/Content/cursor2.png","C:/Users/micha/Documents/SpaceMercsVibed/Content/bin/DesktopGL/Content/cursor2.xnb","TextureProcessor","Texture2DContent",2260,4181,0.0107105
-"C:/Users/micha/Documents/SpaceMercsVibed/Content/Ubuntu_Paragraph.spritefont","C:/Users/micha/Documents/SpaceMercsVibed/Content/bin/DesktopGL/Content/Ubuntu_Paragraph.xnb","FontDescriptionProcessor","SpriteFontContent",1553,81172,0.243232
-"C:/Users/micha/Documents/SpaceMercsVibed/Content/Ubuntu.spritefont","C:/Users/micha/Documents/SpaceMercsVibed/Content/bin/DesktopGL/Content/Ubuntu.xnb","FontDescriptionProcessor","SpriteFontContent",1553,146708,0.0648161
