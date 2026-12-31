@@ -15,7 +15,7 @@ The window title, the main menu, and the in-game menu read Silver Strand Rogues.
 
 A new game chooses a difficulty, a commander name, a mothership name and hull, and a faction: Freelancer, Cardonan, or Brigand. Easy starts with 20,000 credits, Normal with 10,000, and Hard with 5,000. The company begins with generated ships and pilots and a small stock of spare weapons.
 
-The overview shows the day and the credit balance. The balance is drawn in orange when it is negative. Advance Day moves the calendar. New contracts are posted on day 1 and every ten days, while fewer than eight are already up, and a posting drops off after its listed duration. On day 30 the office locks until the monthly bill is paid. If the accounts cannot cover that bill, payment ends the company.
+The overview shows the date and the credit balance. Day 1 is March 1, 2949, and later days follow the calendar. A smaller line under the date counts the days until the next bill. The balance is drawn in orange when it is negative. Advance Day moves the calendar. New contracts are posted on day 1 and every ten days, while fewer than eight are already up, and a posting drops off after its listed duration. On the first of each month the office locks until the monthly bill is paid. If the accounts cannot cover that bill, payment ends the company.
 
 From the overview the rooms are Office, Ready Room, Bridge, Hangar, Missions, Operations, Fabricator, and Engineering. Fabricator and Engineering are placeholders.
 

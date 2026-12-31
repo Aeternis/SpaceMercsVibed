@@ -50,6 +50,11 @@ namespace SpaceMercsVibed
         RepairOrder _quote;
         int _popupFocus;
         bool _notesWarn = true;
+        float _noteAge;
+        Rectangle _notePanel;
+        const float NoteHold = 5f;
+        const float NoteFade = 3f;
+        const float NoteBlink = 0.3f;
         int _scroll;
         int _contentHeight;
         Rectangle _inventoryPanel;
@@ -101,6 +106,7 @@ namespace SpaceMercsVibed
             KeyboardState kb = Keyboard.GetState();
             MouseState mouse = Mouse.GetState();
             Layout();
+            TickNotes(gameTime, mouse);
 
             if (_popup != Popup.None)
             {
@@ -458,6 +464,8 @@ namespace SpaceMercsVibed
         {
             _notes.Clear();
             _notesWarn = warn;
+            _noteAge = 0f;
+            _notePanel = Rectangle.Empty;
             if (lines == null)
                 return;
             for (int i = 0; i < lines.Count; i++)
@@ -855,16 +863,173 @@ namespace SpaceMercsVibed
                 DrawConfirm(spriteBatch, viewport);
         }
 
+        void TickNotes(GameTime gameTime, MouseState mouse)
+        {
+            if (_notes.Count == 0 || !_notesWarn)
+                return;
+            float dt = gameTime == null ? 0f : (float)gameTime.ElapsedGameTime.TotalSeconds;
+            if (dt < 0f)
+                dt = 0f;
+            else if (dt > 0.1f)
+                dt = 0.1f;
+            _noteAge += dt;
+            if (_notePanel.Width > 0 && _notePanel.Contains(mouse.Position) && mouse.Position != _prevMouse.Position)
+                _noteAge = 0f;
+            if (_noteAge >= NoteHold + NoteFade)
+            {
+                _notes.Clear();
+                _notePanel = Rectangle.Empty;
+            }
+        }
+
+        float NoteAlpha()
+        {
+            if (_noteAge <= NoteHold)
+                return 1f;
+            float t = (_noteAge - NoteHold) / NoteFade;
+            if (t < 0f)
+                t = 0f;
+            if (t > 1f)
+                t = 1f;
+            return 1f - t;
+        }
+
+        // Three on/off flashes across the first 0.3 seconds, then the mark stays up.
+        bool WarningMarkVisible()
+        {
+            if (_noteAge >= NoteBlink)
+                return true;
+            int step = (int)(_noteAge / NoteBlink * 6f);
+            if (step < 0)
+                step = 0;
+            if (step > 5)
+                step = 5;
+            return step % 2 == 0;
+        }
+
         void DrawNotes(SpriteBatch spriteBatch)
         {
             if (_notes.Count == 0 || _fonts[1] == null)
+            {
+                _notePanel = Rectangle.Empty;
                 return;
-            int x = 40;
-            int y = 400;
-            int bottom = _game.GraphicsDevice.Viewport.Height - 70;
-            Color color = _notesWarn ? Color.Orange : Color.LightGray;
-            for (int i = 0; i < _notes.Count && y < bottom; i++)
-                DrawWrapped(spriteBatch, _notes[i], x, ref y, 250, color);
+            }
+            if (!_notesWarn)
+            {
+                _notePanel = Rectangle.Empty;
+                int x = 40;
+                int y = 400;
+                int bottom = _game.GraphicsDevice.Viewport.Height - 70;
+                for (int i = 0; i < _notes.Count && y < bottom; i++)
+                    DrawWrapped(spriteBatch, _notes[i], x, ref y, 250, Color.LightGray);
+                return;
+            }
+
+            const int pad = 10;
+            const int textWidth = 230;
+            const int markW = 42;
+            const int markH = 36;
+            const int gap = 8;
+            var lines = new List<string>();
+            float widest = 0f;
+            for (int i = 0; i < _notes.Count; i++)
+                WrapNote(_notes[i], textWidth, lines, ref widest);
+            if (lines.Count == 0)
+            {
+                _notePanel = Rectangle.Empty;
+                return;
+            }
+
+            int inner = (int)Math.Ceiling(widest);
+            if (inner < markW)
+                inner = markW;
+            int textBlock = lines.Count * 22;
+            int panelW = inner + pad * 2;
+            int panelH = pad + markH + gap + textBlock + pad;
+            var panel = new Rectangle(40, 400, panelW, panelH);
+            _notePanel = panel;
+
+            float alpha = NoteAlpha();
+            Color ink = Color.Orange * alpha;
+            if (_pixel != null)
+            {
+                spriteBatch.Draw(_pixel, panel, Color.Black * alpha);
+                DrawRect(spriteBatch, panel, ink);
+            }
+
+            if (WarningMarkVisible())
+            {
+                float cx = panel.X + panel.Width * 0.5f;
+                float top = panel.Y + pad;
+                var apex = new Vector2(cx, top);
+                var left = new Vector2(cx - markW * 0.5f, top + markH);
+                var right = new Vector2(cx + markW * 0.5f, top + markH);
+                DrawLine(spriteBatch, apex, left, ink);
+                DrawLine(spriteBatch, left, right, ink);
+                DrawLine(spriteBatch, right, apex, ink);
+                Vector2 glyph = _fonts[1].MeasureString("!");
+                Vector2 mid = (apex + left + right) / 3f;
+                spriteBatch.DrawString(_fonts[1], "!", new Vector2(mid.X - glyph.X * 0.5f, mid.Y - glyph.Y * 0.5f), ink);
+            }
+
+            int textX = panel.X + pad;
+            int textY = panel.Y + pad + markH + gap;
+            for (int i = 0; i < lines.Count; i++)
+            {
+                spriteBatch.DrawString(_fonts[1], lines[i], new Vector2(textX, textY), ink);
+                textY += 22;
+            }
+        }
+
+        void WrapNote(string text, int maxWidth, List<string> lines, ref float widest)
+        {
+            if (string.IsNullOrWhiteSpace(text) || _fonts[1] == null)
+                return;
+            string[] words = text.Split(' ');
+            string line = "";
+            for (int i = 0; i < words.Length; i++)
+            {
+                string word = words[i];
+                if (word.Length == 0)
+                    continue;
+                string trial = line.Length == 0 ? word : line + " " + word;
+                if (line.Length == 0 || _fonts[1].MeasureString(trial).X <= maxWidth)
+                    line = trial;
+                else
+                {
+                    lines.Add(line);
+                    float width = _fonts[1].MeasureString(line).X;
+                    if (width > widest)
+                        widest = width;
+                    line = word;
+                }
+            }
+            if (line.Length > 0)
+            {
+                lines.Add(line);
+                float width = _fonts[1].MeasureString(line).X;
+                if (width > widest)
+                    widest = width;
+            }
+        }
+
+        void DrawLine(SpriteBatch spriteBatch, Vector2 from, Vector2 to, Color color)
+        {
+            if (_pixel == null)
+                return;
+            float dx = to.X - from.X;
+            float dy = to.Y - from.Y;
+            float len = MathF.Sqrt(dx * dx + dy * dy);
+            if (len < 0.5f)
+                return;
+            int steps = (int)MathF.Ceiling(len);
+            for (int i = 0; i <= steps; i++)
+            {
+                float t = i / (float)steps;
+                int x = (int)MathF.Round(from.X + dx * t);
+                int y = (int)MathF.Round(from.Y + dy * t);
+                spriteBatch.Draw(_pixel, new Rectangle(x, y, 2, 2), color);
+            }
         }
 
         void DrawWrapped(SpriteBatch spriteBatch, string text, int x, ref int y, int maxWidth, Color color)

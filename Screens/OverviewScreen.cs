@@ -244,28 +244,40 @@ namespace SpaceMercsVibed
 
             DrawButton(spriteBatch, "[ Menu ]", _buttonAreas[0], _selectedIndex == 0, IsLit(0));
 
-            string dayText = $"Day {_game.Company.CurrentDay}";
+            string dayText = _game.Company.CalendarLabel;
+            string billText = _game.Company.BillsCountdownLabel();
             Vector2 daySize = _fonts[0].MeasureString(dayText);
-            float dayX = _buttonAreas[1].X - 24 - daySize.X;
-            spriteBatch.DrawString(_fonts[0], dayText, new Vector2(dayX, 25), Color.LightGray);
+            Vector2 billSize = _fonts[1].MeasureString(billText);
+            float right = _buttonAreas[1].X - 24;
+            float dayX = right - daySize.X;
+            float billX = right - billSize.X;
+            float dateY = 25;
+            spriteBatch.DrawString(_fonts[0], dayText, new Vector2(dayX, dateY), Color.LightGray);
+            float billY = dateY + daySize.Y - 4;
+            spriteBatch.DrawString(_fonts[1], billText, new Vector2(billX, billY), Color.Gray);
 
             DrawButton(spriteBatch, "Advance Day", _buttonAreas[1], _selectedIndex == 1, IsLit(1));
 
             int credits = _game.Company.Credits;
             float creditsY = _buttonAreas[1].Bottom + 8;
+            float underBills = billY + _fonts[1].LineSpacing + 4;
+            if (underBills > creditsY)
+                creditsY = underBills;
+            float creditsX = dayX < billX ? dayX : billX;
             spriteBatch.DrawString(_fonts[1], "Credits: " + credits.ToString("N0"),
-                new Vector2(dayX, creditsY), credits < 0 ? Color.Orange : Color.LightGray);
+                new Vector2(creditsX, creditsY), credits < 0 ? Color.Orange : Color.LightGray);
 
             float noteY = creditsY + _fonts[1].LineSpacing + 4;
+            float noteX = dayX < billX ? dayX : billX;
             if (_game.Company.HasActiveEvent)
             {
                 spriteBatch.DrawString(_fonts[1], "EVENT ACTIVE",
-                    new Vector2(dayX, noteY), Color.OrangeRed, 0f, Vector2.Zero, 0.8f, SpriteEffects.None, 0f);
+                    new Vector2(noteX, noteY), Color.OrangeRed, 0f, Vector2.Zero, 0.8f, SpriteEffects.None, 0f);
             }
             else if (_game.Company.HasActiveCard)
             {
                 spriteBatch.DrawString(_fonts[1], "MISSION ACTIVE",
-                    new Vector2(dayX, noteY), Color.OrangeRed, 0f, Vector2.Zero, 0.8f, SpriteEffects.None, 0f);
+                    new Vector2(noteX, noteY), Color.OrangeRed, 0f, Vector2.Zero, 0.8f, SpriteEffects.None, 0f);
             }
 
             for (int i = 0; i < _bottomButtons.Length; i++)

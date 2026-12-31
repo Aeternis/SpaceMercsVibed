@@ -477,7 +477,7 @@ namespace SpaceMercsVibed
                 spriteBatch.DrawString(_fonts[1], "Saved:", new Vector2(x, y), Color.Gray);
                 spriteBatch.DrawString(_fonts[1], "Commander:", new Vector2(x, y + step), Color.Gray);
                 spriteBatch.DrawString(_fonts[1], "Mothership:", new Vector2(x, y + step * 2), Color.Gray);
-                spriteBatch.DrawString(_fonts[1], "Day:", new Vector2(x, y + step * 3), Color.Gray);
+                spriteBatch.DrawString(_fonts[1], "Date:", new Vector2(x, y + step * 3), Color.Gray);
                 return;
             }
 
@@ -485,11 +485,11 @@ namespace SpaceMercsVibed
             string date = entry.Saved.ToString("yyyy-MM-dd HH:mm");
             string commander = entry.Readable && !string.IsNullOrWhiteSpace(entry.Company) ? entry.Company : "?";
             string mothership = entry.Readable && !string.IsNullOrWhiteSpace(entry.Mothership) ? entry.Mothership : "?";
-            string day = entry.Readable ? entry.Day.ToString() : "?";
+            string day = entry.Readable ? CompanyRecord.FormatDay(entry.Day) : "?";
             spriteBatch.DrawString(_fonts[1], "Saved: " + date, new Vector2(x, y), Color.White);
             spriteBatch.DrawString(_fonts[1], "Commander: " + commander, new Vector2(x, y + step), Color.White);
             spriteBatch.DrawString(_fonts[1], "Mothership: " + mothership, new Vector2(x, y + step * 2), Color.White);
-            spriteBatch.DrawString(_fonts[1], "Day: " + day, new Vector2(x, y + step * 3), Color.White);
+            spriteBatch.DrawString(_fonts[1], "Date: " + day, new Vector2(x, y + step * 3), Color.White);
         }
 
         void DrawConfirm(SpriteBatch spriteBatch)

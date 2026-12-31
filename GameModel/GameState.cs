@@ -127,6 +127,60 @@ namespace SpaceMercsVibed
             return GetTotalPilotSalary() + GetTotalShipUpkeep() + MothershipUpkeep;
         }
 
+        // Company day 1 is this date. Later days follow the real calendar, including month lengths.
+        public static readonly DateTime CalendarStart = new DateTime(2949, 3, 1);
+
+        static readonly string[] MonthNames =
+        {
+            "January", "February", "March", "April", "May", "June",
+            "July", "August", "September", "October", "November", "December"
+        };
+
+        public static DateTime DateOfDay(int day)
+        {
+            if (day < 1)
+                day = 1;
+            return CalendarStart.AddDays(day - 1);
+        }
+
+        public DateTime CalendarDate => DateOfDay(CurrentDay);
+
+        public string CalendarLabel => FormatDate(CalendarDate);
+
+        public static string FormatDay(int day)
+        {
+            return FormatDate(DateOfDay(day));
+        }
+
+        public static string FormatDate(DateTime date)
+        {
+            int month = date.Month;
+            if (month < 1 || month > 12)
+                month = 1;
+            return MonthNames[month - 1] + " " + date.Day + ", " + date.Year;
+        }
+
+        // The next first of a month. Zero while a bill is already waiting.
+        public int DaysUntilBills()
+        {
+            if (BillsDue)
+                return 0;
+            DateTime today = CalendarDate;
+            DateTime next = new DateTime(today.Year, today.Month, 1).AddMonths(1);
+            int days = next.Subtract(today).Days;
+            if (days < 0)
+                days = 0;
+            return days;
+        }
+
+        public string BillsCountdownLabel()
+        {
+            int days = DaysUntilBills();
+            if (days == 1)
+                return "1 day to bills";
+            return days + " days to bills";
+        }
+
         public bool AdvanceDay(SpaceMercsGame _game, SpriteFont[] _fonts)
         {
             this.CurrentDay ++;
@@ -136,7 +190,7 @@ namespace SpaceMercsVibed
             if (this.CurrentDay % 10 == 0)
                 Generator.GenerateNewMissions(this);
 
-            if(this.CurrentDay % 30 == 0)
+            if (DateOfDay(CurrentDay).Day == 1)
             {
                 // Trigger finances
                 BillsDue = true;
