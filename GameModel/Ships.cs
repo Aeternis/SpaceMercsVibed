@@ -135,7 +135,6 @@ namespace SpaceMercsVibed
     {
         public string Name = "ship";
 
-        public char Symbol = '?';
         public int NumComponents {set; get;} = 4;
         public List<ShipComponent> componentConfig;
         public int slotsPerComponent = 10;
@@ -151,12 +150,12 @@ namespace SpaceMercsVibed
         public static void PopulateHullTypes()
         {
             AllHullTypes.Clear();
-            HullType _scout = new HullType("Scout", '△', 4, 10, 9, 11, 6, 1, 1, 1);
-            HullType _explorer = new HullType("Explorer", '◇', 5, 9, 10, 8, 8, 2, 2, 1);
-            HullType _yacht = new HullType("Yacht", '▯', 6, 8, 10, 10, 6, 1, 1, 2);
+            HullType _scout = new HullType("Scout", 4, 10, 9, 11, 6, 1, 1, 1);
+            HullType _explorer = new HullType("Explorer", 5, 9, 10, 8, 8, 2, 2, 1);
+            HullType _yacht = new HullType("Yacht", 6, 8, 10, 10, 6, 1, 1, 2);
         }
 
-        public HullType(string name, char symbol, int components, int slots, int cpu, int eng, int wep, int weaponsize, int weaponslots, int munitionslots)
+        public HullType(string name, int components, int slots, int cpu, int eng, int wep, int weaponsize, int weaponslots, int munitionslots)
         {
             Name=name;
             NumComponents = components;
@@ -167,7 +166,6 @@ namespace SpaceMercsVibed
             munitionSlots = munitionslots;
             weaponSlots = weaponslots;
             weaponSize = weaponsize;
-            Symbol = symbol;
             switch(NumComponents)
             {
                 case 3: 
@@ -655,6 +653,7 @@ namespace SpaceMercsVibed
         public int Rarity;   
         public HullType HullType;
         public string HullTypeStr;
+        public string Sprite = "";
         public int TotalArmor = 0;
         public int TotalStructure = 0;
         public int CpuMod = 0;
@@ -727,7 +726,7 @@ namespace SpaceMercsVibed
     {
         public string Identifier = "NA-X";
         public string Name = "NA";
-        public char Symbol = '?';
+        public string Sprite = "";
         public int Shielding = 0;
         public int WeaponPower = 0;
         public int ComputerPower = 0;
@@ -824,7 +823,15 @@ namespace SpaceMercsVibed
         }
         public String DisplayName()
         {
-            return this.Symbol + " " + this.Name + " " + this.Identifier;
+            bool name = !string.IsNullOrEmpty(Name);
+            bool id = !string.IsNullOrEmpty(Identifier);
+            if (name && id)
+                return Name + " " + Identifier;
+            if (name)
+                return Name;
+            if (id)
+                return Identifier;
+            return "Ship";
         }
 
         // A destroyed component, or a destroyed module that is not optional, grounds the ship.
@@ -1210,7 +1217,7 @@ namespace SpaceMercsVibed
             Ship copy = new Ship();
             copy.Identifier = Identifier;
             copy.Name = Name;
-            copy.Symbol = Symbol;
+            copy.Sprite = Sprite;
             copy.ShipClass = ShipClass;
             ShipType type = Archetype;
             if (type == null && !string.IsNullOrEmpty(Identifier)
@@ -1283,7 +1290,7 @@ namespace SpaceMercsVibed
             TurnSpeed = shipclass.TurnSpeed;
             MaxVelocity = shipclass.MaxVelocity;
             components = new List<ShipComponent>();
-            Symbol = shipclass.HullType.Symbol;
+            Sprite = shipclass.Sprite ?? "";
             Tier = shipclass.Tier;
             WeaponSize = shipclass.WeaponSize;
             WeaponSlots = shipclass.WeaponSlots != null ? (int[])shipclass.WeaponSlots.Clone() : Array.Empty<int>();
@@ -1331,7 +1338,7 @@ namespace SpaceMercsVibed
             MaxWeaponPower=WeaponPower;
             Upkeep=s.Upkeep;
             Tier = s.Tier;
-            Symbol = s.HullType != null ? s.HullType.Symbol : '?';
+            Sprite = s.Sprite ?? "";
             components = new();
             Resistances = new();
             this.Acceleration = s.Acceleration;

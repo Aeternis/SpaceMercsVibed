@@ -1,12 +1,13 @@
 using System;
 using System.Collections.Generic;
 using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Content;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
 
 namespace SpaceMercsVibed
 {
-    // Shared hangar schematic: chevron, slot boxes, armor and structure pips, and the hover tips.
+    // Shared hangar schematic: hull sprite, slot boxes, armor and structure pips, and the hover tips.
     public sealed class ShipSchematicView
     {
         struct SlotHit
@@ -54,29 +55,17 @@ namespace SpaceMercsVibed
         readonly List<ComponentZone> _zones = new();
         readonly List<TipLine> _tipLines = new();
         Texture2D _pixel;
-        Texture2D _chevron;
+        ContentManager _content;
         SpriteFont _font;
         ShipWeapon _tipWeapon;
         ShipModule _tipModule;
         float _tipSeconds;
 
-        public void Attach(Texture2D pixel, SpriteFont font)
+        public void Attach(Texture2D pixel, SpriteFont font, ContentManager content)
         {
             _pixel = pixel;
             _font = font;
-        }
-
-        public void EnsureChevron(GraphicsDevice device)
-        {
-            if (_chevron != null || device == null)
-                return;
-            _chevron = MakeChevron(device);
-        }
-
-        public void DisposeChevron()
-        {
-            _chevron?.Dispose();
-            _chevron = null;
+            _content = content;
         }
 
         public void Hide()
@@ -116,7 +105,7 @@ namespace SpaceMercsVibed
             return name;
         }
 
-        // Usual hangar chevron, after name, identifier, and the power pools line.
+        // Usual hangar schematic, after name, identifier, and the power pools line.
         public static int HangarChevronSide(int screenWidth, int screenHeight)
         {
             int left = screenWidth / 2 + 20;
@@ -130,7 +119,7 @@ namespace SpaceMercsVibed
             return panelW < panelH ? panelW : panelH;
         }
 
-        public void DrawHangar(SpriteBatch spriteBatch, Ship ship, int left, int top, int screenWidth, int screenHeight)
+        public void DrawHangar(SpriteBatch spriteBatch, Ship ship, int left, int top, int screenWidth, int screenHeight, bool keepMagenta = false)
         {
             int panelW = screenWidth - 28 - left;
             int panelH = screenHeight - 44 - top;
@@ -141,7 +130,7 @@ namespace SpaceMercsVibed
             int side = panelW < panelH ? panelW : panelH;
             float centerX = left + panelW / 2f;
             float centerY = top + panelH / 2f;
-            Draw(spriteBatch, ship, centerX, centerY, side, false, false);
+            Draw(spriteBatch, ship, centerX, centerY, side, false, false, keepMagenta);
         }
 
         public void DrawRefit(SpriteBatch spriteBatch, Ship ship, float centerX, float centerY, int side)
@@ -174,7 +163,7 @@ namespace SpaceMercsVibed
             return false;
         }
 
-        public void Draw(SpriteBatch spriteBatch, Ship ship, float centerX, float centerY, int side, bool keepLabelSize, bool verticalSlots = false)
+        public void Draw(SpriteBatch spriteBatch, Ship ship, float centerX, float centerY, int side, bool keepLabelSize, bool verticalSlots = false, bool keepMagenta = false)
         {
             _slotHits.Clear();
             _barHits.Clear();
@@ -185,13 +174,7 @@ namespace SpaceMercsVibed
             if (count < 4 || count > 6)
                 return;
 
-            if (_chevron != null)
-            {
-                Vector2 origin = new Vector2(_chevron.Width * 0.5f, _chevron.Height * 0.5f);
-                float scale = side / (float)_chevron.Width;
-                spriteBatch.Draw(_chevron, new Vector2(centerX, centerY), null, new Color(170, 206, 238),
-                    -MathHelper.PiOver2, origin, scale, SpriteEffects.None, 0f);
-            }
+            DrawHullSprite(spriteBatch, ship, centerX, centerY, side, keepLabelSize, keepMagenta);
 
             float hullLeft = centerX - side / 2f;
             float hullTop = centerY - side / 2f;
@@ -1282,42 +1265,17 @@ namespace SpaceMercsVibed
             spriteBatch.Draw(_pixel, new Rectangle(rect.Right - 1, rect.Y, 1, rect.Height), color);
         }
 
-        static Texture2D MakeChevron(GraphicsDevice device)
+        void DrawHullSprite(SpriteBatch spriteBatch, Ship ship, float centerX, float centerY, int side, bool small, bool keepMagenta)
         {
-            const int size = 384;
-            Color[] pixels = new Color[size * size];
-            float scale = size / 32f;
-            Vector2 tip = new Vector2(29f * scale, 15.5f * scale);
-            Vector2 top = new Vector2(3f * scale, 3f * scale);
-            Vector2 notch = new Vector2(12f * scale, 15.5f * scale);
-            Vector2 bottom = new Vector2(3f * scale, 28f * scale);
-
-            for (int y = 0; y < size; y++)
-            {
-                for (int x = 0; x < size; x++)
-                {
-                    float px = x + 0.5f;
-                    float py = y + 0.5f;
-                    bool inside = PointInTriangle(px, py, tip, top, notch)
-                        || PointInTriangle(px, py, tip, notch, bottom);
-                    pixels[y * size + x] = inside ? Color.White : Color.Transparent;
-                }
-            }
-
-            Texture2D texture = new Texture2D(device, size, size);
-            texture.SetData(pixels);
-            return texture;
-        }
-
-        static bool PointInTriangle(float px, float py, Vector2 a, Vector2 b, Vector2 c)
-        {
-            float area = (b.Y - c.Y) * (a.X - c.X) + (c.X - b.X) * (a.Y - c.Y);
-            if (MathF.Abs(area) < 0.0001f)
-                return false;
-            float w1 = ((b.Y - c.Y) * (px - c.X) + (c.X - b.X) * (py - c.Y)) / area;
-            float w2 = ((c.Y - a.Y) * (px - c.X) + (a.X - c.X) * (py - c.Y)) / area;
-            float w3 = 1f - w1 - w2;
-            return w1 >= 0f && w2 >= 0f && w3 >= 0f;
+            string asset = ShipSprites.SchematicAsset(ship == null ? "" : ship.Sprite, small);
+            Texture2D art = keepMagenta
+                ? ShipSprites.Original(_content, asset)
+                : ShipSprites.Colored(_content, spriteBatch.GraphicsDevice, asset, ShipSprites.PlayerColor);
+            if (art == null || art.Width < 1)
+                return;
+            float scale = side / (float)art.Width;
+            spriteBatch.Draw(art, new Vector2(centerX, centerY), null, Color.White, 0f,
+                new Vector2(art.Width * 0.5f, art.Height * 0.5f), scale, SpriteEffects.None, 0f);
         }
     }
 }

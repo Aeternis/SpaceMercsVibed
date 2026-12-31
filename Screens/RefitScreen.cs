@@ -86,8 +86,7 @@ namespace SpaceMercsVibed
             _pixel?.Dispose();
             _pixel = new Texture2D(_game.GraphicsDevice, 1, 1);
             _pixel.SetData(new[] { Color.White });
-            _schematic.Attach(_pixel, _fonts[1]);
-            _schematic.EnsureChevron(_game.GraphicsDevice);
+            _schematic.Attach(_pixel, _fonts[1], _game.Content);
             _schematic.ClearTip();
             if (_ship != null)
                 _session = RefitSession.Open(_game.Company, _ship);
@@ -96,7 +95,6 @@ namespace SpaceMercsVibed
         public void Unload()
         {
             RestoreCursor();
-            _schematic.DisposeChevron();
             _pixel?.Dispose();
             _pixel = null;
         }

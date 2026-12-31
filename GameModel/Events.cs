@@ -1,5 +1,8 @@
 using System;
 using System.Collections.Generic;
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Content;
+using Microsoft.Xna.Framework.Graphics;
 using System.ComponentModel.DataAnnotations.Schema;
 using System.ComponentModel.Design;
 using System.IO;
@@ -331,11 +334,99 @@ namespace SpaceMercsVibed
                 for (int i = 0; i < ships.Count; i++)
                 {
                     Ship ship = ships[i];
-                    string name = ship == null || string.IsNullOrEmpty(ship.Name) ? "Unknown" : ship.Name;
+                    string name = ship == null ? "Unknown" : ship.DisplayName();
+                    if (string.IsNullOrEmpty(name))
+                        name = "Unknown";
                     ret.Add($"    - {name}");
                 }
             }
             return ret;
+        }
+
+        public int SummaryHeight()
+        {
+            int height = 0;
+            List<RewardLine> lines = Lines();
+            for (int i = 0; i < lines.Count; i++)
+                height += lines[i].Ship != null ? 36 : 25;
+            return height;
+        }
+
+        public void DrawSummary(SpriteBatch spriteBatch, SpriteFont font, ContentManager content, float x, float startY, Color color)
+        {
+            if (spriteBatch == null || font == null)
+                return;
+            float y = startY;
+            List<RewardLine> lines = Lines();
+            for (int i = 0; i < lines.Count; i++)
+            {
+                RewardLine line = lines[i];
+                if (line.Ship != null)
+                {
+                    y += 36f;
+                    float textX = x + 16f;
+                    ShipSprites.DrawIcon(spriteBatch, content, line.Ship.Sprite, new Vector2(x + 16f, y), ShipSprites.PlayerColor);
+                    textX += ShipSprites.IconSize + 6f;
+                    float textH = font.MeasureString("Ay").Y;
+                    spriteBatch.DrawString(font, line.Text, new Vector2(textX, y + (ShipSprites.IconSize - textH) * 0.5f), color);
+                }
+                else
+                {
+                    y += 25f;
+                    spriteBatch.DrawString(font, line.Text, new Vector2(x, y), color);
+                }
+            }
+        }
+
+        List<RewardLine> Lines()
+        {
+            List<RewardLine> ret = new();
+            if (credits < 0)
+                ret.Add(new RewardLine("Credits Lost: " + credits, null));
+            else if (credits > 0)
+                ret.Add(new RewardLine("Credits Gained: " + credits, null));
+            if (weapons.Count > 0)
+                ret.Add(new RewardLine("Weapons Found:", null));
+            foreach (ShipWeapon wep in weapons)
+                ret.Add(new RewardLine("    - " + wep.DisplayName(), null));
+            if (modules.Count > 0)
+                ret.Add(new RewardLine("Modules Found:", null));
+            foreach (ShipModule mod in modules)
+                ret.Add(new RewardLine("    - " + mod.DisplayName(), null));
+            if (pilots != null && pilots.Count > 0)
+            {
+                ret.Add(new RewardLine("Pilots Recruited:", null));
+                for (int i = 0; i < pilots.Count; i++)
+                {
+                    Pilot pilot = pilots[i];
+                    string call = pilot == null || string.IsNullOrEmpty(pilot.PilotCallsign) ? "Unknown" : pilot.PilotCallsign;
+                    ret.Add(new RewardLine("    - " + call, null));
+                }
+            }
+            if (ships != null && ships.Count > 0)
+            {
+                ret.Add(new RewardLine("Ships Acquired:", null));
+                for (int i = 0; i < ships.Count; i++)
+                {
+                    Ship ship = ships[i];
+                    string name = ship == null ? "Unknown" : ship.DisplayName();
+                    if (string.IsNullOrEmpty(name))
+                        name = "Unknown";
+                    ret.Add(new RewardLine(name, ship));
+                }
+            }
+            return ret;
+        }
+
+        struct RewardLine
+        {
+            public string Text;
+            public Ship Ship;
+            public RewardLine(string text, Ship ship)
+            {
+                Text = text;
+                Ship = ship;
+            }
         }
     }
     public class Mission

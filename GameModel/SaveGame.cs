@@ -494,7 +494,7 @@ namespace SpaceMercsVibed
                 return dto;
             dto.Identifier = ship.Identifier ?? "";
             dto.Name = ship.Name ?? "";
-            dto.Symbol = ship.Symbol.ToString();
+            dto.Sprite = ship.Sprite ?? "";
             dto.Shielding = ship.Shielding;
             dto.WeaponPower = ship.WeaponPower;
             dto.ComputerPower = ship.ComputerPower;
@@ -549,7 +549,7 @@ namespace SpaceMercsVibed
             {
                 Identifier = dto.Identifier ?? "",
                 Name = dto.Name ?? "",
-                Symbol = string.IsNullOrEmpty(dto.Symbol) ? '?' : dto.Symbol[0],
+                Sprite = dto.Sprite ?? "",
                 Shielding = dto.Shielding,
                 WeaponPower = dto.WeaponPower,
                 ComputerPower = dto.ComputerPower,
@@ -591,6 +591,8 @@ namespace SpaceMercsVibed
             {
                 ship.Archetype = type;
                 ship.ShipClass = type.HullType;
+                if (string.IsNullOrEmpty(ship.Sprite))
+                    ship.Sprite = type.Sprite ?? "";
             }
 
             ship.components = new List<ShipComponent>();
@@ -1293,7 +1295,7 @@ namespace SpaceMercsVibed
         {
             public string Identifier { get; set; }
             public string Name { get; set; }
-            public string Symbol { get; set; }
+            public string Sprite { get; set; }
             public int Shielding { get; set; }
             public int WeaponPower { get; set; }
             public int ComputerPower { get; set; }

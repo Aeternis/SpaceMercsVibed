@@ -238,10 +238,9 @@ namespace SpaceMercsVibed
             int y = 120;
             y += 50;
             y += 40;
-            List<string> rewardDisplay = mission.Reward.DisplayRewards();
-            if (rewardDisplay.Count > 0)
-                y += 25;
-            y += 25 * rewardDisplay.Count;
+            int rewardHeight = mission.Reward != null ? mission.Reward.SummaryHeight() : 0;
+            if (rewardHeight > 0)
+                y += 25 + rewardHeight;
             y += 35;
             y += 60;
             return y;
@@ -452,7 +451,7 @@ namespace SpaceMercsVibed
                 if(EffectRegistry.HasEffects())
                 {
                     int temp_y = y;
-                    EffectRegistry.DrawConsequences(sb, _fonts[1], left, y);
+                    EffectRegistry.DrawConsequences(sb, _fonts[1], left, y, _game.Content);
                     y = temp_y + 120;
                 }
                 else {
@@ -530,16 +529,13 @@ namespace SpaceMercsVibed
             else
                 sb.DrawString(_fonts[1], $"Completion payment: {mission?.Pay ?? 0} credits", new Vector2(left, y), Color.LightGreen);
             
-            List<string> rewardDisplay = mission.Reward.DisplayRewards();
-            if(rewardDisplay.Count > 0)
+            int rewardHeight = mission?.Reward != null ? mission.Reward.SummaryHeight() : 0;
+            if(rewardHeight > 0)
             {
                 y += 25;
                 sb.DrawString(_fonts[1], failed ? "Other effects:" : "Additional Rewards:", new Vector2(left, y), Color.LightBlue);
-            }
-            foreach(string st in rewardDisplay)
-            {
-                y += 25;
-                sb.DrawString(_fonts[1], st, new Vector2(left, y), Color.LightBlue);
+                mission.Reward.DrawSummary(sb, _fonts[1], _game.Content, left, y, Color.LightBlue);
+                y += rewardHeight;
             }
 
             y += 35;

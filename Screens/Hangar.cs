@@ -75,8 +75,7 @@ namespace SpaceMercsVibed
             _pixel?.Dispose();
             _pixel = new Texture2D(_game.GraphicsDevice, 1, 1);
             _pixel.SetData(new[] { Color.White });
-            _schematic.Attach(_pixel, _fonts[1]);
-            _schematic.EnsureChevron(_game.GraphicsDevice);
+            _schematic.Attach(_pixel, _fonts[1], _game.Content);
             _schematic.ClearTip();
 
             var ships = _game.Company.Ships;
@@ -88,7 +87,6 @@ namespace SpaceMercsVibed
 
         public void Unload()
         {
-            _schematic.DisposeChevron();
             _pixel?.Dispose();
             _pixel = null;
         }
@@ -613,8 +611,15 @@ namespace SpaceMercsVibed
                     if (_game.Company.ActiveRepair != null && ReferenceEquals(_game.Company.ActiveRepair.Ship, ships[i]))
                         displayName += "  [REPAIR]";
 
-                    spriteBatch.DrawString(_fonts[1], prefix + displayName,
-                        new Vector2(leftX, listStartY + i * 32), color);
+                    float rowY = listStartY + i * 32;
+                    float textH = _fonts[1].MeasureString("Ay").Y;
+                    float textY = rowY + (32f - textH) * 0.5f;
+                    Vector2 prefixSize = _fonts[1].MeasureString(prefix);
+                    spriteBatch.DrawString(_fonts[1], prefix, new Vector2(leftX, textY), color);
+                    float cursor = leftX + prefixSize.X;
+                    ShipSprites.DrawIcon(spriteBatch, _game.Content, ships[i].Sprite, new Vector2(cursor, rowY), ShipSprites.PlayerColor);
+                    cursor += ShipSprites.IconSize + 6f;
+                    spriteBatch.DrawString(_fonts[1], displayName, new Vector2(cursor, textY), color);
                 }
             }
 

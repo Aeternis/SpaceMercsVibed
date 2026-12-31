@@ -2,6 +2,7 @@
   Name: Seax M.1
   Manufacturer: Savitri Systems, Ltd.
   HullTypeStr: Scout
+  Sprite: ship_triangle
   Rarity: 10
   TotalArmor: 4
   TotalStructure: 16
@@ -32,6 +33,7 @@
   Name: Seax M.2
   Manufacturer: Savitri Systems, Ltd.
   HullTypeStr: Scout
+  Sprite: ship_triangle
   Rarity: 3
   TotalArmor: 8
   TotalStructure: 16

@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Content;
 using Microsoft.Xna.Framework.Graphics;
 
 namespace SpaceMercsVibed
@@ -16,10 +17,12 @@ namespace SpaceMercsVibed
         {
             public int Polarity = 0;
             public string ResultText = "";
-            public EffectRecord(string st, int pol=0)
+            public Ship Vessel;
+            public EffectRecord(string st, int pol=0, Ship ship=null)
             {
                 this.Polarity = pol;
                 this.ResultText = st;
+                this.Vessel = ship;
             }
         }
         public static Dictionary<string, Action<CompanyRecord>> CompanyLevelEffects = new();
@@ -156,9 +159,9 @@ namespace SpaceMercsVibed
             }
         }
 
-        public static void RegisterEffect(string effectText, int polarity)
+        public static void RegisterEffect(string effectText, int polarity, Ship ship = null)
         {
-            EffectBuffer.Add(new EffectRecord(effectText, polarity));
+            EffectBuffer.Add(new EffectRecord(effectText, polarity, ship));
         }
         public static void ClearRegistry()
         {
@@ -182,25 +185,44 @@ namespace SpaceMercsVibed
             return results;
         }
 
+        public static int ConsequenceHeight()
+        {
+            int height = 0;
+            for (int i = 0; i < EffectBuffer.Count; i++)
+                height += EffectBuffer[i].Vessel != null ? 36 : 25;
+            return height;
+        }
+
         // Same colors as a resolved mission card: gains in green, losses in orange.
-        public static int DrawConsequences(SpriteBatch sb, SpriteFont font, float x, float y)
+        public static int DrawConsequences(SpriteBatch sb, SpriteFont font, float x, float y, ContentManager content)
         {
             if (!HasEffects() || sb == null || font == null)
                 return (int)y;
-            y = DrawConsequenceGroup(sb, font, x + 10f, y, GetRegistryEntries(POSITIVE_RESULT), Color.LimeGreen);
-            y = DrawConsequenceGroup(sb, font, x + 10f, y, GetRegistryEntries(NEUTRAL_RESULT), Color.LightGray);
-            y = DrawConsequenceGroup(sb, font, x + 10f, y, GetRegistryEntries(NEGATIVE_RESULT), Color.Orange);
+            y = DrawConsequenceGroup(sb, font, content, x + 10f, y, POSITIVE_RESULT, Color.LimeGreen);
+            y = DrawConsequenceGroup(sb, font, content, x + 10f, y, NEUTRAL_RESULT, Color.LightGray);
+            y = DrawConsequenceGroup(sb, font, content, x + 10f, y, NEGATIVE_RESULT, Color.Orange);
             return (int)y;
         }
 
-        static float DrawConsequenceGroup(SpriteBatch sb, SpriteFont font, float x, float y, List<string> lines, Color color)
+        static float DrawConsequenceGroup(SpriteBatch sb, SpriteFont font, ContentManager content, float x, float y, int polarity, Color color)
         {
-            if (lines == null)
-                return y;
-            for (int i = 0; i < lines.Count; i++)
+            for (int i = 0; i < EffectBuffer.Count; i++)
             {
-                y += 25f;
-                sb.DrawString(font, lines[i] ?? "", new Vector2(x, y), color, 0f, Vector2.Zero, 0.95f, SpriteEffects.None, 0f);
+                EffectRecord rec = EffectBuffer[i];
+                if (rec.Polarity != polarity)
+                    continue;
+                bool icon = rec.Vessel != null;
+                y += icon ? 36f : 25f;
+                float textX = x;
+                float textY = y;
+                if (icon)
+                {
+                    ShipSprites.DrawIcon(sb, content, rec.Vessel.Sprite, new Vector2(x, y), ShipSprites.PlayerColor);
+                    textX = x + ShipSprites.IconSize + 6f;
+                    float textH = font.MeasureString("Ay").Y * 0.95f;
+                    textY = y + (ShipSprites.IconSize - textH) * 0.5f;
+                }
+                sb.DrawString(font, rec.ResultText ?? "", new Vector2(textX, textY), color, 0f, Vector2.Zero, 0.95f, SpriteEffects.None, 0f);
             }
             return y;
         }
@@ -543,7 +565,7 @@ namespace SpaceMercsVibed
             Ship ship = c.Generator.StartingShip(c);
             if (ship == null)
                 return;
-            RegisterEffect("Obtained ship: " + ship.Name, POSITIVE_RESULT);
+            RegisterEffect("Obtained ship: " + ship.DisplayName(), POSITIVE_RESULT, ship);
             if (c.ActiveMission != null)
             {
                 if (c.ActiveMission.Reward == null)

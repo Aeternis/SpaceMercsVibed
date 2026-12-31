@@ -71,8 +71,7 @@ namespace SpaceMercsVibed
             _pixel?.Dispose();
             _pixel = new Texture2D(_game.GraphicsDevice, 1, 1);
             _pixel.SetData(new[] { Color.White });
-            _schematic.Attach(_pixel, _fonts[1]);
-            _schematic.EnsureChevron(_game.GraphicsDevice);
+            _schematic.Attach(_pixel, _fonts[1], _game.Content);
             _schematic.Hide();
 
             // Ships not currently deployed or sitting in the hangar for repair
@@ -90,7 +89,6 @@ namespace SpaceMercsVibed
 
         public void Unload()
         {
-            _schematic.DisposeChevron();
             _pixel?.Dispose();
             _pixel = null;
         }
@@ -198,9 +196,16 @@ namespace SpaceMercsVibed
             for (int i = 0; i < SlotCount; i++)
             {
                 string ship = ShipMarkedLabel(i);
+                Rectangle shipArea = UiPointer.MeasureStable(_fonts[0], "[ " + ship + " ]", "  " + ship + "  ", SlotX + i * SlotStride, SlotStartY, SlotScale);
+                if (SelectedShip(i) != null)
+                {
+                    shipArea.Width += ShipSprites.IconSize + 4;
+                    if (shipArea.Height < ShipSprites.IconSize)
+                        shipArea.Height = ShipSprites.IconSize;
+                }
                 _buttons.Add(new HitButton
                 {
-                    Area = UiPointer.MeasureStable(_fonts[0], "[ " + ship + " ]", "  " + ship + "  ", SlotX + i * SlotStride, SlotStartY, SlotScale),
+                    Area = shipArea,
                     Kind = HitKind.Ship,
                     Index = i
                 });
@@ -280,9 +285,7 @@ namespace SpaceMercsVibed
         {
             if (ship == null)
                 return "NONE";
-            if (!string.IsNullOrEmpty(ship.Name))
-                return ship.Name;
-            return ship.Identifier;
+            return ship.DisplayName();
         }
 
         private string ShipSlotName(Ship ship)
@@ -558,6 +561,13 @@ namespace SpaceMercsVibed
             Color color = lit ? Color.Yellow : Color.LightGray;
             Ship ship = SelectedShip(slot);
             x = DrawScaled(spriteBatch, focused ? "[ " : "  ", x, y, color);
+            if (ship != null)
+            {
+                float textH = _fonts[0].MeasureString("Ay").Y * SlotScale;
+                float iconY = y + (textH - ShipSprites.IconSize) * 0.5f;
+                ShipSprites.DrawIcon(spriteBatch, _game.Content, ship.Sprite, new Vector2(x, iconY), ShipSprites.PlayerColor);
+                x += ShipSprites.IconSize + 4f;
+            }
             x = DrawShipName(spriteBatch, ship, ShipSlotName(ship), x, y, color);
             DrawScaled(spriteBatch, focused ? " ]" : "  ", x, y, color);
         }

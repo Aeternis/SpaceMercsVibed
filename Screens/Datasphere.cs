@@ -61,8 +61,7 @@ namespace SpaceMercsVibed
             _pixel?.Dispose();
             _pixel = new Texture2D(_game.GraphicsDevice, 1, 1);
             _pixel.SetData(new[] { Color.White });
-            _schematic.Attach(_pixel, _fonts[1]);
-            _schematic.EnsureChevron(_game.GraphicsDevice);
+            _schematic.Attach(_pixel, _fonts[1], _game.Content);
             DataLoader.EnsureCatalogs();
             _snap = DatasphereLibrary.Read();
             _category = 0;
@@ -77,7 +76,6 @@ namespace SpaceMercsVibed
 
         public void Unload()
         {
-            _schematic.DisposeChevron();
             _schematic.Hide();
             _pixel?.Dispose();
             _pixel = null;
@@ -546,7 +544,7 @@ namespace SpaceMercsVibed
                 width = 40;
             if (height < 40)
                 height = 40;
-            _schematic.DrawHangar(spriteBatch, _preview, left, top, left + width + 28, top + height + 44);
+            _schematic.DrawHangar(spriteBatch, _preview, left, top, left + width + 28, top + height + 44, true);
             _schematic.DrawTips(spriteBatch, _game.GraphicsDevice.Viewport);
         }
 

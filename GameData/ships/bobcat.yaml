@@ -2,6 +2,7 @@
   Name: Bobcat Mk. I
   Manufacturer: Planet at Centauri Shipyards
   HullTypeStr: Explorer
+  Sprite: ship_diamond
   Rarity: 10
   TotalArmor: 10
   TotalStructure: 25
@@ -34,6 +35,7 @@
   Name: Bobcat Mk. II
   Manufacturer: Planet at Centauri Shipyards
   HullTypeStr: Explorer
+  Sprite: ship_diamond
   Rarity: 3
   TotalArmor: 15
   TotalStructure: 25

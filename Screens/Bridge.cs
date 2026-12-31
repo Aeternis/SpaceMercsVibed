@@ -596,7 +596,7 @@ namespace SpaceMercsVibed
             }
             y += ResolutionBodyHeight(text);
             if (EffectRegistry.HasEffects())
-                y += 25 * EffectLineCount();
+                y += EffectRegistry.ConsequenceHeight();
             y += 36;
             return y;
         }
@@ -606,15 +606,6 @@ namespace SpaceMercsVibed
             string sample = string.IsNullOrEmpty(text) ? " " : text;
             Vector2 size = _fonts[1].MeasureString(sample) * 0.95f;
             return (int)Math.Ceiling(size.Y) + 8;
-        }
-
-        private static int EffectLineCount()
-        {
-            if (!EffectRegistry.HasEffects())
-                return 0;
-            return EffectRegistry.GetRegistryEntries(EffectRegistry.POSITIVE_RESULT).Count
-                + EffectRegistry.GetRegistryEntries(EffectRegistry.NEUTRAL_RESULT).Count
-                + EffectRegistry.GetRegistryEntries(EffectRegistry.NEGATIVE_RESULT).Count;
         }
 
         private void DrawEvent(SpriteBatch spriteBatch, int rightX, int contentY)
@@ -638,7 +629,7 @@ namespace SpaceMercsVibed
                 spriteBatch.DrawString(_fonts[1], resolvedText, new Vector2(rightX, y), Color.LightGray, 0f, Vector2.Zero, 0.95f, SpriteEffects.None, 0f);
                 y += ResolutionBodyHeight(resolvedText);
                 if (EffectRegistry.HasEffects())
-                    y = EffectRegistry.DrawConsequences(spriteBatch, _fonts[1], rightX, y);
+                    y = EffectRegistry.DrawConsequences(spriteBatch, _fonts[1], rightX, y, _game.Content);
                 y += 36;
                 spriteBatch.DrawString(_fonts[1], "> Continue", new Vector2(rightX, y), Color.Yellow);
                 return;
