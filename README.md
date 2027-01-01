@@ -5,7 +5,7 @@ Become a mercenary commander in the dangerous Silver Strand, doing missions to p
 
 The best description of this game is that it is a blend of gameplay elements from space roguelikes (FTL, Void War, etc) and turn based tactics games (XCOM, Battletech, etc), set in an originl setting of my design. Code was developed through heavy use of Grok Build, though the data model is mine, the stats are my decisions, and game data files (including event text and other flavor text) are written by me directly.
 
-As a Mono project, you should be able to check this out in Visual Studio Code and simply press F5.
+As a Mono project, you should be able to check this out in Visual Studio Code and simply press F5. If you would rather just try this out without VS Code, just extract dist/SilverStrandRogues somewhere and run the executable.
 
 ## Menus
 
