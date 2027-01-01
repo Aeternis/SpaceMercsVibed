@@ -108,7 +108,7 @@ namespace SpaceMercsVibed
         // Usual hangar schematic, after name, identifier, and the power pools line.
         public static int HangarChevronSide(int screenWidth, int screenHeight)
         {
-            int left = screenWidth / 2 + 20;
+            int left = DividedLayout.RightContentX(screenWidth);
             int top = 216;
             int panelW = screenWidth - 28 - left;
             int panelH = screenHeight - 44 - top;
@@ -119,7 +119,7 @@ namespace SpaceMercsVibed
             return panelW < panelH ? panelW : panelH;
         }
 
-        public void DrawHangar(SpriteBatch spriteBatch, Ship ship, int left, int top, int screenWidth, int screenHeight, bool keepMagenta = false)
+        public static void HangarFrame(int left, int top, int screenWidth, int screenHeight, out float centerX, out float centerY, out int side)
         {
             int panelW = screenWidth - 28 - left;
             int panelH = screenHeight - 44 - top;
@@ -127,10 +127,15 @@ namespace SpaceMercsVibed
                 panelW = 40;
             if (panelH < 40)
                 panelH = 40;
-            int side = panelW < panelH ? panelW : panelH;
-            float centerX = left + panelW / 2f;
-            float centerY = top + panelH / 2f;
-            Draw(spriteBatch, ship, centerX, centerY, side, false, false, keepMagenta);
+            side = panelW < panelH ? panelW : panelH;
+            centerX = left + panelW / 2f;
+            centerY = top + panelH / 2f;
+        }
+
+        public void DrawHangar(SpriteBatch spriteBatch, Ship ship, int left, int top, int screenWidth, int screenHeight)
+        {
+            HangarFrame(left, top, screenWidth, screenHeight, out float centerX, out float centerY, out int side);
+            Draw(spriteBatch, ship, centerX, centerY, side, false, false);
         }
 
         public void DrawRefit(SpriteBatch spriteBatch, Ship ship, float centerX, float centerY, int side)
@@ -163,7 +168,7 @@ namespace SpaceMercsVibed
             return false;
         }
 
-        public void Draw(SpriteBatch spriteBatch, Ship ship, float centerX, float centerY, int side, bool keepLabelSize, bool verticalSlots = false, bool keepMagenta = false)
+        public void Draw(SpriteBatch spriteBatch, Ship ship, float centerX, float centerY, int side, bool keepLabelSize, bool verticalSlots = false)
         {
             _slotHits.Clear();
             _barHits.Clear();
@@ -174,7 +179,7 @@ namespace SpaceMercsVibed
             if (count < 4 || count > 6)
                 return;
 
-            DrawHullSprite(spriteBatch, ship, centerX, centerY, side, keepLabelSize, keepMagenta);
+            DrawHullSprite(spriteBatch, ship, centerX, centerY, side, keepLabelSize);
 
             float hullLeft = centerX - side / 2f;
             float hullTop = centerY - side / 2f;
@@ -1265,12 +1270,10 @@ namespace SpaceMercsVibed
             spriteBatch.Draw(_pixel, new Rectangle(rect.Right - 1, rect.Y, 1, rect.Height), color);
         }
 
-        void DrawHullSprite(SpriteBatch spriteBatch, Ship ship, float centerX, float centerY, int side, bool small, bool keepMagenta)
+        void DrawHullSprite(SpriteBatch spriteBatch, Ship ship, float centerX, float centerY, int side, bool small)
         {
             string asset = ShipSprites.SchematicAsset(ship == null ? "" : ship.Sprite, small);
-            Texture2D art = keepMagenta
-                ? ShipSprites.Original(_content, asset)
-                : ShipSprites.Colored(_content, spriteBatch.GraphicsDevice, asset, ShipSprites.PlayerColor);
+            Texture2D art = ShipSprites.Original(_content, asset);
             if (art == null || art.Width < 1)
                 return;
             float scale = side / (float)art.Width;

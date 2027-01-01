@@ -13,9 +13,12 @@ namespace SpaceMercsVibed
         const int FocusConfirm = 12;
         const int FocusCancel = 13;
         const float SlotScale = 0.85f;
-        const int SlotStartY = 130;
-        const int SlotX = 60;
-        const int SlotStride = 180;
+        const int SlotStartY = 170;
+        const int ColumnTop = 116;
+        const int ColumnPad = 12;
+        const int ConfirmY = 520;
+        const int HintY = 580;
+        const int WarnY = 610;
 
         private readonly SpaceMercsGame _game;
         private readonly SpriteFont[] _fonts;
@@ -49,6 +52,7 @@ namespace SpaceMercsVibed
         private KeyboardState _prevKeyboard;
         private MouseState _prevMouse;
         private Texture2D _pixel;
+        private Texture2D _missions;
         private readonly ShipSchematicView _schematic = new();
 
         public MissionDeployScreen(SpaceMercsGame game, SpriteFont[] fonts, Mission mission)
@@ -73,6 +77,14 @@ namespace SpaceMercsVibed
             _pixel.SetData(new[] { Color.White });
             _schematic.Attach(_pixel, _fonts[1], _game.Content);
             _schematic.Hide();
+            try
+            {
+                _missions = _game.Content.Load<Texture2D>("Missions");
+            }
+            catch (Exception)
+            {
+                _missions = null;
+            }
 
             // Ships not currently deployed or sitting in the hangar for repair
             Ship repairing = _game.Company.ActiveRepair != null ? _game.Company.ActiveRepair.Ship : null;
@@ -195,25 +207,15 @@ namespace SpaceMercsVibed
 
             for (int i = 0; i < SlotCount; i++)
             {
-                string ship = ShipMarkedLabel(i);
-                Rectangle shipArea = UiPointer.MeasureStable(_fonts[0], "[ " + ship + " ]", "  " + ship + "  ", SlotX + i * SlotStride, SlotStartY, SlotScale);
-                if (SelectedShip(i) != null)
-                {
-                    shipArea.Width += ShipSprites.IconSize + 4;
-                    if (shipArea.Height < ShipSprites.IconSize)
-                        shipArea.Height = ShipSprites.IconSize;
-                }
                 _buttons.Add(new HitButton
                 {
-                    Area = shipArea,
+                    Area = UiPointer.MakeRect(InnerX(i), SlotStartY, InnerW(i), ShipHitHeight(i)),
                     Kind = HitKind.Ship,
                     Index = i
                 });
-
-                string pilot = PilotLabel(i);
                 _buttons.Add(new HitButton
                 {
-                    Area = UiPointer.MeasureStable(_fonts[0], "[ " + pilot + " ]", "  " + pilot + "  ", SlotX + i * SlotStride, SlotStartY + 190, SlotScale),
+                    Area = UiPointer.MakeRect(InnerX(i), SlotStartY + 190, InnerW(i), PilotHitHeight(i)),
                     Kind = HitKind.Pilot,
                     Index = i
                 });
@@ -221,12 +223,12 @@ namespace SpaceMercsVibed
 
             _buttons.Add(new HitButton
             {
-                Area = UiPointer.MeasureStable(_fonts[0], "> Confirm <", "  Confirm  ", 200, 480),
+                Area = UiPointer.MeasureStable(_fonts[0], "> Confirm <", "  Confirm  ", 200, ConfirmY),
                 Kind = HitKind.Confirm
             });
             _buttons.Add(new HitButton
             {
-                Area = UiPointer.MeasureStable(_fonts[0], "> Cancel <", "  Cancel  ", 420, 480),
+                Area = UiPointer.MeasureStable(_fonts[0], "> Cancel <", "  Cancel  ", 420, ConfirmY),
                 Kind = HitKind.Cancel
             });
 
@@ -241,31 +243,31 @@ namespace SpaceMercsVibed
                     _dropdownItems.Add(selection);
             }
 
-            float textWidth = _fonts[0].MeasureString("NONE").X;
-            for (int i = 0; i < _dropdownItems.Count; i++)
-            {
-                float width = _fonts[0].MeasureString(DropdownText(_dropdownItems[i])).X;
-                if (width > textWidth)
-                    textWidth = width;
-            }
-
-            int panelWidth = (int)Math.Ceiling(textWidth * SlotScale) + 20;
-            if (panelWidth < 150)
-                panelWidth = 150;
-            float line = _fonts[0].MeasureString("Ay").Y * SlotScale;
-            int rowHeight = (int)Math.Ceiling(line) + 4;
-            int panelHeight = _dropdownItems.Count * rowHeight + 8;
             var viewport = _game.GraphicsDevice.Viewport;
-            int panelX = SlotX + _openShipSlot * SlotStride;
-            int panelY = SlotStartY + (int)Math.Ceiling(line) + 6;
-            if (panelX + panelWidth > viewport.Width - 12)
-                panelX = viewport.Width - 12 - panelWidth;
-            if (panelX < 8)
-                panelX = 8;
-            _dropdownBounds = new Rectangle(panelX, panelY, panelWidth, panelHeight);
+            int panelX = ColumnX(_openShipSlot);
+            int panelW = ColumnW(_openShipSlot);
+            float textMax = panelW - 16f;
+            if (textMax < 20f)
+                textMax = 20f;
+            float line = LineHeight();
+            var rowHeights = new List<int>();
+            int panelHeight = 8;
             for (int i = 0; i < _dropdownItems.Count; i++)
             {
-                _dropdownRows.Add(new Rectangle(panelX + 4, panelY + 4 + i * rowHeight, panelWidth - 8, rowHeight));
+                int lines = DropdownLineCount(_dropdownItems[i], textMax);
+                int rowHeight = lines * (int)Math.Ceiling(line) + 4;
+                rowHeights.Add(rowHeight);
+                panelHeight += rowHeight;
+            }
+            int panelY = SlotStartY + ShipHitHeight(_openShipSlot) + 6;
+            if (panelY + panelHeight > viewport.Height - 8)
+                panelY = Math.Max(8, viewport.Height - 8 - panelHeight);
+            _dropdownBounds = new Rectangle(panelX, panelY, panelW, panelHeight);
+            int rowY = panelY + 4;
+            for (int i = 0; i < _dropdownItems.Count; i++)
+            {
+                _dropdownRows.Add(new Rectangle(panelX + 4, rowY, panelW - 8, rowHeights[i]));
+                rowY += rowHeights[i];
             }
         }
 
@@ -297,26 +299,6 @@ namespace SpaceMercsVibed
             if (!string.IsNullOrEmpty(ship.Name))
                 return ship.Name;
             return "NONE";
-        }
-
-        private string ShipMarkedLabel(int slot)
-        {
-            Ship ship = SelectedShip(slot);
-            if (ship == null)
-                return "NONE";
-            if (!ship.IsFlightCapable() || ship.HasWearDamage())
-                return "[!] " + ShipSlotName(ship);
-            return ShipSlotName(ship);
-        }
-
-        private string DropdownText(int selection)
-        {
-            if (selection <= 0 || selection > _availableShips.Count)
-                return "NONE";
-            Ship ship = _availableShips[selection - 1];
-            if (!ship.IsFlightCapable() || ship.HasWearDamage())
-                return "[!] " + ShipListName(ship);
-            return ShipListName(ship);
         }
 
         private string PilotLabel(int slot)
@@ -502,25 +484,21 @@ namespace SpaceMercsVibed
             LayoutButtons();
             var viewport = _game.GraphicsDevice.Viewport;
             int width = viewport.Width;
+            int height = viewport.Height;
+            DrawMissionsBackdrop(spriteBatch, width, height);
+            DrawPairPlates(spriteBatch, height);
 
             spriteBatch.DrawString(_fonts[0], "DEPLOY FORCES", new Vector2(width / 2 - 90, 30), Color.White);
             spriteBatch.DrawString(_fonts[0], _mission.Name, new Vector2(width / 2 - 100, 70), Color.CornflowerBlue);
 
-            spriteBatch.DrawString(_fonts[0], "Ships", new Vector2(80, SlotStartY - 30), Color.LightBlue);
-            spriteBatch.DrawString(_fonts[0], "Pilots", new Vector2(80, SlotStartY + 160), Color.LightBlue);
+            spriteBatch.DrawString(_fonts[0], "Ships", new Vector2(ColumnPad, SlotStartY - 30), Color.LightBlue);
+            spriteBatch.DrawString(_fonts[0], "Pilots", new Vector2(ColumnPad, SlotStartY + 160), Color.LightBlue);
 
             for (int i = 0; i < SlotCount; i++)
                 DrawShipSlot(spriteBatch, i);
 
             for (int i = 0; i < SlotCount; i++)
-            {
-                bool focused = _focus == (i + SlotCount);
-                bool lit = focused || (_hasHover && _hover.Kind == HitKind.Pilot && _hover.Index == i);
-                string label = PilotLabel(i);
-                Color c = lit ? Color.Yellow : Color.LightGray;
-                string text = focused ? "[ " + label + " ]" : "  " + label + "  ";
-                spriteBatch.DrawString(_fonts[0], text, new Vector2(SlotX + i * SlotStride, SlotStartY + 190), c, 0f, Vector2.Zero, SlotScale, SpriteEffects.None, 0f);
-            }
+                DrawPilotSlot(spriteBatch, i);
 
             bool canConfirm = CanConfirm();
             bool confirmFocused = _focus == FocusConfirm;
@@ -530,46 +508,204 @@ namespace SpaceMercsVibed
 
             Color confirmColor = !canConfirm ? Color.DarkGray : (confirmLit ? Color.Yellow : Color.LightGreen);
             string confirmText = confirmFocused ? "> Confirm <" : "  Confirm  ";
-            spriteBatch.DrawString(_fonts[0], confirmText, new Vector2(200, 480), confirmColor);
+            spriteBatch.DrawString(_fonts[0], confirmText, new Vector2(200, ConfirmY), confirmColor);
 
             Color cancelColor = cancelLit ? Color.Yellow : Color.LightGray;
             string cancelText = cancelFocused ? "> Cancel <" : "  Cancel  ";
-            spriteBatch.DrawString(_fonts[0], cancelText, new Vector2(420, 480), cancelColor);
+            spriteBatch.DrawString(_fonts[0], cancelText, new Vector2(420, ConfirmY), cancelColor);
 
             spriteBatch.DrawString(_fonts[0], "L/R Switch slot   |   U/D Cycle ship or pilot   |   Click a ship slot to list it   |   Enter Confirm   |   Esc Back",
-                new Vector2(60, 540), Color.DarkGray, 0f, Vector2.Zero, 0.75f, SpriteEffects.None, 0f);
+                new Vector2(60, HintY), Color.DarkGray, 0f, Vector2.Zero, 0.75f, SpriteEffects.None, 0f);
 
             if (HasUnreadyShip())
             {
-                spriteBatch.DrawString(_fonts[0], "A slotted ship is not ready for flight", new Vector2(60, 570), Color.OrangeRed, 0f, Vector2.Zero, 0.8f, SpriteEffects.None, 0f);
+                spriteBatch.DrawString(_fonts[0], "A slotted ship is not ready for flight", new Vector2(60, WarnY), Color.OrangeRed, 0f, Vector2.Zero, 0.8f, SpriteEffects.None, 0f);
             }
             else if (!canConfirm)
             {
-                spriteBatch.DrawString(_fonts[0], "At least one ship + matching pilot required", new Vector2(60, 570), Color.OrangeRed, 0f, Vector2.Zero, 0.8f, SpriteEffects.None, 0f);
+                spriteBatch.DrawString(_fonts[0], "At least one ship + matching pilot required", new Vector2(60, WarnY), Color.OrangeRed, 0f, Vector2.Zero, 0.8f, SpriteEffects.None, 0f);
             }
 
             DrawShipDropdown(spriteBatch);
             DrawHoverPopup(spriteBatch, viewport);
         }
 
+        private void DrawMissionsBackdrop(SpriteBatch spriteBatch, int width, int height)
+        {
+            if (_missions == null || _missions.Width < 1 || _missions.Height < 1)
+                return;
+            var panel = new Rectangle(0, 0, width, height);
+            float scale = Math.Max(panel.Width / (float)_missions.Width, panel.Height / (float)_missions.Height);
+            float destW = _missions.Width * scale;
+            float destH = _missions.Height * scale;
+            float destX = panel.X + (panel.Width - destW) * 0.5f;
+            float destY = panel.Y + (panel.Height - destH) * 0.5f;
+            float srcX = (panel.X - destX) / scale;
+            float srcY = (panel.Y - destY) / scale;
+            float srcW = panel.Width / scale;
+            float srcH = panel.Height / scale;
+            if (srcX < 0f)
+            {
+                srcW += srcX;
+                srcX = 0f;
+            }
+            if (srcY < 0f)
+            {
+                srcH += srcY;
+                srcY = 0f;
+            }
+            if (srcX + srcW > _missions.Width)
+                srcW = _missions.Width - srcX;
+            if (srcY + srcH > _missions.Height)
+                srcH = _missions.Height - srcY;
+            if (srcW < 1f || srcH < 1f)
+                return;
+            var source = new Rectangle(
+                (int)Math.Round(srcX),
+                (int)Math.Round(srcY),
+                Math.Max(1, (int)Math.Round(srcW)),
+                Math.Max(1, (int)Math.Round(srcH)));
+            if (source.Right > _missions.Width)
+                source.Width = _missions.Width - source.X;
+            if (source.Bottom > _missions.Height)
+                source.Height = _missions.Height - source.Y;
+            if (source.Width < 1 || source.Height < 1)
+                return;
+            spriteBatch.Draw(_missions, panel, source, Color.White);
+        }
+
+        private int ScreenWidth => _game.GraphicsDevice.Viewport.Width;
+
+        private int ColumnX(int index)
+        {
+            return index * ScreenWidth / SlotCount;
+        }
+
+        private int ColumnW(int index)
+        {
+            return (index + 1) * ScreenWidth / SlotCount - ColumnX(index);
+        }
+
+        private float InnerX(int slot)
+        {
+            return ColumnX(slot) + ColumnPad;
+        }
+
+        private float InnerW(int slot)
+        {
+            float width = ColumnW(slot) - ColumnPad * 2f;
+            return width < 40f ? 40f : width;
+        }
+
+        private float LineHeight()
+        {
+            return _fonts[0].MeasureString("Ay").Y * SlotScale;
+        }
+
+        private float ScaledWidth(string text)
+        {
+            return _fonts[0].MeasureString(string.IsNullOrEmpty(text) ? " " : text).X * SlotScale;
+        }
+
+        private void DrawPairPlates(SpriteBatch spriteBatch, int height)
+        {
+            if (_pixel == null || _fonts == null || _fonts[0] == null)
+                return;
+            int top = ColumnTop;
+            if (top >= height)
+                return;
+            for (int i = 0; i < SlotCount; i++)
+            {
+                int w = ColumnW(i);
+                if (w < 1)
+                    continue;
+                var rect = new Rectangle(ColumnX(i), top, w, height - top);
+                spriteBatch.Draw(_pixel, rect, Color.Black * 0.75f);
+                DrawRect(spriteBatch, rect, new Color(64, 68, 76));
+            }
+        }
+
+        private int ShipHitHeight(int slot)
+        {
+            Ship ship = SelectedShip(slot);
+            bool warn = ship != null && (!ship.IsFlightCapable() || ship.HasWearDamage());
+            float budget = NameBudget(slot, ship != null, warn);
+            int lines = WrapLine(_fonts[0], ShipSlotName(ship), budget, SlotScale).Count;
+            float height = lines * LineHeight();
+            if (ship != null && ShipSprites.IconSize > height)
+                height = ShipSprites.IconSize;
+            return (int)Math.Ceiling(height);
+        }
+
+        private int PilotHitHeight(int slot)
+        {
+            float budget = InnerW(slot) - ScaledWidth("[ ") * 2f;
+            if (budget < 20f)
+                budget = 20f;
+            int lines = WrapLine(_fonts[0], PilotLabel(slot), budget, SlotScale).Count;
+            return Math.Max(1, (int)Math.Ceiling(lines * LineHeight()));
+        }
+
+        private float NameBudget(int slot, bool icon, bool warn)
+        {
+            float budget = InnerW(slot) - ScaledWidth("[ ") * 2f;
+            if (icon)
+                budget -= ShipSprites.IconSize + 4f;
+            if (warn)
+                budget -= ScaledWidth("[!] ");
+            return budget < 20f ? 20f : budget;
+        }
+
         private void DrawShipSlot(SpriteBatch spriteBatch, int slot)
         {
             bool focused = _focus == slot;
             bool lit = focused || (_hasHover && _hover.Kind == HitKind.Ship && _hover.Index == slot);
-            float x = SlotX + slot * SlotStride;
             float y = SlotStartY;
             Color color = lit ? Color.Yellow : Color.LightGray;
             Ship ship = SelectedShip(slot);
+            bool warn = ship != null && (!ship.IsFlightCapable() || ship.HasWearDamage());
+            Color warnColor = ship != null && !ship.IsFlightCapable() ? Color.Red : Color.Yellow;
+            Color nameColor = ship != null && !ship.IsFlightCapable() ? Color.Gray : color;
+            string label = ShipSlotName(ship);
+            float x = InnerX(slot);
             x = DrawScaled(spriteBatch, focused ? "[ " : "  ", x, y, color);
             if (ship != null)
             {
-                float textH = _fonts[0].MeasureString("Ay").Y * SlotScale;
-                float iconY = y + (textH - ShipSprites.IconSize) * 0.5f;
-                ShipSprites.DrawIcon(spriteBatch, _game.Content, ship.Sprite, new Vector2(x, iconY), ShipSprites.PlayerColor);
+                float iconY = y + (LineHeight() - ShipSprites.IconSize) * 0.5f;
+                ShipSprites.DrawIcon(spriteBatch, _game.Content, ship.Sprite, new Vector2(x, iconY));
                 x += ShipSprites.IconSize + 4f;
             }
-            x = DrawShipName(spriteBatch, ship, ShipSlotName(ship), x, y, color);
-            DrawScaled(spriteBatch, focused ? " ]" : "  ", x, y, color);
+            if (warn)
+                x = DrawScaled(spriteBatch, "[!] ", x, y, warnColor);
+            float budget = NameBudget(slot, ship != null, warn);
+            List<string> lines = WrapLine(_fonts[0], label, budget, SlotScale);
+            DrawWrapped(spriteBatch, lines, x, y, nameColor);
+            if (lines.Count > 0)
+                DrawScaled(spriteBatch, focused ? " ]" : "  ", x + ScaledWidth(lines[0]), y, color);
+        }
+
+        private void DrawPilotSlot(SpriteBatch spriteBatch, int slot)
+        {
+            bool focused = _focus == (slot + SlotCount);
+            bool lit = focused || (_hasHover && _hover.Kind == HitKind.Pilot && _hover.Index == slot);
+            Color color = lit ? Color.Yellow : Color.LightGray;
+            float budget = InnerW(slot) - ScaledWidth("[ ") * 2f;
+            if (budget < 20f)
+                budget = 20f;
+            float x = InnerX(slot);
+            float y = SlotStartY + 190;
+            x = DrawScaled(spriteBatch, focused ? "[ " : "  ", x, y, color);
+            List<string> lines = WrapLine(_fonts[0], PilotLabel(slot), budget, SlotScale);
+            DrawWrapped(spriteBatch, lines, x, y, color);
+            if (lines.Count > 0)
+                DrawScaled(spriteBatch, focused ? " ]" : "  ", x + ScaledWidth(lines[0]), y, color);
+        }
+
+        private void DrawWrapped(SpriteBatch spriteBatch, List<string> lines, float x, float y, Color color)
+        {
+            float lineH = LineHeight();
+            for (int i = 0; i < lines.Count; i++)
+                DrawScaled(spriteBatch, lines[i], x, y + i * lineH, color);
         }
 
         private void DrawShipDropdown(SpriteBatch spriteBatch)
@@ -589,26 +725,30 @@ namespace SpaceMercsVibed
                 if (selection > 0 && selection <= _availableShips.Count)
                     ship = _availableShips[selection - 1];
                 Color name = i == _dropdownHover ? Color.Yellow : Color.LightGray;
-                DrawShipName(spriteBatch, ship, ShipListName(ship), row.X + 4, row.Y + 1, name);
+                bool warn = ship != null && (!ship.IsFlightCapable() || ship.HasWearDamage());
+                Color warnColor = ship != null && !ship.IsFlightCapable() ? Color.Red : Color.Yellow;
+                Color nameColor = ship != null && !ship.IsFlightCapable() ? Color.Gray : name;
+                float x = row.X + 4;
+                float y = row.Y + 2;
+                if (warn)
+                    x = DrawScaled(spriteBatch, "[!] ", x, y, warnColor);
+                float budget = row.Width - 8f - (warn ? ScaledWidth("[!] ") : 0f);
+                if (budget < 20f)
+                    budget = 20f;
+                string label = ship == null ? "NONE" : ShipListName(ship);
+                DrawWrapped(spriteBatch, WrapLine(_fonts[0], label, budget, SlotScale), x, y, nameColor);
             }
         }
 
-        // Unflyable craft get a red mark and a grey name. Worn craft get a yellow mark.
-        private float DrawShipName(SpriteBatch spriteBatch, Ship ship, string label, float x, float y, Color nameColor)
+        private int DropdownLineCount(int selection, float rowInnerWidth)
         {
-            if (ship == null)
-                return DrawScaled(spriteBatch, "NONE", x, y, nameColor);
-            if (!ship.IsFlightCapable())
-            {
-                x = DrawScaled(spriteBatch, "[!] ", x, y, Color.Red);
-                return DrawScaled(spriteBatch, label, x, y, Color.Gray);
-            }
-            if (ship.HasWearDamage())
-            {
-                x = DrawScaled(spriteBatch, "[!] ", x, y, Color.Yellow);
-                return DrawScaled(spriteBatch, label, x, y, nameColor);
-            }
-            return DrawScaled(spriteBatch, label, x, y, nameColor);
+            Ship ship = selection > 0 && selection <= _availableShips.Count ? _availableShips[selection - 1] : null;
+            bool warn = ship != null && (!ship.IsFlightCapable() || ship.HasWearDamage());
+            float budget = rowInnerWidth - (warn ? ScaledWidth("[!] ") : 0f);
+            if (budget < 20f)
+                budget = 20f;
+            string label = ship == null ? "NONE" : ShipListName(ship);
+            return WrapLine(_fonts[0], label, budget, SlotScale).Count;
         }
 
         private void DrawHoverPopup(SpriteBatch spriteBatch, Viewport viewport)
@@ -778,6 +918,61 @@ namespace SpaceMercsVibed
             }
 
             return new Rectangle(x, y, panelW, panelH);
+        }
+
+        private static List<string> WrapLine(SpriteFont font, string text, float maxWidth, float scale)
+        {
+            var lines = new List<string>();
+            if (string.IsNullOrEmpty(text) || font == null)
+            {
+                lines.Add("");
+                return lines;
+            }
+            if (maxWidth < 20f)
+                maxWidth = 20f;
+            if (font.MeasureString(text).X * scale <= maxWidth)
+            {
+                lines.Add(text);
+                return lines;
+            }
+
+            int start = 0;
+            while (start < text.Length)
+            {
+                if (lines.Count > 0)
+                {
+                    while (start < text.Length && text[start] == ' ')
+                        start++;
+                }
+                if (start >= text.Length)
+                    break;
+
+                int best = start + 1;
+                int lastSpace = -1;
+                for (int end = start + 1; end <= text.Length; end++)
+                {
+                    string slice = text.Substring(start, end - start);
+                    if (font.MeasureString(slice).X * scale > maxWidth)
+                        break;
+                    best = end;
+                    if (text[end - 1] == ' ')
+                        lastSpace = end;
+                }
+
+                int cut = best;
+                if (best < text.Length && lastSpace > start)
+                    cut = lastSpace;
+                if (cut <= start)
+                    cut = start + 1;
+                string line = text.Substring(start, cut - start).TrimEnd();
+                if (line.Length > 0)
+                    lines.Add(line);
+                start = cut;
+            }
+
+            if (lines.Count == 0)
+                lines.Add(text);
+            return lines;
         }
 
         private float DrawScaled(SpriteBatch spriteBatch, string text, float x, float y, Color color)

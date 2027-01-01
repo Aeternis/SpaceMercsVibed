@@ -2,7 +2,7 @@
   Name: Albatross Mk. I
   Manufacturer: Planet at Centauri Shipyards
   HullTypeStr: Explorer
-  Sprite: ship_diamond
+  Sprite: Albatross
   Rarity: 10
   TotalArmor: 10
   TotalStructure: 25
@@ -35,7 +35,7 @@
   Name: Albatross Mk. II
   Manufacturer: Planet at Centauri Shipyards
   HullTypeStr: Explorer
-  Sprite: ship_diamond
+  Sprite: Albatross
   Rarity: 3
   TotalArmor: 15
   TotalStructure: 25

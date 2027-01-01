@@ -55,6 +55,7 @@ namespace SpaceMercsVibed
         const float NoteHold = 5f;
         const float NoteFade = 3f;
         const float NoteBlink = 0.3f;
+        const int NotesTop = 400;
         int _scroll;
         int _contentHeight;
         Rectangle _inventoryPanel;
@@ -814,6 +815,8 @@ namespace SpaceMercsVibed
         {
             Viewport viewport = _game.GraphicsDevice.Viewport;
             Layout();
+            HangarDeck.Draw(spriteBatch, _game.Content, viewport.Bounds, _schematicCenter);
+            DrawControlsPlate(spriteBatch);
             spriteBatch.DrawString(_fonts[0], "REFIT", new Vector2(viewport.Width / 2f - 40, 24), Color.White);
 
             Ship ship = _session != null ? _session.Working : _ship;
@@ -916,7 +919,7 @@ namespace SpaceMercsVibed
             {
                 _notePanel = Rectangle.Empty;
                 int x = 40;
-                int y = 400;
+                int y = NotesTop;
                 int bottom = _game.GraphicsDevice.Viewport.Height - 70;
                 for (int i = 0; i < _notes.Count && y < bottom; i++)
                     DrawWrapped(spriteBatch, _notes[i], x, ref y, 250, Color.LightGray);
@@ -944,7 +947,7 @@ namespace SpaceMercsVibed
             int textBlock = lines.Count * 22;
             int panelW = inner + pad * 2;
             int panelH = pad + markH + gap + textBlock + pad;
-            var panel = new Rectangle(40, 400, panelW, panelH);
+            var panel = new Rectangle(40, NotesTop, panelW, panelH);
             _notePanel = panel;
 
             float alpha = NoteAlpha();
@@ -1056,6 +1059,64 @@ namespace SpaceMercsVibed
                 spriteBatch.DrawString(_fonts[1], line, new Vector2(x, y), color);
                 y += 22;
             }
+        }
+
+        // Left column only. NotesTop is reserved for the error panel, and the schematic starts at x = 300.
+        void DrawControlsPlate(SpriteBatch spriteBatch)
+        {
+            if (_pixel == null || _fonts[1] == null)
+                return;
+            const int columnRight = 292;
+            Rectangle bounds = new Rectangle(40, 96, 1, 1);
+            bool any = false;
+            Ship ship = _session != null ? _session.Working : _ship;
+            if (ship != null)
+            {
+                string name = ship.DisplayName();
+                float scale = 1f;
+                float nameWidth = _fonts[1].MeasureString(name).X;
+                if (nameWidth > 250f && nameWidth > 1f)
+                    scale = 250f / nameWidth;
+                bounds = TextRect(40, 96, name, scale);
+                any = true;
+                string pools = "WEP " + ship.WeaponPower + "/" + ship.MaxWeaponPower
+                    + "   ENG " + ship.EnginePower + "/" + ship.MaxEnginePower
+                    + "   CPU " + ship.ComputerPower + "/" + ship.MaxComputerPower;
+                bounds = Rectangle.Union(bounds, TextRect(40, 124, pools, 0.85f));
+                bounds = Rectangle.Union(bounds, TextRect(40, 148, OptionalLine(ship), 0.85f));
+                bounds = Rectangle.Union(bounds, TextRect(40, 172, "Maximum weapon size: " + ship.WeaponSize, 0.85f));
+            }
+            for (int i = 0; i < _buttons.Count; i++)
+            {
+                bounds = any ? Rectangle.Union(bounds, _buttons[i].Area) : _buttons[i].Area;
+                any = true;
+            }
+            if (!any)
+                return;
+            bounds.Inflate(14, 12);
+            if (bounds.X < 8)
+            {
+                bounds.Width -= 8 - bounds.X;
+                bounds.X = 8;
+            }
+            if (bounds.Right > columnRight)
+                bounds.Width = columnRight - bounds.X;
+            if (bounds.Bottom > NotesTop)
+                bounds.Height = NotesTop - bounds.Y;
+            if (bounds.Width < 1 || bounds.Height < 1)
+                return;
+            spriteBatch.Draw(_pixel, bounds, Color.Black * 0.75f);
+            DrawRect(spriteBatch, bounds, new Color(64, 68, 76));
+        }
+
+        Rectangle TextRect(float x, float y, string text, float scale)
+        {
+            Vector2 size = _fonts[1].MeasureString(string.IsNullOrEmpty(text) ? " " : text) * scale;
+            return new Rectangle(
+                (int)Math.Floor(x),
+                (int)Math.Floor(y),
+                Math.Max(1, (int)Math.Ceiling(size.X)),
+                Math.Max(1, (int)Math.Ceiling(size.Y)));
         }
 
         void DrawInventory(SpriteBatch spriteBatch, Point mouse)

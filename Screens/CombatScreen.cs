@@ -771,7 +771,6 @@ namespace SpaceMercsVibed
             ShipSprites.DrawRotated(spriteBatch, _game.Content, sprite, unit.Position, rotation, ShipSprites.IconSize, body);
             if (unit.CurrentShielding() > 0)
                 DrawShieldOval(spriteBatch, unit.Position, rotation);
-            DrawFacing(spriteBatch, unit.Position, unit.Heading, ColorFor(unit));
             if (unit.IonStackCount() > 0)
                 DrawIonOutline(spriteBatch, unit.Position);
             if (unit.MarkRemaining > 0f)
@@ -782,12 +781,6 @@ namespace SpaceMercsVibed
         {
             spriteBatch.Draw(_shieldOval, position, null, new Color(186, 220, 255, 26), rotation,
                 new Vector2(_shieldOval.Width * 0.5f, _shieldOval.Height * 0.5f), 1f, SpriteEffects.None, 0f);
-        }
-
-        void DrawFacing(SpriteBatch spriteBatch, Vector2 position, float heading, Color color)
-        {
-            Vector2 forward = new Vector2(MathF.Cos(heading), MathF.Sin(heading));
-            DrawLine(spriteBatch, position, position + forward * 40f, color);
         }
 
         void DrawCrosshair(SpriteBatch spriteBatch, Vector2 position)
@@ -1180,7 +1173,7 @@ namespace SpaceMercsVibed
                     Vector2 prefixSize = _fonts[1].MeasureString(prefix);
                     spriteBatch.DrawString(_fonts[1], prefix, new Vector2(row.Bounds.X, textY), color);
                     float iconX = row.Bounds.X + prefixSize.X;
-                    ShipSprites.DrawIcon(spriteBatch, _game.Content, row.Unit.Vessel.Sprite, new Vector2(iconX, row.Bounds.Y), ShipSprites.PlayerColor);
+                    ShipSprites.DrawIcon(spriteBatch, _game.Content, row.Unit.Vessel.Sprite, new Vector2(iconX, row.Bounds.Y));
                     spriteBatch.DrawString(_fonts[1], row.Text, new Vector2(iconX + ShipSprites.IconSize + 6f, textY), color);
                 }
             }

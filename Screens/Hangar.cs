@@ -393,7 +393,7 @@ namespace SpaceMercsVibed
 
         private DetailActions DetailActionsFor(Ship ship)
         {
-            int rightX = _game.GraphicsDevice.Viewport.Width / 2 + 20;
+            int rightX = DividedLayout.RightContentX(_game.GraphicsDevice.Viewport.Width);
             DetailActions actions = new DetailActions();
             if (ship == null)
                 return actions;
@@ -438,19 +438,46 @@ namespace SpaceMercsVibed
             return actions;
         }
 
+        // Top of the hangar schematic. Matches the detail walk: identifier, the gap, the pools line, then 20px.
+        private int SchematicTop(Ship ship)
+        {
+            if (ship == null)
+                return 90;
+            DetailActions actions = DetailActionsFor(ship);
+            return actions.StatsY + 32 + 10 + 32 + 20;
+        }
+
+        private void DrawHangarDeck(SpriteBatch spriteBatch, int width, int height)
+        {
+            int split = DividedLayout.Split(width);
+            int rightX = split + 20;
+            var panel = new Rectangle(split, 0, width - split, height);
+            Ship ship = SelectedShip();
+            Vector2 anchor;
+            if (ship != null)
+            {
+                ShipSchematicView.HangarFrame(rightX, SchematicTop(ship), width, height, out float x, out float y, out _);
+                anchor = new Vector2(x, y);
+            }
+            else
+                anchor = new Vector2(panel.X + panel.Width * 0.5f, panel.Y + panel.Height * 0.5f);
+            HangarDeck.Draw(spriteBatch, _game.Content, panel, anchor);
+        }
+
         private void LayoutButtons()
         {
             _buttons.Clear();
             var viewport = _game.GraphicsDevice.Viewport;
+            int shift = DividedLayout.LeftShift(_fonts[0]);
             _buttons.Add(new HitButton
             {
-                Area = UiPointer.Measure(_fonts[1], "Game Menu (M)", 40, 25),
+                Area = UiPointer.Measure(_fonts[1], "Game Menu (M)", 40, 25 + shift),
                 Kind = HitKind.Menu
             });
 
             int leftX = 50;
-            int listStartY = 90;
-            int rightX = viewport.Width / 2 + 20;
+            int listStartY = 90 + shift;
+            int rightX = DividedLayout.RightContentX(viewport.Width);
             float rowWidth = Math.Max(40, rightX - leftX - 16);
             var ships = _game.Company.Ships;
             for (int i = 0; i < ships.Count; i++)
@@ -581,13 +608,15 @@ namespace SpaceMercsVibed
             var viewport = _game.GraphicsDevice.Viewport;
             int width = viewport.Width;
             int height = viewport.Height;
+            DrawHangarDeck(spriteBatch, width, height);
 
             bool menuHot = _hasHover && _hover.Kind == HitKind.Menu;
-            spriteBatch.DrawString(_fonts[1], "Game Menu (M)", new Vector2(40, 25), menuHot ? Color.Yellow : Color.Gray);
-            spriteBatch.DrawString(_fonts[0], "HANGAR", new Vector2(width / 2 - 50, 25), Color.White);
+            int shift = DividedLayout.LeftShift(_fonts[0]);
+            DividedLayout.DrawTitle(spriteBatch, _fonts[0], "HANGAR", width);
+            spriteBatch.DrawString(_fonts[1], "Game Menu (M)", new Vector2(40, 25 + shift), menuHot ? Color.Yellow : Color.Gray);
 
             int leftX = 50;
-            int listStartY = 90;
+            int listStartY = 90 + shift;
 
             spriteBatch.DrawString(_fonts[0], "Ships", new Vector2(leftX, listStartY - 35), Color.CornflowerBlue);
 
@@ -617,14 +646,18 @@ namespace SpaceMercsVibed
                     Vector2 prefixSize = _fonts[1].MeasureString(prefix);
                     spriteBatch.DrawString(_fonts[1], prefix, new Vector2(leftX, textY), color);
                     float cursor = leftX + prefixSize.X;
-                    ShipSprites.DrawIcon(spriteBatch, _game.Content, ships[i].Sprite, new Vector2(cursor, rowY), ShipSprites.PlayerColor);
+                    ShipSprites.DrawIcon(spriteBatch, _game.Content, ships[i].Sprite, new Vector2(cursor, rowY));
                     cursor += ShipSprites.IconSize + 6f;
                     spriteBatch.DrawString(_fonts[1], displayName, new Vector2(cursor, textY), color);
                 }
             }
 
-            int rightX = width / 2 + 20;
+            int rightX = DividedLayout.RightContentX(width);
             int detailY = 90;
+            Ship detailShip = ships.Count > 0 && _selectedIndex >= 0 && _selectedIndex < ships.Count
+                ? ships[_selectedIndex]
+                : null;
+            DrawDetailBackdrop(spriteBatch, width, detailShip);
 
             spriteBatch.DrawString(_fonts[0], "Ship Details", new Vector2(rightX, detailY - 35), Color.CornflowerBlue);
 
@@ -674,7 +707,7 @@ namespace SpaceMercsVibed
 
                 DrawStat(spriteBatch, "POOLS:", $"WEP: {ship.WeaponPower} / {ship.MaxWeaponPower} | ENG: {ship.EnginePower} / {ship.MaxEnginePower} | CPU: {ship.ComputerPower} / {ship.MaxComputerPower}", rightX, ref detailY);
 
-                detailY += 20;
+                detailY = SchematicTop(ship);
 
                 int componentCount = ship.components == null ? 0 : ship.components.Count;
                 if (componentCount >= 4 && componentCount <= 6)
@@ -911,6 +944,78 @@ namespace SpaceMercsVibed
                 new Vector2(panel.X + 36, panel.Bottom - 56), acceptColor);
             spriteBatch.DrawString(_fonts[1], cancelFocused ? "> Cancel <" : "  Cancel  ",
                 new Vector2(panel.X + 360, panel.Bottom - 56), cancelLit ? Color.Yellow : Color.LightGray);
+        }
+
+        // Black plate behind the hangar details that sit above the schematic.
+        private void DrawDetailBackdrop(SpriteBatch spriteBatch, int width, Ship ship)
+        {
+            if (_pixel == null || _fonts[0] == null || _fonts[1] == null)
+                return;
+            int rightX = DividedLayout.RightContentX(width);
+            Rectangle bounds = MeasureText(_fonts[0], "Ship Details", rightX, 55);
+            if (ship == null)
+            {
+                bounds = Rectangle.Union(bounds, MeasureText(_fonts[1], "Select a ship to view details.", rightX, 90));
+            }
+            else
+            {
+                DetailActions actions = DetailActionsFor(ship);
+                if (actions.Status != null)
+                    bounds = Rectangle.Union(bounds, MeasureText(_fonts[1], actions.Status, rightX, 90));
+                if (actions.Note != null)
+                    bounds = Rectangle.Union(bounds, MeasureText(_fonts[1], actions.Note, rightX, 90));
+                if (actions.ShowCancel)
+                    bounds = Rectangle.Union(bounds, actions.CancelRect);
+                bounds = Rectangle.Union(bounds, MeasureStat(rightX, actions.NameY, "Name:", ship.DisplayName()));
+                if (actions.ShowRepair)
+                    bounds = Rectangle.Union(bounds, actions.RepairRect);
+                if (actions.ShowRefit)
+                    bounds = Rectangle.Union(bounds, actions.RefitRect);
+                if (actions.ShowScrap)
+                    bounds = Rectangle.Union(bounds, actions.ScrapRect);
+                bounds = Rectangle.Union(bounds, MeasureStat(rightX, actions.StatsY, "Identifier:", ship.Identifier ?? ""));
+                string pools = "WEP: " + ship.WeaponPower + " / " + ship.MaxWeaponPower
+                    + " | ENG: " + ship.EnginePower + " / " + ship.MaxEnginePower
+                    + " | CPU: " + ship.ComputerPower + " / " + ship.MaxComputerPower;
+                bounds = Rectangle.Union(bounds, MeasureStat(rightX, actions.StatsY + 42, "POOLS:", pools));
+            }
+
+            bounds.Inflate(14, 10);
+            int minX = DividedLayout.Split(width) + 8;
+            if (bounds.X < minX)
+            {
+                bounds.Width -= minX - bounds.X;
+                bounds.X = minX;
+            }
+            int maxRight = width - 8;
+            if (bounds.Right > maxRight)
+                bounds.Width = maxRight - bounds.X;
+            if (bounds.Y < 50)
+            {
+                bounds.Height -= 50 - bounds.Y;
+                bounds.Y = 50;
+            }
+            if (ship != null)
+            {
+                int maxBottom = SchematicTop(ship) - 6;
+                if (bounds.Bottom > maxBottom)
+                    bounds.Height = maxBottom - bounds.Y;
+            }
+            if (bounds.Width < 1 || bounds.Height < 1)
+                return;
+            spriteBatch.Draw(_pixel, bounds, Color.Black * 0.75f);
+            DrawRect(spriteBatch, bounds, new Color(64, 68, 76));
+        }
+
+        private Rectangle MeasureText(SpriteFont font, string text, int x, int y)
+        {
+            Vector2 size = font.MeasureString(string.IsNullOrEmpty(text) ? " " : text);
+            return new Rectangle(x, y, Math.Max(1, (int)Math.Ceiling(size.X)), Math.Max(1, (int)Math.Ceiling(size.Y)));
+        }
+
+        private Rectangle MeasureStat(int x, int y, string label, string value)
+        {
+            return Rectangle.Union(MeasureText(_fonts[1], label, x, y), MeasureText(_fonts[1], value, x + 180, y));
         }
 
         private void DrawRect(SpriteBatch spriteBatch, Rectangle rect, Color color)

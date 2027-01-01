@@ -2,7 +2,7 @@
   Name: Kinfield Ev1
   Manufacturer: Rahl Hegemony Navy
   HullTypeStr: Yacht
-  Sprite: ship_rect
+  Sprite: Kinfield
   Rarity: 10
   TotalArmor: 24
   TotalStructure: 36
@@ -33,7 +33,7 @@
   Name: Kinfield Ev3
   Manufacturer: Rahl Hegemony Navy
   HullTypeStr: Yacht
-  Sprite: ship_rect
+  Sprite: Kinfield
   Rarity: 3
   TotalArmor: 24
   TotalStructure: 42

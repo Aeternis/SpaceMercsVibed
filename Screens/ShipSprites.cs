@@ -6,8 +6,9 @@ using Microsoft.Xna.Framework.Graphics;
 
 namespace SpaceMercsVibed
 {
-    // Loads the YAML sprite and the matching schematic sizes. Magenta pixels are
-    // swapped for the requested color; the Datasphere keeps the original texture.
+    // Loads the YAML sprite and the matching schematic sizes. Every 32px icon
+    // swaps magenta for the requested color, white unless combat says otherwise.
+    // Schematic sizes are drawn unchanged.
     public static class ShipSprites
     {
         public const int IconSize = 32;
@@ -54,6 +55,11 @@ namespace SpaceMercsVibed
             tinted.SetData(pixels);
             Tinted[key] = tinted;
             return tinted;
+        }
+
+        public static void DrawIcon(SpriteBatch spriteBatch, ContentManager content, string sprite, Vector2 position)
+        {
+            DrawIcon(spriteBatch, content, sprite, position, PlayerColor);
         }
 
         public static void DrawIcon(SpriteBatch spriteBatch, ContentManager content, string sprite, Vector2 position, Color color)

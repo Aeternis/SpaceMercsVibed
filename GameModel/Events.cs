@@ -365,7 +365,7 @@ namespace SpaceMercsVibed
                 {
                     y += 36f;
                     float textX = x + 16f;
-                    ShipSprites.DrawIcon(spriteBatch, content, line.Ship.Sprite, new Vector2(x + 16f, y), ShipSprites.PlayerColor);
+                    ShipSprites.DrawIcon(spriteBatch, content, line.Ship.Sprite, new Vector2(x + 16f, y));
                     textX += ShipSprites.IconSize + 6f;
                     float textH = font.MeasureString("Ay").Y;
                     spriteBatch.DrawString(font, line.Text, new Vector2(textX, y + (ShipSprites.IconSize - textH) * 0.5f), color);

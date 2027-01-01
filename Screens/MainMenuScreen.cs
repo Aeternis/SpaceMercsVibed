@@ -213,6 +213,8 @@ namespace SpaceMercsVibed
                 new Vector2(40, _game.GraphicsDevice.Viewport.Height - 40), Color.DarkGray);
         }
 
+        public static readonly Color RoguesColor = new Color(166, 84, 42);
+
         public static void DrawGameTitle(SpriteBatch spriteBatch, SpriteFont font, float aboveY)
         {
             if (spriteBatch == null || font == null)
@@ -228,7 +230,7 @@ namespace SpaceMercsVibed
             if (y < 12f)
                 y = 12f;
             spriteBatch.DrawString(font, silver, new Vector2(x, y), new Color(196, 198, 204));
-            spriteBatch.DrawString(font, rogues, new Vector2(x + silverSize.X, y), new Color(166, 84, 42));
+            spriteBatch.DrawString(font, rogues, new Vector2(x + silverSize.X, y), RoguesColor);
         }
 
     }

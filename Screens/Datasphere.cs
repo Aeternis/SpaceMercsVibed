@@ -544,7 +544,7 @@ namespace SpaceMercsVibed
                 width = 40;
             if (height < 40)
                 height = 40;
-            _schematic.DrawHangar(spriteBatch, _preview, left, top, left + width + 28, top + height + 44, true);
+            _schematic.DrawHangar(spriteBatch, _preview, left, top, left + width + 28, top + height + 44);
             _schematic.DrawTips(spriteBatch, _game.GraphicsDevice.Viewport);
         }
 

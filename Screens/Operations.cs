@@ -11,7 +11,7 @@ namespace SpaceMercsVibed
         private readonly SpaceMercsGame _game;
         private readonly SpriteFont[] _fonts;
 
-        private enum HitKind { Menu, Choice, Continue, Collect }
+        private enum HitKind { Menu, Choice, Continue, Collect, Pilot, Ship }
 
         private struct HitButton
         {
@@ -32,6 +32,23 @@ namespace SpaceMercsVibed
         private HitButton _hover;
         private KeyboardState _prevKeyboard;
         private MouseState _prevMouse;
+        private Texture2D _pixel;
+        private Texture2D _operations;
+        private readonly ShipSchematicView _schematic = new();
+
+        private struct SquadronRow
+        {
+            public Pilot Pilot;
+            public Ship Ship;
+            public string CallsignText;
+            public string Identifier;
+            public Rectangle Callsign;
+            public Rectangle ShipHit;
+            public float TextY;
+            public float IconX;
+            public float IconY;
+            public float IdX;
+        }
 
         // After the last card is resolved we show a completion panel
         private bool _showingCompletion = false;
@@ -44,6 +61,18 @@ namespace SpaceMercsVibed
 
         public void Load()
         {
+            _pixel?.Dispose();
+            _pixel = new Texture2D(_game.GraphicsDevice, 1, 1);
+            _pixel.SetData(new[] { Color.White });
+            _schematic.Attach(_pixel, _fonts[1], _game.Content);
+            try
+            {
+                _operations = _game.Content.Load<Texture2D>("Operations");
+            }
+            catch (Exception)
+            {
+                _operations = null;
+            }
             _prevKeyboard = Keyboard.GetState();
             _prevMouse = Mouse.GetState();
             _selectedChoice = 0;
@@ -74,7 +103,11 @@ namespace SpaceMercsVibed
             }
         }
 
-        public void Unload() { }
+        public void Unload()
+        {
+            _pixel?.Dispose();
+            _pixel = null;
+        }
 
         public void Update(GameTime gameTime)
         {
@@ -181,6 +214,7 @@ namespace SpaceMercsVibed
                 Area = UiPointer.Measure(_fonts[1], "Game Menu (M)", 40, 25),
                 Kind = HitKind.Menu
             });
+            LayoutSquadron(company);
 
             if (company.ActiveMission == null)
                 return;
@@ -390,6 +424,7 @@ namespace SpaceMercsVibed
             var viewport = _game.GraphicsDevice.Viewport;
             int width = viewport.Width;
             int height = viewport.Height;
+            DrawOperations(spriteBatch, width, height);
             var company = _game.Company;
 
             // Top bar
@@ -429,12 +464,16 @@ namespace SpaceMercsVibed
 
             spriteBatch.DrawString(_fonts[1], hint,
                 new Vector2(40, height - 30), Color.DarkGray, 0f, Vector2.Zero, 0.8f, SpriteEffects.None, 0f);
+
+            DrawSquadron(spriteBatch, width, height);
+            DrawSquadronPopup(spriteBatch, viewport);
         }
 
         private void DrawCurrentCard(SpriteBatch sb, int width)
         {
             MissionCard card = _game.Company.ActiveMission.CardDeck[_game.Company.ActiveMissionCard];
             bool buttonsEnabled = true;
+            DrawCardPlates(sb, width, card);
 
             int left = 60;
             int y = 90;
@@ -543,6 +582,465 @@ namespace SpaceMercsVibed
             y += 60;
 
             sb.DrawString(_fonts[1], CollectLabel(), new Vector2(left, CollectButtonY()), Color.Yellow);
+        }
+
+        private void DrawOperations(SpriteBatch spriteBatch, int width, int height)
+        {
+            if (_operations == null || _operations.Width < 1 || _operations.Height < 1)
+                return;
+            var panel = new Rectangle(0, 0, width, height);
+            float scale = Math.Max(panel.Width / (float)_operations.Width, panel.Height / (float)_operations.Height);
+            float destW = _operations.Width * scale;
+            float destH = _operations.Height * scale;
+            float destX = panel.X + (panel.Width - destW) * 0.5f;
+            float destY = panel.Y + (panel.Height - destH) * 0.5f;
+            float srcX = (panel.X - destX) / scale;
+            float srcY = (panel.Y - destY) / scale;
+            float srcW = panel.Width / scale;
+            float srcH = panel.Height / scale;
+            if (srcX < 0f)
+            {
+                srcW += srcX;
+                srcX = 0f;
+            }
+            if (srcY < 0f)
+            {
+                srcH += srcY;
+                srcY = 0f;
+            }
+            if (srcX + srcW > _operations.Width)
+                srcW = _operations.Width - srcX;
+            if (srcY + srcH > _operations.Height)
+                srcH = _operations.Height - srcY;
+            if (srcW < 1f || srcH < 1f)
+                return;
+            var source = new Rectangle(
+                (int)Math.Round(srcX),
+                (int)Math.Round(srcY),
+                Math.Max(1, (int)Math.Round(srcW)),
+                Math.Max(1, (int)Math.Round(srcH)));
+            if (source.Right > _operations.Width)
+                source.Width = _operations.Width - source.X;
+            if (source.Bottom > _operations.Height)
+                source.Height = _operations.Height - source.Y;
+            if (source.Width < 1 || source.Height < 1)
+                return;
+            spriteBatch.Draw(_operations, panel, source, Color.White);
+        }
+
+        private void DrawCardPlates(SpriteBatch spriteBatch, int width, MissionCard card)
+        {
+            if (_pixel == null || card == null || _fonts[0] == null || _fonts[1] == null)
+                return;
+            int height = _game.GraphicsDevice.Viewport.Height;
+            int left = 60;
+            int textY = 90;
+            Rectangle textBounds = MeasureText(_fonts[0], card.Title ?? "Event", left, textY);
+            int bodyY = textY + 45;
+            if (card.ResolvedIndex >= 0 && card.Choices != null
+                && card.ResolvedIndex < card.Choices.Count)
+            {
+                string resolvedText = card.Choices[card.ResolvedIndex].getResolutionText() ?? "";
+                textBounds = Rectangle.Union(textBounds, MeasureScaled(_fonts[1], resolvedText, left, bodyY, 0.95f));
+                if (EffectRegistry.HasEffects())
+                {
+                    Rectangle results = EffectRegistry.MeasureConsequences(_fonts[1], left, bodyY);
+                    if (results.Width > 0 && results.Height > 0)
+                        textBounds = Rectangle.Union(textBounds, results);
+                }
+            }
+            else
+            {
+                textBounds = Rectangle.Union(textBounds, MeasureScaled(_fonts[1], card.Text ?? "", left, bodyY, 0.95f));
+                if (_game.Company.HasActiveEvent)
+                {
+                    textBounds = Rectangle.Union(textBounds, MeasureText(_fonts[0], "EVENT PENDING", 80, 80));
+                    textBounds = Rectangle.Union(textBounds, MeasureText(_fonts[1],
+                        "Resolve the active event on the Bridge before continuing the mission.", 80, 130));
+                }
+            }
+            DrawPlate(spriteBatch, textBounds, width, height);
+
+            if (card.ResolvedIndex >= 0)
+                return;
+
+            int optionsY = bodyY + 120;
+            Rectangle choiceBounds = MeasureText(_fonts[0], "Options:", left, optionsY);
+            if (card.Choices == null || card.Choices.Count == 0)
+            {
+                choiceBounds = Rectangle.Union(choiceBounds,
+                    MeasureText(_fonts[1], "(No choices available)", left, optionsY + 40));
+            }
+            else
+            {
+                for (int i = 0; i < card.Choices.Count; i++)
+                {
+                    string label = "> " + (card.Choices[i].Text ?? "Option");
+                    choiceBounds = Rectangle.Union(choiceBounds,
+                        MeasureText(_fonts[1], label, ChoiceX, ChoiceTop + i * ChoiceStep));
+                }
+            }
+            DrawPlate(spriteBatch, choiceBounds, width, height);
+        }
+
+        private void DrawPlate(SpriteBatch spriteBatch, Rectangle bounds, int width, int height)
+        {
+            if (_pixel == null || bounds.Width < 1 || bounds.Height < 1)
+                return;
+            bounds.Inflate(14, 10);
+            int minX = 20;
+            int minY = 70;
+            int maxRight = width - 20;
+            int maxBottom = height - 48;
+            if (bounds.X < minX)
+            {
+                bounds.Width -= minX - bounds.X;
+                bounds.X = minX;
+            }
+            if (bounds.Y < minY)
+            {
+                bounds.Height -= minY - bounds.Y;
+                bounds.Y = minY;
+            }
+            if (bounds.Right > maxRight)
+                bounds.Width = maxRight - bounds.X;
+            if (bounds.Bottom > maxBottom)
+                bounds.Height = maxBottom - bounds.Y;
+            if (bounds.Width < 1 || bounds.Height < 1)
+                return;
+            spriteBatch.Draw(_pixel, bounds, Color.Black * 0.75f);
+            DrawRect(spriteBatch, bounds, new Color(64, 68, 76));
+        }
+
+        private Rectangle MeasureText(SpriteFont font, string text, float x, float y)
+        {
+            return MeasureScaled(font, text, x, y, 1f);
+        }
+
+        private Rectangle MeasureScaled(SpriteFont font, string text, float x, float y, float scale)
+        {
+            Vector2 size = font.MeasureString(string.IsNullOrEmpty(text) ? " " : text) * scale;
+            return new Rectangle((int)x, (int)y, Math.Max(1, (int)Math.Ceiling(size.X)), Math.Max(1, (int)Math.Ceiling(size.Y)));
+        }
+
+        private void LayoutSquadron(CompanyRecord company)
+        {
+            var viewport = _game.GraphicsDevice.Viewport;
+            List<SquadronRow> rows = BuildSquadron(company, viewport.Width, viewport.Height);
+            for (int i = 0; i < rows.Count; i++)
+            {
+                if (rows[i].Pilot != null && rows[i].Callsign.Width > 0)
+                {
+                    _buttons.Add(new HitButton
+                    {
+                        Area = rows[i].Callsign,
+                        Kind = HitKind.Pilot,
+                        Index = i
+                    });
+                }
+                if (rows[i].Ship != null && rows[i].ShipHit.Width > 0)
+                {
+                    _buttons.Add(new HitButton
+                    {
+                        Area = rows[i].ShipHit,
+                        Kind = HitKind.Ship,
+                        Index = i
+                    });
+                }
+            }
+        }
+
+        private List<SquadronRow> BuildSquadron(CompanyRecord company, int width, int height)
+        {
+            var rows = new List<SquadronRow>();
+            if (company == null || _fonts == null || _fonts.Length < 2 || _fonts[1] == null)
+                return rows;
+            int shipCount = company.DeployedShips?.Count ?? 0;
+            int pilotCount = company.DeployedPilots?.Count ?? 0;
+            int count = shipCount > pilotCount ? shipCount : pilotCount;
+            if (count == 0)
+                return rows;
+
+            SpriteFont font = _fonts[1];
+            float lineH = font.MeasureString("Ay").Y;
+            const int rowStep = 36;
+            float sepW = font.MeasureString(" - ").X;
+            var drafts = new List<SquadronRow>();
+            float maxW = 0f;
+            for (int i = 0; i < count; i++)
+            {
+                Pilot pilot = i < pilotCount ? company.DeployedPilots[i] : null;
+                Ship ship = i < shipCount ? company.DeployedShips[i] : null;
+                string callsign = pilot == null || string.IsNullOrEmpty(pilot.PilotCallsign) ? "" : pilot.PilotCallsign;
+                string identifier = ShipIdentifier(ship);
+                if (pilot == null && ship == null)
+                    continue;
+                if (callsign.Length == 0 && ship == null)
+                    continue;
+                float callW = callsign.Length == 0 ? 0f : font.MeasureString(callsign).X;
+                float idW = identifier.Length == 0 ? 0f : font.MeasureString(identifier).X;
+                bool showSep = callsign.Length > 0 && ship != null;
+                float iconW = ship != null ? ShipSprites.IconSize + 6f : 0f;
+                float rowW = callW + (showSep ? sepW : 0f) + iconW + idW;
+                if (rowW > maxW)
+                    maxW = rowW;
+                drafts.Add(new SquadronRow
+                {
+                    Pilot = pilot,
+                    Ship = ship,
+                    CallsignText = callsign,
+                    Identifier = identifier
+                });
+            }
+            if (drafts.Count == 0 || maxW < 1f)
+                return rows;
+
+            float contentRight = width - 34f;
+            float contentBottom = height - 58f;
+            float contentLeft = contentRight - maxW;
+            float contentTop = contentBottom - drafts.Count * rowStep;
+            for (int i = 0; i < drafts.Count; i++)
+            {
+                SquadronRow row = drafts[i];
+                float rowY = contentTop + i * rowStep;
+                row.TextY = rowY + (rowStep - lineH) * 0.5f;
+                float x = contentLeft;
+                float callW = row.CallsignText.Length == 0 ? 0f : font.MeasureString(row.CallsignText).X;
+                if (callW > 0f)
+                {
+                    row.Callsign = UiPointer.MakeRect(x, rowY, callW, rowStep);
+                    x += callW;
+                }
+                if (row.CallsignText.Length > 0 && row.Ship != null)
+                    x += sepW;
+                if (row.Ship != null)
+                {
+                    float idW = row.Identifier.Length == 0 ? 0f : font.MeasureString(row.Identifier).X;
+                    row.IconX = x;
+                    row.IconY = rowY + (rowStep - ShipSprites.IconSize) * 0.5f;
+                    row.IdX = x + ShipSprites.IconSize + 6f;
+                    row.ShipHit = UiPointer.MakeRect(x, rowY, ShipSprites.IconSize + 6f + idW, rowStep);
+                }
+                rows.Add(row);
+            }
+            return rows;
+        }
+
+        private static string ShipIdentifier(Ship ship)
+        {
+            if (ship == null)
+                return "";
+            if (!string.IsNullOrEmpty(ship.Identifier))
+                return ship.Identifier;
+            if (!string.IsNullOrEmpty(ship.Name))
+                return ship.Name;
+            return "";
+        }
+
+        private void DrawSquadron(SpriteBatch spriteBatch, int width, int height)
+        {
+            List<SquadronRow> rows = BuildSquadron(_game.Company, width, height);
+            if (rows.Count == 0)
+                return;
+            Rectangle bounds = Rectangle.Empty;
+            for (int i = 0; i < rows.Count; i++)
+            {
+                if (rows[i].Callsign.Width > 0)
+                    bounds = bounds.Width > 0 ? Rectangle.Union(bounds, rows[i].Callsign) : rows[i].Callsign;
+                if (rows[i].ShipHit.Width > 0)
+                    bounds = bounds.Width > 0 ? Rectangle.Union(bounds, rows[i].ShipHit) : rows[i].ShipHit;
+            }
+            DrawPlate(spriteBatch, bounds, width, height);
+
+            SpriteFont font = _fonts[1];
+            for (int i = 0; i < rows.Count; i++)
+            {
+                SquadronRow row = rows[i];
+                bool pilotHot = _hasHover && _hover.Kind == HitKind.Pilot && _hover.Index == i;
+                bool shipHot = _hasHover && _hover.Kind == HitKind.Ship && _hover.Index == i;
+                if (row.CallsignText.Length > 0)
+                    spriteBatch.DrawString(font, row.CallsignText, new Vector2(row.Callsign.X, row.TextY),
+                        pilotHot ? Color.Yellow : Color.LightGray);
+                if (row.CallsignText.Length > 0 && row.Ship != null)
+                    spriteBatch.DrawString(font, " - ", new Vector2(row.Callsign.Right, row.TextY), Color.LightGray);
+                if (row.Ship == null)
+                    continue;
+                ShipSprites.DrawIcon(spriteBatch, _game.Content, row.Ship.Sprite, new Vector2(row.IconX, row.IconY));
+                if (row.Identifier.Length > 0)
+                    spriteBatch.DrawString(font, row.Identifier, new Vector2(row.IdX, row.TextY),
+                        shipHot ? Color.Yellow : Color.LightGray);
+            }
+        }
+
+        private void DrawSquadronPopup(SpriteBatch spriteBatch, Viewport viewport)
+        {
+            if (_pixel == null || !_hasHover || (_hover.Kind != HitKind.Pilot && _hover.Kind != HitKind.Ship))
+            {
+                _schematic.Hide();
+                return;
+            }
+            List<SquadronRow> rows = BuildSquadron(_game.Company, viewport.Width, viewport.Height);
+            if (_hover.Index < 0 || _hover.Index >= rows.Count)
+            {
+                _schematic.Hide();
+                return;
+            }
+            SquadronRow row = rows[_hover.Index];
+            if (_hover.Kind == HitKind.Ship)
+            {
+                Ship ship = row.Ship;
+                if (ship == null || ship.components == null || ship.components.Count < 4 || ship.components.Count > 6)
+                {
+                    _schematic.Hide();
+                    return;
+                }
+                DrawShipPopup(spriteBatch, viewport, ship, row.ShipHit);
+                return;
+            }
+
+            _schematic.Hide();
+            if (row.Pilot != null)
+                DrawPilotPopup(spriteBatch, viewport, row.Pilot, row.Callsign);
+        }
+
+        private void DrawShipPopup(SpriteBatch spriteBatch, Viewport viewport, Ship ship, Rectangle anchor)
+        {
+            if (_fonts == null || _fonts.Length < 2 || _fonts[1] == null)
+                return;
+
+            int side = ShipSchematicView.HangarChevronSide(viewport.Width, viewport.Height) / 2;
+            if (side < 140)
+                side = 140;
+
+            float textW = 0f;
+            for (int i = 0; i < ship.components.Count; i++)
+            {
+                ShipComponent part = ship.components[i];
+                if (part == null || string.IsNullOrEmpty(part.Name))
+                    continue;
+                float partW = _fonts[1].MeasureString(ShipSchematicView.CompactComponentName(part.Name)).X;
+                if (partW > textW)
+                    textW = partW;
+            }
+
+            int panelW = (int)Math.Ceiling(MathF.Max(side + 48f, textW + 28f));
+            int panelH = side + 32;
+            Rectangle panel = PlacePopup(viewport, anchor, panelW, panelH);
+            spriteBatch.Draw(_pixel, panel, new Color(8, 10, 16) * 0.92f);
+            DrawRect(spriteBatch, panel, new Color(96, 108, 124));
+            float centerX = panel.X + panel.Width * 0.5f;
+            float centerY = panel.Y + panel.Height * 0.5f;
+            _schematic.Draw(spriteBatch, ship, centerX, centerY, side, true);
+        }
+
+        private void DrawPilotPopup(SpriteBatch spriteBatch, Viewport viewport, Pilot pilot, Rectangle anchor)
+        {
+            if (_fonts == null || _fonts.Length < 2 || _fonts[1] == null || pilot == null)
+                return;
+
+            pilot.Behaviors.Sort();
+            var lines = new List<(string Text, Color Color)>();
+            lines.Add(("Experience: " + pilot.Experience.ToString("N0"), Color.White));
+            for (int i = 0; i < pilot.Behaviors.Count; i++)
+            {
+                int behavior = pilot.Behaviors[i];
+                bool isDefault = behavior == pilot.DefaultBehavior;
+                string line = NpcPilot.BehaviorName(behavior);
+                if (isDefault)
+                    line += "   (default)";
+                lines.Add((line, isDefault ? Color.Yellow : Color.LightGray));
+            }
+
+            float textW = 0f;
+            float lineH = _fonts[1].MeasureString("Ay").Y;
+            for (int i = 0; i < lines.Count; i++)
+            {
+                float partW = _fonts[1].MeasureString(lines[i].Text).X;
+                if (partW > textW)
+                    textW = partW;
+            }
+
+            int panelW = (int)Math.Ceiling(textW) + 28;
+            if (panelW < 160)
+                panelW = 160;
+            int step = (int)Math.Ceiling(lineH) + 6;
+            int panelH = 16 + lines.Count * step;
+            Rectangle panel = PlacePopup(viewport, anchor, panelW, panelH);
+            spriteBatch.Draw(_pixel, panel, new Color(8, 10, 16) * 0.92f);
+            DrawRect(spriteBatch, panel, new Color(96, 108, 124));
+            float y = panel.Y + 8;
+            for (int i = 0; i < lines.Count; i++)
+            {
+                spriteBatch.DrawString(_fonts[1], lines[i].Text, new Vector2(panel.X + 14, y), lines[i].Color);
+                y += step;
+            }
+        }
+
+        // Keep the popup off the hovered name. Covering that name would dismiss it.
+        private static Rectangle PlacePopup(Viewport viewport, Rectangle anchor, int panelW, int panelH)
+        {
+            const int gap = 8;
+            int y = anchor.IsEmpty ? gap : anchor.Y;
+            if (y + panelH > viewport.Height - gap)
+                y = viewport.Height - gap - panelH;
+            if (y < gap)
+                y = gap;
+
+            if (!anchor.IsEmpty)
+            {
+                int rightX = anchor.Right + gap;
+                if (rightX + panelW <= viewport.Width - gap)
+                {
+                    Rectangle right = new Rectangle(rightX, y, panelW, panelH);
+                    if (!right.Intersects(anchor))
+                        return right;
+                }
+
+                int leftX = anchor.X - gap - panelW;
+                if (leftX >= gap)
+                {
+                    Rectangle left = new Rectangle(leftX, y, panelW, panelH);
+                    if (!left.Intersects(anchor))
+                        return left;
+                }
+            }
+
+            int x = anchor.IsEmpty ? gap : anchor.X;
+            if (x + panelW > viewport.Width - gap)
+                x = viewport.Width - gap - panelW;
+            if (x < gap)
+                x = gap;
+
+            if (!anchor.IsEmpty)
+            {
+                int belowY = anchor.Bottom + gap;
+                if (belowY + panelH <= viewport.Height - gap)
+                {
+                    Rectangle below = new Rectangle(x, belowY, panelW, panelH);
+                    if (!below.Intersects(anchor))
+                        return below;
+                }
+
+                int aboveY = anchor.Y - gap - panelH;
+                if (aboveY >= gap)
+                {
+                    Rectangle above = new Rectangle(x, aboveY, panelW, panelH);
+                    if (!above.Intersects(anchor))
+                        return above;
+                }
+            }
+
+            return new Rectangle(x, y, panelW, panelH);
+        }
+
+        private void DrawRect(SpriteBatch spriteBatch, Rectangle rect, Color color)
+        {
+            if (_pixel == null || rect.Width < 1 || rect.Height < 1)
+                return;
+            spriteBatch.Draw(_pixel, new Rectangle(rect.X, rect.Y, rect.Width, 1), color);
+            spriteBatch.Draw(_pixel, new Rectangle(rect.X, rect.Bottom - 1, rect.Width, 1), color);
+            spriteBatch.Draw(_pixel, new Rectangle(rect.X, rect.Y, 1, rect.Height), color);
+            spriteBatch.Draw(_pixel, new Rectangle(rect.Right - 1, rect.Y, 1, rect.Height), color);
         }
     }
 }

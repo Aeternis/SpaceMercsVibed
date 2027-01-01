@@ -204,6 +204,19 @@ namespace SpaceMercsVibed
             return (int)y;
         }
 
+        // Bounds of the lines DrawConsequences paints, using the same offsets.
+        public static Rectangle MeasureConsequences(SpriteFont font, float x, float y)
+        {
+            if (!HasEffects() || font == null)
+                return Rectangle.Empty;
+            Rectangle bounds = Rectangle.Empty;
+            bool any = false;
+            y = MeasureConsequenceGroup(font, x + 10f, y, POSITIVE_RESULT, ref bounds, ref any);
+            y = MeasureConsequenceGroup(font, x + 10f, y, NEUTRAL_RESULT, ref bounds, ref any);
+            y = MeasureConsequenceGroup(font, x + 10f, y, NEGATIVE_RESULT, ref bounds, ref any);
+            return any ? bounds : Rectangle.Empty;
+        }
+
         static float DrawConsequenceGroup(SpriteBatch sb, SpriteFont font, ContentManager content, float x, float y, int polarity, Color color)
         {
             for (int i = 0; i < EffectBuffer.Count; i++)
@@ -217,7 +230,7 @@ namespace SpaceMercsVibed
                 float textY = y;
                 if (icon)
                 {
-                    ShipSprites.DrawIcon(sb, content, rec.Vessel.Sprite, new Vector2(x, y), ShipSprites.PlayerColor);
+                    ShipSprites.DrawIcon(sb, content, rec.Vessel.Sprite, new Vector2(x, y));
                     textX = x + ShipSprites.IconSize + 6f;
                     float textH = font.MeasureString("Ay").Y * 0.95f;
                     textY = y + (ShipSprites.IconSize - textH) * 0.5f;
@@ -226,6 +239,39 @@ namespace SpaceMercsVibed
             }
             return y;
         }
+
+        static float MeasureConsequenceGroup(SpriteFont font, float x, float y, int polarity, ref Rectangle bounds, ref bool any)
+        {
+            for (int i = 0; i < EffectBuffer.Count; i++)
+            {
+                EffectRecord rec = EffectBuffer[i];
+                if (rec.Polarity != polarity)
+                    continue;
+                bool icon = rec.Vessel != null;
+                y += icon ? 36f : 25f;
+                float textX = x;
+                float textY = y;
+                if (icon)
+                {
+                    var iconRect = new Rectangle((int)x, (int)y, ShipSprites.IconSize, ShipSprites.IconSize);
+                    bounds = any ? Rectangle.Union(bounds, iconRect) : iconRect;
+                    any = true;
+                    textX = x + ShipSprites.IconSize + 6f;
+                    float textH = font.MeasureString("Ay").Y * 0.95f;
+                    textY = y + (ShipSprites.IconSize - textH) * 0.5f;
+                }
+                Vector2 size = font.MeasureString(string.IsNullOrEmpty(rec.ResultText) ? " " : rec.ResultText) * 0.95f;
+                var textRect = new Rectangle(
+                    (int)textX,
+                    (int)textY,
+                    Math.Max(1, (int)Math.Ceiling(size.X)),
+                    Math.Max(1, (int)Math.Ceiling(size.Y)));
+                bounds = any ? Rectangle.Union(bounds, textRect) : textRect;
+                any = true;
+            }
+            return y;
+        }
+
         private static void IncreaseEvasion(Ship s)
         {
             s.PermanentEvasionBonus++;

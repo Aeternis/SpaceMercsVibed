@@ -9,12 +9,13 @@ namespace SpaceMercsVibed
     public class BridgeScreen : IScreen
     {
         private const int MenuX = 40;
-        private const int MenuY = 25;
         private const int TabX = 50;
-        private const int TabY = 90;
         private const int TabStep = 36;
-        private const int ContentX = 420;
         private const int ContentY = 90;
+
+        private int MenuTop => 25 + DividedLayout.LeftShift(_fonts[0]);
+        private int TabTop => 90 + DividedLayout.LeftShift(_fonts[0]);
+        private int ContentLeft => DividedLayout.RightContentX(_game.GraphicsDevice.Viewport.Width);
 
         private readonly SpaceMercsGame _game;
         private readonly SpriteFont[] _fonts;
@@ -57,6 +58,8 @@ namespace SpaceMercsVibed
 
         private KeyboardState _prevKeyboard;
         private MouseState _prevMouse;
+        private Texture2D _bridge;
+        private Texture2D _pixel;
 
         public BridgeScreen(SpaceMercsGame game, SpriteFont[] fonts)
         {
@@ -66,6 +69,17 @@ namespace SpaceMercsVibed
 
         public void Load()
         {
+            try
+            {
+                _bridge = _game.Content.Load<Texture2D>("Bridge");
+            }
+            catch (Exception)
+            {
+                _bridge = null;
+            }
+            _pixel?.Dispose();
+            _pixel = new Texture2D(_game.GraphicsDevice, 1, 1);
+            _pixel.SetData(new[] { Color.White });
             _prevKeyboard = Keyboard.GetState();
             _prevMouse = Mouse.GetState();
 
@@ -75,7 +89,11 @@ namespace SpaceMercsVibed
                 _selectedTab = 1;
         }
 
-        public void Unload() { }
+        public void Unload()
+        {
+            _pixel?.Dispose();
+            _pixel = null;
+        }
 
         private void GenerateCommsIfNeeded()
         {
@@ -320,7 +338,7 @@ namespace SpaceMercsVibed
             Vector2 menuSize = _fonts[0].MeasureString("Game Menu (M)");
             _buttons.Add(new ScreenButton
             {
-                Area = MakeRect(MenuX, MenuY, menuSize.X, menuSize.Y),
+                Area = MakeRect(MenuX, MenuTop, menuSize.X, menuSize.Y),
                 Kind = ButtonKind.Menu
             });
 
@@ -330,7 +348,7 @@ namespace SpaceMercsVibed
                 Vector2 size = _fonts[1].MeasureString("> " + label);
                 _buttons.Add(new ScreenButton
                 {
-                    Area = MakeRect(TabX, TabY + i * TabStep, size.X, size.Y),
+                    Area = MakeRect(TabX, TabTop + i * TabStep, size.X, size.Y),
                     Kind = ButtonKind.Tab,
                     Index = i
                 });
@@ -340,9 +358,9 @@ namespace SpaceMercsVibed
                 return;
 
             if (_selectedTab == TAB_COMMUNICATIONS)
-                LayoutCommunications(ContentX, ContentY);
+                LayoutCommunications(ContentLeft, ContentY);
             else if (_selectedTab == TAB_EVENT)
-                LayoutEventChoices(ContentX, ContentY);
+                LayoutEventChoices(ContentLeft, ContentY);
         }
 
         private void LayoutCommunications(int x, int y)
@@ -487,12 +505,13 @@ namespace SpaceMercsVibed
             var viewport = _game.GraphicsDevice.Viewport;
             int width = viewport.Width;
             int height = viewport.Height;
+            DrawBridge(spriteBatch, width, height);
 
             bool menuHot = _hasHover && _hover.Kind == ButtonKind.Menu;
-            spriteBatch.DrawString(_fonts[0], "Game Menu (M)", new Vector2(MenuX, MenuY), menuHot ? Color.Yellow : Color.Gray);
-            spriteBatch.DrawString(_fonts[0], "BRIDGE", new Vector2(width / 2 - 50, 25), Color.White);
+            DividedLayout.DrawTitle(spriteBatch, _fonts[0], "BRIDGE", width);
+            spriteBatch.DrawString(_fonts[0], "Game Menu (M)", new Vector2(MenuX, MenuTop), menuHot ? Color.Yellow : Color.Gray);
 
-            spriteBatch.DrawString(_fonts[0], "Bridge Stations", new Vector2(TabX, TabY - 35), Color.CornflowerBlue);
+            spriteBatch.DrawString(_fonts[0], "Bridge Stations", new Vector2(TabX, TabTop - 35), Color.CornflowerBlue);
 
             for (int i = 0; i < _tabs.Length; i++)
             {
@@ -512,34 +531,34 @@ namespace SpaceMercsVibed
                     color = Color.Gray;
 
                 string prefix = focused ? "> " : (selected ? "* " : " ");
-                spriteBatch.DrawString(_fonts[1], prefix + TabLabel(i), new Vector2(TabX, TabY + i * TabStep), color);
+                spriteBatch.DrawString(_fonts[1], prefix + TabLabel(i), new Vector2(TabX, TabTop + i * TabStep), color);
             }
 
-            spriteBatch.DrawString(_fonts[0], _tabs[_selectedTab], new Vector2(ContentX, ContentY - 35), Color.CornflowerBlue);
+            spriteBatch.DrawString(_fonts[0], _tabs[_selectedTab], new Vector2(ContentLeft, ContentY - 35), Color.CornflowerBlue);
 
             if (!IsTabUnlocked(_selectedTab))
             {
-                spriteBatch.DrawString(_fonts[1], "This station is currently offline.", new Vector2(ContentX, ContentY), Color.Gray);
+                spriteBatch.DrawString(_fonts[1], "This station is currently offline.", new Vector2(ContentLeft, ContentY), Color.Gray);
             }
             else
             {
                 switch (_selectedTab)
                 {
                     case 1: // Navigation
-                        spriteBatch.DrawString(_fonts[1], "Navigation systems online.", new Vector2(ContentX, ContentY), Color.LightGray);
-                        spriteBatch.DrawString(_fonts[1], "(Full navigation interface coming later)", new Vector2(ContentX, ContentY + 40), Color.Gray);
+                        spriteBatch.DrawString(_fonts[1], "Navigation systems online.", new Vector2(ContentLeft, ContentY), Color.LightGray);
+                        spriteBatch.DrawString(_fonts[1], "(Full navigation interface coming later)", new Vector2(ContentLeft, ContentY + 40), Color.Gray);
                         break;
 
                     case 2: // Communications
-                        DrawCommunications(spriteBatch, ContentX, ContentY);
+                        DrawCommunications(spriteBatch, ContentLeft, ContentY);
                         break;
 
                     case 3: // Events
-                        DrawEvent(spriteBatch, ContentX, ContentY);
+                        DrawEvent(spriteBatch, ContentLeft, ContentY);
                         break;
 
                     case 4: // Trade
-                        spriteBatch.DrawString(_fonts[1], "Trade systems offline.", new Vector2(ContentX, ContentY), Color.LightGray);
+                        spriteBatch.DrawString(_fonts[1], "Trade systems offline.", new Vector2(ContentLeft, ContentY), Color.LightGray);
                         break;
                 }
             }
@@ -553,8 +572,56 @@ namespace SpaceMercsVibed
                 new Vector2(50, height - 30), Color.DarkGray, 0f, Vector2.Zero, 0.75f, SpriteEffects.None, 0f);
         }
 
+        private void DrawBridge(SpriteBatch spriteBatch, int width, int height)
+        {
+            if (_bridge == null || _bridge.Width < 1 || _bridge.Height < 1)
+                return;
+            int split = DividedLayout.Split(width);
+            var panel = new Rectangle(split, 0, width - split, height);
+            float scale = Math.Max(panel.Width / (float)_bridge.Width, panel.Height / (float)_bridge.Height);
+            float destW = _bridge.Width * scale;
+            float destH = _bridge.Height * scale;
+            float destX = panel.X + (panel.Width - destW) * 0.5f;
+            float destY = panel.Y + (panel.Height - destH) * 0.5f;
+            float srcX = (panel.X - destX) / scale;
+            float srcY = (panel.Y - destY) / scale;
+            float srcW = panel.Width / scale;
+            float srcH = panel.Height / scale;
+            if (srcX < 0f)
+            {
+                srcW += srcX;
+                srcX = 0f;
+            }
+            if (srcY < 0f)
+            {
+                srcH += srcY;
+                srcY = 0f;
+            }
+            if (srcX + srcW > _bridge.Width)
+                srcW = _bridge.Width - srcX;
+            if (srcY + srcH > _bridge.Height)
+                srcH = _bridge.Height - srcY;
+            if (srcW < 1f || srcH < 1f)
+                return;
+            var source = new Rectangle(
+                (int)Math.Round(srcX),
+                (int)Math.Round(srcY),
+                Math.Max(1, (int)Math.Round(srcW)),
+                Math.Max(1, (int)Math.Round(srcH)));
+            if (source.Right > _bridge.Width)
+                source.Width = _bridge.Width - source.X;
+            if (source.Bottom > _bridge.Height)
+                source.Height = _bridge.Height - source.Y;
+            if (source.Width < 1 || source.Height < 1)
+                return;
+            spriteBatch.Draw(_bridge, panel, source, Color.White);
+        }
+
         private void DrawCommunications(SpriteBatch sb, int x, int y)
         {
+            var viewport = _game.GraphicsDevice.Viewport;
+            DrawPlate(sb, CommunicationsBounds(x, y), viewport.Width, viewport.Height);
+
             if (_currentMessages.Count == 0)
             {
                 sb.DrawString(_fonts[1], "No communications at this time.", new Vector2(x, y), Color.Gray);
@@ -610,6 +677,9 @@ namespace SpaceMercsVibed
 
         private void DrawEvent(SpriteBatch spriteBatch, int rightX, int contentY)
         {
+            var viewport = _game.GraphicsDevice.Viewport;
+            DrawPlate(spriteBatch, EventBounds(rightX, contentY), viewport.Width, viewport.Height);
+
             var ev = _game.Company.ActiveEvent;
 
             if (ev == null)
@@ -666,6 +736,135 @@ namespace SpaceMercsVibed
                 spriteBatch.DrawString(_fonts[1], prefix + EventChoiceLabel(choice), new Vector2(rightX + 20, y), color);
                 y += 36;
             }
+        }
+
+        private Rectangle CommunicationsBounds(int x, int y)
+        {
+            if (_currentMessages.Count == 0)
+                return MeasureScaled(_fonts[1], "No communications at this time.", x, y, 1f);
+
+            Rectangle bounds = default;
+            bool any = false;
+            for (int i = 0; i < _currentMessages.Count; i++)
+            {
+                CommMessage msg = _currentMessages[i];
+                bool selected = _focusArea == 1 && i == _selectedMessage;
+                string prefix = selected ? "> " : " ";
+                bounds = Union(bounds, any, MeasureScaled(_fonts[1], prefix + msg.Text, x, y, 0.9f));
+                any = true;
+                y += 34;
+                if (msg.HasOpenChannel)
+                {
+                    string button = selected ? "[ Open Channel ]" : " Open Channel ";
+                    bounds = Union(bounds, any, MeasureScaled(_fonts[1], button, x + 30, y, 0.85f));
+                    y += 30;
+                }
+                y += 8;
+            }
+            return bounds;
+        }
+
+        private Rectangle EventBounds(int rightX, int contentY)
+        {
+            var ev = _game.Company.ActiveEvent;
+            if (ev == null)
+                return MeasureScaled(_fonts[1], "No active events.", rightX, contentY, 1f);
+
+            int y = contentY;
+            Rectangle bounds = MeasureText(_fonts[0], ev.Title ?? "Event", rightX, y);
+            y += 45;
+
+            if (EventResolutionPending(out int resolved))
+            {
+                string resolvedText = ev.Choices[resolved].getResolutionText() ?? "";
+                bounds = Rectangle.Union(bounds, MeasureScaled(_fonts[1], resolvedText, rightX, y, 0.95f));
+                y += ResolutionBodyHeight(resolvedText);
+                if (EffectRegistry.HasEffects())
+                {
+                    Rectangle results = EffectRegistry.MeasureConsequences(_fonts[1], rightX, y);
+                    if (results.Width > 0 && results.Height > 0)
+                        bounds = Rectangle.Union(bounds, results);
+                    y += EffectRegistry.ConsequenceHeight();
+                }
+                y += 36;
+                return Rectangle.Union(bounds, MeasureText(_fonts[1], "> Continue", rightX, y));
+            }
+
+            bounds = Rectangle.Union(bounds, MeasureScaled(_fonts[1], ev.Description ?? "", rightX, y, 0.95f));
+            y += 110;
+            bounds = Rectangle.Union(bounds, MeasureText(_fonts[1], "Options:", rightX, y));
+            y += 40;
+
+            if (ev.Choices == null || ev.Choices.Count == 0)
+                return Rectangle.Union(bounds, MeasureText(_fonts[1], "(No choices)", rightX, y));
+
+            for (int i = 0; i < ev.Choices.Count; i++)
+            {
+                CardChoice choice = ev.Choices[i];
+                bool enabled = choice.IsEnabled(_game.Company);
+                bool selected = _focusArea == 1 && i == _eventChoiceIndex;
+                string prefix = (selected && enabled) ? "> " : "  ";
+                bounds = Rectangle.Union(bounds, MeasureText(_fonts[1], prefix + EventChoiceLabel(choice), rightX + 20, y));
+                y += 36;
+            }
+            return bounds;
+        }
+
+        private void DrawPlate(SpriteBatch spriteBatch, Rectangle bounds, int width, int height)
+        {
+            if (_pixel == null || _fonts[0] == null || bounds.Width < 1 || bounds.Height < 1)
+                return;
+            int contentTop = bounds.Y;
+            bounds.Inflate(14, 10);
+            int minX = DividedLayout.Split(width) + 8;
+            if (bounds.X < minX)
+            {
+                bounds.Width -= minX - bounds.X;
+                bounds.X = minX;
+            }
+            int maxRight = width - 8;
+            if (bounds.Right > maxRight)
+                bounds.Width = maxRight - bounds.X;
+            float titleBottom = (ContentY - 35) + _fonts[0].MeasureString("Ay").Y;
+            int belowTitle = (int)Math.Ceiling(titleBottom) + 2;
+            int topLimit = Math.Min(contentTop, belowTitle);
+            if (bounds.Y < topLimit)
+            {
+                bounds.Height -= topLimit - bounds.Y;
+                bounds.Y = topLimit;
+            }
+            if (bounds.Bottom > height)
+                bounds.Height = height - bounds.Y;
+            if (bounds.Width < 1 || bounds.Height < 1)
+                return;
+            spriteBatch.Draw(_pixel, bounds, Color.Black * 0.75f);
+            DrawRect(spriteBatch, bounds, new Color(64, 68, 76));
+        }
+
+        private static Rectangle Union(Rectangle bounds, bool any, Rectangle next)
+        {
+            return any ? Rectangle.Union(bounds, next) : next;
+        }
+
+        private Rectangle MeasureText(SpriteFont font, string text, float x, float y)
+        {
+            return MeasureScaled(font, text, x, y, 1f);
+        }
+
+        private static Rectangle MeasureScaled(SpriteFont font, string text, float x, float y, float scale)
+        {
+            Vector2 size = font.MeasureString(string.IsNullOrEmpty(text) ? " " : text) * scale;
+            return new Rectangle((int)x, (int)y, Math.Max(1, (int)Math.Ceiling(size.X)), Math.Max(1, (int)Math.Ceiling(size.Y)));
+        }
+
+        private void DrawRect(SpriteBatch spriteBatch, Rectangle rect, Color color)
+        {
+            if (_pixel == null || rect.Width < 1 || rect.Height < 1)
+                return;
+            spriteBatch.Draw(_pixel, new Rectangle(rect.X, rect.Y, rect.Width, 1), color);
+            spriteBatch.Draw(_pixel, new Rectangle(rect.X, rect.Bottom - 1, rect.Width, 1), color);
+            spriteBatch.Draw(_pixel, new Rectangle(rect.X, rect.Y, 1, rect.Height), color);
+            spriteBatch.Draw(_pixel, new Rectangle(rect.Right - 1, rect.Y, 1, rect.Height), color);
         }
 
         public class CommMessage
