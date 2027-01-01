@@ -256,7 +256,7 @@ namespace SpaceMercsVibed
             {
                 Pilot pilot = pilots[_selectedIndex];
                 pilot.Behaviors.Sort();
-                int behaviorTop = 90 + 40 + 40 + 28;
+                int behaviorTop = 90 + 40 * 4 + 28;
                 for (int i = 0; i < pilot.Behaviors.Count; i++)
                 {
                     _buttons.Add(new HitButton
@@ -313,8 +313,24 @@ namespace SpaceMercsVibed
                     Color color = (hovered || keyRow) ? Color.Yellow : Color.LightGray;
                     string prefix = keyRow ? "> " : "  ";
 
-                    spriteBatch.DrawString(_fonts[0], prefix + pilots[i].PilotCallsign,
-                        new Vector2(leftX, listStartY + i * 32), color);
+                    string call = prefix + pilots[i].PilotCallsign;
+                    var callPos = new Vector2(leftX, listStartY + i * 32);
+                    spriteBatch.DrawString(_fonts[0], call, callPos, color);
+                    string personal = pilots[i].PersonalName();
+                    if (personal.Length > 0 && _fonts[1] != null)
+                    {
+                        float callW = _fonts[0].MeasureString(call).X;
+                        float nameScale = 1f;
+                        float nameW = _fonts[1].MeasureString(personal).X;
+                        float maxName = Math.Max(40, DividedLayout.RightContentX(width, 40) - leftX - 16) - callW - 16f;
+                        if (nameW > maxName && nameW > 1f)
+                            nameScale = maxName / nameW;
+                        float callH = _fonts[0].MeasureString("Ay").Y;
+                        float nameH = _fonts[1].MeasureString("Ay").Y * nameScale;
+                        spriteBatch.DrawString(_fonts[1], personal,
+                            new Vector2(leftX + callW + 12f, callPos.Y + (callH - nameH) * 0.5f),
+                            Color.Gray, 0f, Vector2.Zero, nameScale, SpriteEffects.None, 0f);
+                    }
                 }
             }
 
@@ -330,6 +346,14 @@ namespace SpaceMercsVibed
 
                 spriteBatch.DrawString(_fonts[1], "Name:", new Vector2(rightX, detailY), Color.Gray);
                 spriteBatch.DrawString(_fonts[1], pilot.PilotCallsign, new Vector2(rightX + 120, detailY), Color.White);
+
+                detailY += 40;
+                spriteBatch.DrawString(_fonts[1], "First Name:", new Vector2(rightX, detailY), Color.Gray);
+                spriteBatch.DrawString(_fonts[1], pilot.FirstName ?? "", new Vector2(rightX + 120, detailY), Color.White);
+
+                detailY += 40;
+                spriteBatch.DrawString(_fonts[1], "Last Name:", new Vector2(rightX, detailY), Color.Gray);
+                spriteBatch.DrawString(_fonts[1], pilot.LastName ?? "", new Vector2(rightX + 120, detailY), Color.White);
 
                 detailY += 40;
                 spriteBatch.DrawString(_fonts[1], "Experience:", new Vector2(rightX, detailY), Color.Gray);
@@ -417,15 +441,17 @@ namespace SpaceMercsVibed
             {
                 Pilot pilot = pilots[_selectedIndex];
                 bounds = Rectangle.Union(bounds, MeasureStat(rightX, 90, "Name:", pilot.PilotCallsign));
-                bounds = Rectangle.Union(bounds, MeasureStat(rightX, 130, "Experience:", pilot.Experience.ToString("N0")));
-                bounds = Rectangle.Union(bounds, MeasureText(_fonts[1], "Behaviors:", rightX, 170));
+                bounds = Rectangle.Union(bounds, MeasureStat(rightX, 130, "First Name:", pilot.FirstName ?? ""));
+                bounds = Rectangle.Union(bounds, MeasureStat(rightX, 170, "Last Name:", pilot.LastName ?? ""));
+                bounds = Rectangle.Union(bounds, MeasureStat(rightX, 210, "Experience:", pilot.Experience.ToString("N0")));
+                bounds = Rectangle.Union(bounds, MeasureText(_fonts[1], "Behaviors:", rightX, 250));
                 pilot.Behaviors.Sort();
                 for (int i = 0; i < pilot.Behaviors.Count; i++)
                 {
                     int behavior = pilot.Behaviors[i];
                     bool isDefault = behavior == pilot.DefaultBehavior;
                     string line = NpcPilot.BehaviorName(behavior) + (isDefault ? "   (default)" : "");
-                    bounds = Rectangle.Union(bounds, MeasureText(_fonts[1], line, rightX + 16, 198 + i * 28));
+                    bounds = Rectangle.Union(bounds, MeasureText(_fonts[1], line, rightX + 16, 278 + i * 28));
                 }
             }
             else

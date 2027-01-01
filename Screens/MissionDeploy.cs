@@ -887,6 +887,9 @@ namespace SpaceMercsVibed
                 return;
 
             pilot.Behaviors.Sort();
+            string callsign = string.IsNullOrWhiteSpace(pilot.PilotCallsign) ? "Unknown" : pilot.PilotCallsign;
+            string personal = pilot.PersonalName();
+            const float nameScale = 0.8f;
             var lines = new List<(string Text, Color Color)>();
             lines.Add(("Experience: " + pilot.Experience.ToString("N0"), Color.White));
             for (int i = 0; i < pilot.Behaviors.Count; i++)
@@ -899,8 +902,14 @@ namespace SpaceMercsVibed
                 lines.Add((line, isDefault ? Color.Yellow : Color.LightGray));
             }
 
-            float textW = 0f;
+            float textW = _fonts[1].MeasureString(callsign).X;
             float lineH = _fonts[1].MeasureString("Ay").Y;
+            if (personal.Length > 0)
+            {
+                float nameW = _fonts[1].MeasureString(personal).X * nameScale;
+                if (nameW > textW)
+                    textW = nameW;
+            }
             for (int i = 0; i < lines.Count; i++)
             {
                 float width = _fonts[1].MeasureString(lines[i].Text).X;
@@ -912,11 +921,24 @@ namespace SpaceMercsVibed
             if (panelW < 160)
                 panelW = 160;
             int step = (int)Math.Ceiling(lineH) + 6;
-            int panelH = 16 + lines.Count * step;
+            int header = (int)Math.Ceiling(lineH);
+            if (personal.Length > 0)
+                header += 2 + (int)Math.Ceiling(lineH * nameScale);
+            int panelH = 16 + header + 6 + lines.Count * step;
             Rectangle panel = PlacePopup(viewport, anchor, panelW, panelH);
             spriteBatch.Draw(_pixel, panel, new Color(8, 10, 16) * 0.92f);
             DrawRect(spriteBatch, panel, new Color(96, 108, 124));
             float y = panel.Y + 8;
+            spriteBatch.DrawString(_fonts[1], callsign, new Vector2(panel.X + 14, y), Color.White);
+            y += lineH;
+            if (personal.Length > 0)
+            {
+                y += 2f;
+                spriteBatch.DrawString(_fonts[1], personal, new Vector2(panel.X + 14, y), Color.Gray,
+                    0f, Vector2.Zero, nameScale, SpriteEffects.None, 0f);
+                y += lineH * nameScale;
+            }
+            y += 6f;
             for (int i = 0; i < lines.Count; i++)
             {
                 spriteBatch.DrawString(_fonts[1], lines[i].Text, new Vector2(panel.X + 14, y), lines[i].Color);

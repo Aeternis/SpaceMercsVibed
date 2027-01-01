@@ -12,6 +12,7 @@ namespace SpaceMercsVibed
         const float FormationSpacing = 40f;
         const float ResultsDelay = 3f;
         const float ContrailLife = 1.5f;
+        const float CompactNameScale = 0.8f;
         const int LogPad = 8;
         const int LogBarWidth = 16;
         const int LogArrow = 16;
@@ -288,7 +289,7 @@ namespace SpaceMercsVibed
             {
                 List<WeaponTrace> traces = _units[i].Traces;
                 for (int t = 0; t < traces.Count; t++)
-                    DrawLine(spriteBatch, traces[t].From, traces[t].To, Color.Yellow);
+                    DrawWeaponTrace(spriteBatch, traces[t]);
             }
 
             DrawDamageFloats(spriteBatch);
@@ -1092,11 +1093,7 @@ namespace SpaceMercsVibed
                 _explodedHostileTiers += ShipTier(unit);
                 ResolveHostileExplosionPilot(unit);
             }
-            for (int i = 0; i < _units.Count; i++)
-            {
-                if (_units[i].AttackTarget == unit)
-                    _units[i].AttackTarget = null;
-            }
+            CancelAttacksOn(unit, true);
             _selected.Remove(unit);
             _units.Remove(unit);
         }
@@ -1256,15 +1253,18 @@ namespace SpaceMercsVibed
             }
         }
 
-        void CancelAttacksOn(Combatant target)
+        void CancelAttacksOn(Combatant target, bool movePlayersToLastActive = false)
         {
             for (int i = 0; i < _units.Count; i++)
             {
                 Combatant unit = _units[i];
                 if (unit.AttackTarget != target)
                     continue;
+                bool attacking = unit.Order == Combatant.OrderKind.Attack;
                 unit.AttackTarget = null;
-                if (unit.Order == Combatant.OrderKind.Attack)
+                if (attacking && movePlayersToLastActive && unit.IsPlayer)
+                    unit.IssueMove(target.LastActivePosition);
+                else if (attacking)
                 {
                     unit.Order = Combatant.OrderKind.None;
                     unit.Orbiting = false;
@@ -1557,15 +1557,119 @@ namespace SpaceMercsVibed
             spriteBatch.DrawString(_fonts[1], "!", point - markSize * 0.5f, color);
         }
 
-        void DrawLine(SpriteBatch spriteBatch, Vector2 from, Vector2 to, Color color)
+        void DrawWeaponTrace(SpriteBatch spriteBatch, WeaponTrace trace)
+        {
+            ShipWeapon weapon = trace.Weapon;
+            string kind = WeaponKind(weapon);
+            int damage = weapon != null && weapon.Damage > 0 ? weapon.Damage : 0;
+            if (string.Equals(kind, "Beam", StringComparison.OrdinalIgnoreCase))
+                DrawLine(spriteBatch, trace.From, trace.To, LaserColor(damage));
+            else if (string.Equals(kind, "Kinetic", StringComparison.OrdinalIgnoreCase))
+                DrawDashedLine(spriteBatch, trace.From, trace.To, Color.White, Math.Max(2f, damage * 2f), 4f);
+            else if (string.Equals(kind, "Plasma", StringComparison.OrdinalIgnoreCase))
+                DrawPlasmaBolt(spriteBatch, trace.From, trace.To, damage);
+            else
+                DrawLine(spriteBatch, trace.From, trace.To, Color.Yellow);
+        }
+
+        static string WeaponKind(ShipWeapon weapon)
+        {
+            if (weapon == null)
+                return "";
+            if (weapon.WeaponType != null && !string.IsNullOrEmpty(weapon.WeaponType.Name))
+                return weapon.WeaponType.Name;
+            return weapon.TypeStr ?? "";
+        }
+
+        static Color LaserColor(int damage)
+        {
+            if (damage <= 2)
+                return Color.Red;
+            if (damage <= 5)
+                return Color.Lime;
+            return Color.Blue;
+        }
+
+        void DrawDashedLine(SpriteBatch spriteBatch, Vector2 from, Vector2 to, Color color, float dash, float gap)
+        {
+            Vector2 delta = to - from;
+            float length = delta.Length();
+            if (length < 1f || dash < 1f)
+                return;
+            Vector2 forward = delta / length;
+            float period = dash + (gap > 0f ? gap : 0f);
+            float distance = 0f;
+            while (distance < length)
+            {
+                float end = distance + dash;
+                if (end > length)
+                    end = length;
+                DrawLine(spriteBatch, from + forward * distance, from + forward * end, color);
+                distance += period;
+            }
+        }
+
+        void DrawPlasmaBolt(SpriteBatch spriteBatch, Vector2 from, Vector2 to, int damage)
         {
             Vector2 delta = to - from;
             float length = delta.Length();
             if (length < 1f)
                 return;
+            Vector2 forward = delta / length;
+            // Screen Y points down, so this perpendicular is the shooter's left.
+            Vector2 left = new Vector2(forward.Y, -forward.X);
+            float amplitude = damage * 2f;
+            const float halfWave = 10f;
+            float distance = 0f;
+            float zig = PlasmaZig(0f, amplitude, halfWave);
+            while (distance < length)
+            {
+                float next = NextPlasmaSample(distance, length, halfWave);
+                float nextZig = PlasmaZig(next, amplitude, halfWave);
+                Vector2 start = from + forward * distance;
+                Vector2 end = from + forward * next;
+                DrawLine(spriteBatch, start + left * (1f + zig), end + left * (1f + nextZig), Color.Cyan, 1f);
+                DrawLine(spriteBatch, start + left * (-1f + zig), end + left * (-1f + nextZig), new Color(210, 70, 255), 1f);
+                distance = next;
+                zig = nextZig;
+            }
+        }
+
+        static float PlasmaZig(float distance, float amplitude, float halfWave)
+        {
+            float wave = halfWave * 2f;
+            float phase = distance % wave;
+            if (phase < 0f)
+                phase += wave;
+            if (phase < halfWave)
+                return amplitude * (1f - 2f * phase / halfWave);
+            return amplitude * (-1f + 2f * (phase - halfWave) / halfWave);
+        }
+
+        static float NextPlasmaSample(float distance, float length, float halfWave)
+        {
+            float wave = halfWave * 2f;
+            float phase = distance % wave;
+            if (phase < 0f)
+                phase += wave;
+            float remain = phase < halfWave - 0.01f ? halfWave - phase : wave - phase;
+            if (remain < 0.5f)
+                remain = halfWave;
+            float next = distance + remain;
+            if (next > length || next <= distance)
+                next = length;
+            return next;
+        }
+
+        void DrawLine(SpriteBatch spriteBatch, Vector2 from, Vector2 to, Color color, float thickness = 2f)
+        {
+            Vector2 delta = to - from;
+            float length = delta.Length();
+            if (length < 1f || thickness < 1f)
+                return;
             float angle = MathF.Atan2(delta.Y, delta.X);
             spriteBatch.Draw(_pixel, from, null, color, angle, new Vector2(0f, 0.5f),
-                new Vector2(length, 2f), SpriteEffects.None, 0f);
+                new Vector2(length, thickness), SpriteEffects.None, 0f);
         }
 
         void DrawRect(SpriteBatch spriteBatch, Rectangle rect, Color color)
@@ -1750,6 +1854,8 @@ namespace SpaceMercsVibed
             for (int i = 0; i < built.Count; i++)
             {
                 float width = _fonts[1].MeasureString(built[i].Text).X;
+                if (built[i].Color == Color.Gray)
+                    width *= CompactNameScale;
                 if (width > textW)
                     textW = width;
             }
@@ -1778,6 +1884,21 @@ namespace SpaceMercsVibed
             return true;
         }
 
+        static string CompactPersonalName(Combatant unit)
+        {
+            if (unit == null)
+                return "";
+            if (unit.Pilot != null)
+                return unit.Pilot.PersonalName();
+            if (unit.Npc == null)
+                return "";
+            string first = unit.Npc.FirstName == null ? "" : unit.Npc.FirstName.Trim();
+            string last = unit.Npc.LastName == null ? "" : unit.Npc.LastName.Trim();
+            if (first.Length > 0 && last.Length > 0)
+                return first + " " + last;
+            return first.Length > 0 ? first : last;
+        }
+
         static void AppendCompactHeader(Combatant unit, List<(string Text, Color Color)> built)
         {
             string callsign = string.IsNullOrEmpty(unit.Callsign) ? "Unknown" : unit.Callsign;
@@ -1785,6 +1906,9 @@ namespace SpaceMercsVibed
             if (!string.IsNullOrEmpty(fate))
                 callsign += "  " + fate;
             built.Add((callsign, Color.White));
+            string personal = CompactPersonalName(unit);
+            if (personal.Length > 0)
+                built.Add((personal, Color.Gray));
             string ident = unit.Vessel.Identifier ?? "";
             if (ident.Length > 0)
                 built.Add((ident, Color.LightGray));
@@ -1895,7 +2019,9 @@ namespace SpaceMercsVibed
             int y = panel.Y + 8;
             for (int i = 0; i < lines.Count; i++)
             {
-                spriteBatch.DrawString(_fonts[1], lines[i].Text, new Vector2(panel.X + 14, y), lines[i].Color);
+                float scale = lines[i].Color == Color.Gray ? CompactNameScale : 1f;
+                spriteBatch.DrawString(_fonts[1], lines[i].Text, new Vector2(panel.X + 14, y), lines[i].Color,
+                    0f, Vector2.Zero, scale, SpriteEffects.None, 0f);
                 y += 22;
             }
             float centerX = panel.X + panel.Width * 0.5f;

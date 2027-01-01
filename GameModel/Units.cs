@@ -141,6 +141,15 @@ namespace SpaceMercsVibed
             Salary=100;
         }
 
+        public string PersonalName()
+        {
+            string first = FirstName == null ? "" : FirstName.Trim();
+            string last = LastName == null ? "" : LastName.Trim();
+            if (first.Length > 0 && last.Length > 0)
+                return first + " " + last;
+            return first.Length > 0 ? first : last;
+        }
+
         public Pilot(string callsign, string firstname, string lastname, int experience = 0, int numQuirks = 0)
         {
             PilotCallsign = callsign;

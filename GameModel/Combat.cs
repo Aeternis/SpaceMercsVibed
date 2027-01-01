@@ -283,6 +283,8 @@ public class Combatant
     public NpcPilot Npc;
 
     public Vector2 Position;
+    // Where this ship was when it last left the fight. Spawn uses the deployment point.
+    public Vector2 LastActivePosition;
     public float Heading;
     public float Speed;
     public bool InFight = true;
@@ -435,7 +437,10 @@ public class Combatant
             Heading = heading
         };
         combatant.Behavior = unit.Pilot != null ? unit.Pilot.DefaultBehavior : NpcPilot.AI_ROOKIE;
+        combatant.LastActivePosition = position;
         combatant.ApplyCarriedDamage();
+        if (combatant.InFight)
+            combatant.IssueMove(position);
         return combatant;
     }
 
@@ -452,6 +457,7 @@ public class Combatant
             Heading = heading
         };
         combatant.Behavior = unit.Pilot != null ? unit.Pilot.skillLevel : NpcPilot.AI_ROOKIE;
+        combatant.LastActivePosition = position;
         combatant.ApplyCarriedDamage();
         return combatant;
     }
@@ -762,9 +768,14 @@ public class Combatant
         {
             if (AttackTarget == null || !AttackTarget.CanBeShot)
             {
-                Order = OrderKind.None;
-                AttackTarget = null;
-                Orbiting = false;
+                if (IsPlayer && AttackTarget != null && !AttackTarget.InFight && !AttackTarget.Withdrawing)
+                    IssueMove(AttackTarget.LastActivePosition);
+                else
+                {
+                    Order = OrderKind.None;
+                    AttackTarget = null;
+                    Orbiting = false;
+                }
             }
             else if (Behavior == NpcPilot.AI_CAUTIOUS || Behavior == NpcPilot.AI_SUPPORT)
                 FlyRangeBand(dt);
@@ -1981,6 +1992,7 @@ public class Combatant
 
         if (essential)
         {
+            LastActivePosition = Position;
             InFight = false;
             // Disable and the cockpit roll would resolve the pilot again.
             DestroyComponent(part, null, random, true);
@@ -2192,6 +2204,7 @@ public class Combatant
         _disableName = causeName ?? "";
         _disableNameColor = causeColor;
         _disableTail = causeTail ?? "";
+        LastActivePosition = Position;
         InFight = false;
         Order = OrderKind.None;
         AttackTarget = null;

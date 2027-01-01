@@ -548,7 +548,7 @@ namespace SpaceMercsVibed
             int x = 40;
             int y = 200;
             y = AddButton("Repair", HitKind.Repair, x, y);
-            y = AddButton("Stock Configuration", HitKind.Stock, x, y);
+            y = AddButton("Stock Config", HitKind.Stock, x, y);
             y = AddButton("Reset", HitKind.Reset, x, y);
             y = AddButton("Cancel Refit", HitKind.Cancel, x, y);
             AddButton("Start Work", HitKind.Start, x, y);
@@ -883,9 +883,12 @@ namespace SpaceMercsVibed
             Layout();
             HangarDeck.Draw(spriteBatch, _game.Content, viewport.Bounds, _schematicCenter);
             DrawControlsPlate(spriteBatch);
-            spriteBatch.DrawString(_fonts[0], "REFIT", new Vector2(viewport.Width / 2f - 40, 24), Color.White);
 
             Ship ship = _session != null ? _session.Working : _ship;
+            string identifier = ship != null ? ship.Identifier : "";
+            string title = string.IsNullOrEmpty(identifier) ? "Refit" : "Refit " + identifier;
+            spriteBatch.DrawString(_fonts[0], title, new Vector2(40, DividedLayout.TitleY), MainMenuScreen.RoguesColor,
+                0f, Vector2.Zero, DividedLayout.TitleScale, SpriteEffects.None, 0f);
             if (ship != null)
             {
                 string name = ship.DisplayName();
@@ -929,7 +932,7 @@ namespace SpaceMercsVibed
 
         void TickNotes(GameTime gameTime, MouseState mouse)
         {
-            if (_notes.Count == 0 || !_notesWarn)
+            if (_notes.Count == 0)
                 return;
             float dt = gameTime == null ? 0f : (float)gameTime.ElapsedGameTime.TotalSeconds;
             if (dt < 0f)
@@ -978,17 +981,6 @@ namespace SpaceMercsVibed
                 _notePanel = Rectangle.Empty;
                 return;
             }
-            if (!_notesWarn)
-            {
-                _notePanel = Rectangle.Empty;
-                int x = 40;
-                int y = NotesTop;
-                int bottom = _game.GraphicsDevice.Viewport.Height - 70;
-                for (int i = 0; i < _notes.Count && y < bottom; i++)
-                    DrawWrapped(spriteBatch, _notes[i], x, ref y, 250, Color.LightGray);
-                return;
-            }
-
             const int pad = 10;
             const int textWidth = 230;
             const int markW = 42;
@@ -1014,26 +1006,34 @@ namespace SpaceMercsVibed
             _notePanel = panel;
 
             float alpha = NoteAlpha();
-            Color ink = Color.Orange * alpha;
+            Color ink = (_notesWarn ? Color.Orange : Color.LightGray) * alpha;
+            Color fill = (_notesWarn ? Color.Black : new Color(42, 44, 48)) * alpha;
             if (_pixel != null)
             {
-                spriteBatch.Draw(_pixel, panel, Color.Black * alpha);
+                spriteBatch.Draw(_pixel, panel, fill);
                 DrawRect(spriteBatch, panel, ink);
             }
 
-            if (WarningMarkVisible())
+            if (_notesWarn)
             {
-                float cx = panel.X + panel.Width * 0.5f;
-                float top = panel.Y + pad;
-                var apex = new Vector2(cx, top);
-                var left = new Vector2(cx - markW * 0.5f, top + markH);
-                var right = new Vector2(cx + markW * 0.5f, top + markH);
-                DrawLine(spriteBatch, apex, left, ink);
-                DrawLine(spriteBatch, left, right, ink);
-                DrawLine(spriteBatch, right, apex, ink);
-                Vector2 glyph = _fonts[1].MeasureString("!");
-                Vector2 mid = (apex + left + right) / 3f;
-                spriteBatch.DrawString(_fonts[1], "!", new Vector2(mid.X - glyph.X * 0.5f, mid.Y - glyph.Y * 0.5f), ink);
+                if (WarningMarkVisible())
+                {
+                    float cx = panel.X + panel.Width * 0.5f;
+                    float top = panel.Y + pad;
+                    var apex = new Vector2(cx, top);
+                    var left = new Vector2(cx - markW * 0.5f, top + markH);
+                    var right = new Vector2(cx + markW * 0.5f, top + markH);
+                    DrawLine(spriteBatch, apex, left, ink);
+                    DrawLine(spriteBatch, left, right, ink);
+                    DrawLine(spriteBatch, right, apex, ink);
+                    Vector2 glyph = _fonts[1].MeasureString("!");
+                    Vector2 mid = (apex + left + right) / 3f;
+                    spriteBatch.DrawString(_fonts[1], "!", new Vector2(mid.X - glyph.X * 0.5f, mid.Y - glyph.Y * 0.5f), ink);
+                }
+            }
+            else
+            {
+                DrawCheckMark(spriteBatch, panel, pad, markH, Color.LimeGreen * alpha);
             }
 
             int textX = panel.X + pad;
@@ -1042,6 +1042,35 @@ namespace SpaceMercsVibed
             {
                 spriteBatch.DrawString(_fonts[1], lines[i], new Vector2(textX, textY), ink);
                 textY += 22;
+            }
+        }
+
+        void DrawCheckMark(SpriteBatch spriteBatch, Rectangle panel, int pad, int markH, Color color)
+        {
+            float cx = panel.X + panel.Width * 0.5f;
+            float cy = panel.Y + pad + markH * 0.5f;
+            const float radius = 14f;
+            DrawCircle(spriteBatch, new Vector2(cx, cy), radius, color);
+            var start = new Vector2(cx - 7f, cy + 1f);
+            var mid = new Vector2(cx - 2f, cy + 6f);
+            var end = new Vector2(cx + 8f, cy - 6f);
+            DrawLine(spriteBatch, start, mid, color);
+            DrawLine(spriteBatch, mid, end, color);
+        }
+
+        void DrawCircle(SpriteBatch spriteBatch, Vector2 center, float radius, Color color)
+        {
+            if (_pixel == null || radius < 1f)
+                return;
+            int steps = (int)MathF.Ceiling(radius * MathF.PI * 2f);
+            if (steps < 16)
+                steps = 16;
+            for (int i = 0; i < steps; i++)
+            {
+                float angle = i * MathF.PI * 2f / steps;
+                int x = (int)MathF.Round(center.X + MathF.Cos(angle) * radius);
+                int y = (int)MathF.Round(center.Y + MathF.Sin(angle) * radius);
+                spriteBatch.Draw(_pixel, new Rectangle(x, y, 2, 2), color);
             }
         }
 
@@ -1093,34 +1122,6 @@ namespace SpaceMercsVibed
                 int x = (int)MathF.Round(from.X + dx * t);
                 int y = (int)MathF.Round(from.Y + dy * t);
                 spriteBatch.Draw(_pixel, new Rectangle(x, y, 2, 2), color);
-            }
-        }
-
-        void DrawWrapped(SpriteBatch spriteBatch, string text, int x, ref int y, int maxWidth, Color color)
-        {
-            if (string.IsNullOrWhiteSpace(text))
-                return;
-            string[] words = text.Split(' ');
-            string line = "";
-            for (int i = 0; i < words.Length; i++)
-            {
-                string word = words[i];
-                if (word.Length == 0)
-                    continue;
-                string trial = line.Length == 0 ? word : line + " " + word;
-                if (line.Length == 0 || _fonts[1].MeasureString(trial).X <= maxWidth)
-                    line = trial;
-                else
-                {
-                    spriteBatch.DrawString(_fonts[1], line, new Vector2(x, y), color);
-                    y += 22;
-                    line = word;
-                }
-            }
-            if (line.Length > 0)
-            {
-                spriteBatch.DrawString(_fonts[1], line, new Vector2(x, y), color);
-                y += 22;
             }
         }
 
@@ -1303,7 +1304,7 @@ namespace SpaceMercsVibed
         static string LabelOf(HitKind kind)
         {
             if (kind == HitKind.Stock)
-                return "Stock Configuration";
+                return "Stock Config";
             if (kind == HitKind.Reset)
                 return "Reset";
             if (kind == HitKind.Cancel)
