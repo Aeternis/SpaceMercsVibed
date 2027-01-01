@@ -30,6 +30,27 @@
   <ItemGroup>
     <MonoGameContentReference Include="Content\Content.mgcb" />
   </ItemGroup>
+  <!-- dotnet build -t:PackageWindows -->
+  <Target Name="PackageWindows">
+    <PropertyGroup>
+      <_PackageRoot>$(MSBuildProjectDirectory)\dist\</_PackageRoot>
+      <_PackageStage>$(_PackageRoot)stage\</_PackageStage>
+      <_PackageDir>$(_PackageStage)SilverStrandRogues</_PackageDir>
+      <_PackageZip>$(_PackageRoot)SilverStrandRogues.zip</_PackageZip>
+    </PropertyGroup>
+    <RemoveDir Directories="$(_PackageStage)" />
+    <MakeDir Directories="$(_PackageDir)" />
+    <Exec WorkingDirectory="$(MSBuildProjectDirectory)"
+          Command="dotnet publish &quot;$(MSBuildProjectFullPath)&quot; -c Release -r win-x64 --self-contained true -o &quot;$(_PackageDir)&quot; -p:AssemblyName=SilverStrandRogues -p:DebugType=none -p:DebugSymbols=false -p:UseAppHost=true" />
+    <ItemGroup>
+      <_PackagePdb Include="$(_PackageDir)\**\*.pdb" />
+    </ItemGroup>
+    <Delete Files="@(_PackagePdb)" />
+    <Delete Files="$(_PackageZip)" Condition="Exists('$(_PackageZip)')" />
+    <ZipDirectory SourceDirectory="$(_PackageStage)" DestinationFile="$(_PackageZip)" />
+    <RemoveDir Directories="$(_PackageStage)" />
+    <Message Importance="high" Text="Windows package: $(_PackageZip)" />
+  </Target>
   <ItemGroup>
     <!-- Copy entire folder (and subfolders) preserving structure -->
     <Content Include="GameData\**\*">

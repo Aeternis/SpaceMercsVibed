@@ -60,6 +60,9 @@ namespace SpaceMercsVibed
         private MouseState _prevMouse;
         private Texture2D _bridge;
         private Texture2D _pixel;
+        private bool _keysOwn = true;
+        private readonly List<ScreenButton> _contentOrder = new();
+        private int _contentIndex;
 
         public BridgeScreen(SpaceMercsGame game, SpriteFont[] fonts)
         {
@@ -145,60 +148,63 @@ namespace SpaceMercsVibed
             var kb = Keyboard.GetState();
             var mouse = Mouse.GetState();
             GenerateCommsIfNeeded();
-
-            if (IsPressed(kb, Keys.Tab))
-                _focusArea = 1 - _focusArea;
-
-            if (_focusArea == 0)
-            {
-                if (IsPressed(kb, Keys.Up) || IsPressed(kb, Keys.W))
-                    MoveTab(-1);
-
-                if (IsPressed(kb, Keys.Down) || IsPressed(kb, Keys.S))
-                    MoveTab(1);
-
-                // When moving onto the Event tab
-                if (_selectedTab == TAB_EVENT)
-                    _eventChoiceIndex = 0;
-            }
-            else if (_selectedTab == TAB_COMMUNICATIONS)
-            {
-                if (_currentMessages.Count > 0)
-                {
-                    if (IsPressed(kb, Keys.Up) || IsPressed(kb, Keys.W))
-                        _selectedMessage = Math.Max(0, _selectedMessage - 1);
-
-                    if (IsPressed(kb, Keys.Down) || IsPressed(kb, Keys.S))
-                        _selectedMessage = Math.Min(_currentMessages.Count - 1, _selectedMessage + 1);
-                }
-            }
-            else if (_selectedTab == TAB_EVENT && !EventResolutionPending(out _))
-            {
-                var ev = _game.Company.ActiveEvent;
-                if (ev?.Choices != null && ev.Choices.Count > 0)
-                {
-                    if (IsPressed(kb, Keys.Up) || IsPressed(kb, Keys.W))
-                        _eventChoiceIndex = Math.Max(0, _eventChoiceIndex - 1);
-
-                    if (IsPressed(kb, Keys.Down) || IsPressed(kb, Keys.S))
-                        _eventChoiceIndex = Math.Min(ev.Choices.Count - 1, _eventChoiceIndex + 1);
-                }
-            }
-
             LayoutButtons();
-            int hoverIndex = HitTest(mouse.Position);
-            _hasHover = hoverIndex >= 0;
-            if (_hasHover)
-                _hover = _buttons[hoverIndex];
 
-            bool clicked = IsLeftMouseButtonPressed(mouse);
-            bool confirm = IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space);
+            if (UiInput.Moved(mouse, _prevMouse))
+            {
+                int hoverIndex = HitTest(mouse.Position);
+                _hasHover = hoverIndex >= 0;
+                if (_hasHover)
+                {
+                    _hover = _buttons[hoverIndex];
+                    _keysOwn = false;
+                }
+            }
+
+            bool steered = false;
+            if (IsPressed(kb, Keys.Tab))
+            {
+                _focusArea = 1 - _focusArea;
+                steered = true;
+            }
+
+            bool allow = UiInput.AllowArrows(mouse, _prevMouse, _hasHover);
+            bool up = IsPressed(kb, Keys.Up) || IsPressed(kb, Keys.W);
+            bool down = IsPressed(kb, Keys.Down) || IsPressed(kb, Keys.S);
+            if (allow && _focusArea == 0 && (up || down))
+            {
+                if (!(up && _selectedTab == FirstUnlockedTab()))
+                {
+                    if (up)
+                        MoveTab(-1);
+                    if (down)
+                        MoveTab(1);
+                    if (_selectedTab == TAB_EVENT)
+                        _eventChoiceIndex = 0;
+                    _contentIndex = 0;
+                }
+                steered = true;
+            }
+            else if (allow && _focusArea == 1 && _contentOrder.Count > 0 && (up || down))
+            {
+                if (up)
+                    _contentIndex = Math.Max(0, _contentIndex - 1);
+                if (down)
+                    _contentIndex = Math.Min(_contentOrder.Count - 1, _contentIndex + 1);
+                SyncContentSelection();
+                steered = true;
+            }
+            if (steered)
+                ClaimKeys();
+
+            bool clicked = IsLeftMouseButtonPressed(mouse) && _hasHover;
+            bool confirm = _keysOwn && (IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space));
 
             if (IsPressed(kb, Keys.Escape) || IsPressed(kb, Keys.Back))
                 _game.ChangeScreen(new OverviewScreen(_game, _fonts));
             else if (IsPressed(kb, Keys.M))
                 _game.ChangeScreen(new InGameMenuScreen(_game, _fonts, this));
-            else if (clicked && _hasHover)
+            else if (clicked)
                 Activate(_hover);
             else if (confirm)
                 ConfirmFocusedContent();
@@ -224,19 +230,23 @@ namespace SpaceMercsVibed
                 case ButtonKind.Message:
                     _focusArea = 1;
                     _selectedMessage = button.Index;
+                    FocusContent(button);
                     break;
                 case ButtonKind.Channel:
                     _focusArea = 1;
                     _selectedMessage = button.Index;
+                    FocusContent(button);
                     OpenChannel();
                     break;
                 case ButtonKind.EventChoice:
                     _focusArea = 1;
                     _eventChoiceIndex = button.Index;
+                    FocusContent(button);
                     ResolveEventChoice(button.Index);
                     break;
                 case ButtonKind.EventContinue:
                     _focusArea = 1;
+                    FocusContent(button);
                     FinishEvent();
                     break;
             }
@@ -252,6 +262,23 @@ namespace SpaceMercsVibed
 
             if (_focusArea != 1)
                 return;
+
+            if (_contentOrder.Count > 0)
+            {
+                if (_contentIndex < 0 || _contentIndex >= _contentOrder.Count)
+                    _contentIndex = 0;
+                ScreenButton item = _contentOrder[_contentIndex];
+                if (item.Kind == ButtonKind.Channel || item.Kind == ButtonKind.EventContinue)
+                {
+                    Activate(item);
+                    return;
+                }
+                if (item.Kind == ButtonKind.EventChoice)
+                {
+                    ResolveEventChoice(item.Index);
+                    return;
+                }
+            }
 
             if (_selectedTab == TAB_COMMUNICATIONS)
             {
@@ -335,10 +362,10 @@ namespace SpaceMercsVibed
         {
             _buttons.Clear();
 
-            Vector2 menuSize = _fonts[0].MeasureString("Game Menu (M)");
+            _contentOrder.Clear();
             _buttons.Add(new ScreenButton
             {
-                Area = MakeRect(MenuX, MenuTop, menuSize.X, menuSize.Y),
+                Area = UiChrome.Measure(_fonts[0], "Game Menu", MenuX, MenuTop),
                 Kind = ButtonKind.Menu
             });
 
@@ -369,24 +396,27 @@ namespace SpaceMercsVibed
             {
                 CommMessage msg = _currentMessages[i];
                 Vector2 textSize = _fonts[1].MeasureString("> " + msg.Text) * 0.9f;
-                _buttons.Add(new ScreenButton
+                var message = new ScreenButton
                 {
                     Area = MakeRect(x, y, textSize.X, textSize.Y),
                     Kind = ButtonKind.Message,
                     Index = i
-                });
+                };
+                _buttons.Add(message);
+                _contentOrder.Add(message);
 
                 y += 34;
                 if (msg.HasOpenChannel)
                 {
-                    Vector2 buttonSize = _fonts[1].MeasureString("[ Open Channel ]") * 0.85f;
-                    _buttons.Add(new ScreenButton
+                    var channel = new ScreenButton
                     {
-                        Area = MakeRect(x + 30, y, buttonSize.X, buttonSize.Y),
+                        Area = UiChrome.Measure(_fonts[1], "Open Channel", x + 30, y),
                         Kind = ButtonKind.Channel,
                         Index = i
-                    });
-                    y += 30;
+                    };
+                    _buttons.Add(channel);
+                    _contentOrder.Add(channel);
+                    y += channel.Area.Height + 4;
                 }
 
                 y += 8;
@@ -402,12 +432,13 @@ namespace SpaceMercsVibed
             if (EventResolutionPending(out _))
             {
                 int continueY = EventContinueY(startY);
-                Vector2 size = _fonts[1].MeasureString("> Continue");
-                _buttons.Add(new ScreenButton
+                var cont = new ScreenButton
                 {
-                    Area = MakeRect(x, continueY, size.X, size.Y),
+                    Area = UiChrome.Measure(_fonts[1], "Continue", x, continueY),
                     Kind = ButtonKind.EventContinue
-                });
+                };
+                _buttons.Add(cont);
+                _contentOrder.Add(cont);
                 return;
             }
 
@@ -417,12 +448,14 @@ namespace SpaceMercsVibed
                 var choice = ev.Choices[i];
                 string label = EventChoiceLabel(choice);
                 Vector2 size = _fonts[1].MeasureString("> " + label);
-                _buttons.Add(new ScreenButton
+                var choiceButton = new ScreenButton
                 {
                     Area = MakeRect(x + 20, y, size.X, size.Y),
                     Kind = ButtonKind.EventChoice,
                     Index = i
-                });
+                };
+                _buttons.Add(choiceButton);
+                _contentOrder.Add(choiceButton);
                 y += 36;
             }
         }
@@ -499,6 +532,56 @@ namespace SpaceMercsVibed
         private bool IsPressed(KeyboardState current, Keys key)
             => current.IsKeyDown(key) && _prevKeyboard.IsKeyUp(key);
 
+        private int FirstUnlockedTab()
+        {
+            for (int i = 0; i < _tabs.Length; i++)
+            {
+                if (IsTabUnlocked(i))
+                    return i;
+            }
+            return 0;
+        }
+
+        private void SyncContentSelection()
+        {
+            if (_contentIndex < 0 || _contentIndex >= _contentOrder.Count)
+                return;
+            ScreenButton item = _contentOrder[_contentIndex];
+            if (item.Kind == ButtonKind.Message || item.Kind == ButtonKind.Channel)
+                _selectedMessage = item.Index;
+            else if (item.Kind == ButtonKind.EventChoice)
+                _eventChoiceIndex = item.Index;
+        }
+
+        private void FocusContent(ScreenButton button)
+        {
+            for (int i = 0; i < _contentOrder.Count; i++)
+            {
+                ScreenButton item = _contentOrder[i];
+                if (item.Kind == button.Kind && item.Index == button.Index)
+                {
+                    _contentIndex = i;
+                    return;
+                }
+            }
+        }
+
+        private bool ContentKeyed(ButtonKind kind, int index)
+        {
+            if (!_keysOwn || _focusArea != 1 || _contentIndex < 0 || _contentIndex >= _contentOrder.Count)
+                return false;
+            ScreenButton item = _contentOrder[_contentIndex];
+            if (kind == ButtonKind.EventContinue)
+                return item.Kind == ButtonKind.EventContinue;
+            return item.Kind == kind && item.Index == index;
+        }
+
+        private void ClaimKeys()
+        {
+            _keysOwn = true;
+            _hasHover = false;
+        }
+
         public void Draw(SpriteBatch spriteBatch)
         {
             LayoutButtons();
@@ -509,7 +592,8 @@ namespace SpaceMercsVibed
 
             bool menuHot = _hasHover && _hover.Kind == ButtonKind.Menu;
             DividedLayout.DrawTitle(spriteBatch, _fonts[0], "BRIDGE", width);
-            spriteBatch.DrawString(_fonts[0], "Game Menu (M)", new Vector2(MenuX, MenuTop), menuHot ? Color.Yellow : Color.Gray);
+            Rectangle menuArea = UiChrome.Measure(_fonts[0], "Game Menu", MenuX, MenuTop);
+            UiChrome.Draw(spriteBatch, _pixel, _fonts[0], "Game Menu", menuArea, menuHot, false);
 
             spriteBatch.DrawString(_fonts[0], "Bridge Stations", new Vector2(TabX, TabTop - 35), Color.CornflowerBlue);
 
@@ -518,7 +602,7 @@ namespace SpaceMercsVibed
                 bool unlocked = IsTabUnlocked(i);
                 bool selected = (i == _selectedTab);
                 bool hovered = _hasHover && _hover.Kind == ButtonKind.Tab && _hover.Index == i;
-                bool focused = (_focusArea == 0 && selected);
+                bool focused = _keysOwn && _focusArea == 0 && selected;
 
                 Color color;
                 if (!unlocked)
@@ -631,21 +715,20 @@ namespace SpaceMercsVibed
             for (int i = 0; i < _currentMessages.Count; i++)
             {
                 var msg = _currentMessages[i];
-                bool selected = (_focusArea == 1 && i == _selectedMessage);
+                bool keyed = ContentKeyed(ButtonKind.Message, i);
                 bool messageHover = _hasHover && _hover.Kind == ButtonKind.Message && _hover.Index == i;
                 bool channelHover = _hasHover && _hover.Kind == ButtonKind.Channel && _hover.Index == i;
-                Color color = (selected || messageHover) ? Color.Yellow : Color.LightGray;
-                string prefix = selected ? "> " : " ";
+                Color color = (keyed || messageHover) ? Color.Yellow : Color.LightGray;
+                string prefix = keyed ? "> " : " ";
                 sb.DrawString(_fonts[1], prefix + msg.Text, new Vector2(x, y), color, 0f, Vector2.Zero, 0.9f, SpriteEffects.None, 0f);
 
                 y += 34;
 
                 if (msg.HasOpenChannel)
                 {
-                    string button = selected ? "[ Open Channel ]" : " Open Channel ";
-                    Color btnColor = (selected || channelHover) ? Color.Yellow : Color.DarkGreen;
-                    sb.DrawString(_fonts[1], button, new Vector2(x + 30, y), btnColor, 0f, Vector2.Zero, 0.85f, SpriteEffects.None, 0f);
-                    y += 30;
+                    Rectangle channel = UiChrome.Measure(_fonts[1], "Open Channel", x + 30, y);
+                    UiChrome.Draw(sb, _pixel, _fonts[1], "Open Channel", channel, channelHover, ContentKeyed(ButtonKind.Channel, i));
+                    y += channel.Height + 4;
                 }
 
                 y += 8;
@@ -701,7 +784,9 @@ namespace SpaceMercsVibed
                 if (EffectRegistry.HasEffects())
                     y = EffectRegistry.DrawConsequences(spriteBatch, _fonts[1], rightX, y, _game.Content);
                 y += 36;
-                spriteBatch.DrawString(_fonts[1], "> Continue", new Vector2(rightX, y), Color.Yellow);
+                Rectangle continueArea = UiChrome.Measure(_fonts[1], "Continue", rightX, y);
+                UiChrome.Draw(spriteBatch, _pixel, _fonts[1], "Continue", continueArea,
+                    _hasHover && _hover.Kind == ButtonKind.EventContinue, ContentKeyed(ButtonKind.EventContinue, 0));
                 return;
             }
 
@@ -721,18 +806,18 @@ namespace SpaceMercsVibed
             {
                 var choice = ev.Choices[i];
                 bool enabled = choice.IsEnabled(_game.Company);
-                bool selected = (_focusArea == 1 && i == _eventChoiceIndex);
+                bool keyed = ContentKeyed(ButtonKind.EventChoice, i);
                 bool hovered = _hasHover && _hover.Kind == ButtonKind.EventChoice && _hover.Index == i;
 
                 Color color;
                 if (!enabled)
                     color = Color.DarkGray;
-                else if (selected || hovered)
+                else if (keyed || hovered)
                     color = Color.Yellow;
                 else
                     color = Color.LightGray;
 
-                string prefix = (selected && enabled) ? "> " : "  ";
+                string prefix = (keyed && enabled) ? "> " : "  ";
                 spriteBatch.DrawString(_fonts[1], prefix + EventChoiceLabel(choice), new Vector2(rightX + 20, y), color);
                 y += 36;
             }
@@ -748,16 +833,16 @@ namespace SpaceMercsVibed
             for (int i = 0; i < _currentMessages.Count; i++)
             {
                 CommMessage msg = _currentMessages[i];
-                bool selected = _focusArea == 1 && i == _selectedMessage;
-                string prefix = selected ? "> " : " ";
+                bool keyed = ContentKeyed(ButtonKind.Message, i);
+                string prefix = keyed ? "> " : " ";
                 bounds = Union(bounds, any, MeasureScaled(_fonts[1], prefix + msg.Text, x, y, 0.9f));
                 any = true;
                 y += 34;
                 if (msg.HasOpenChannel)
                 {
-                    string button = selected ? "[ Open Channel ]" : " Open Channel ";
-                    bounds = Union(bounds, any, MeasureScaled(_fonts[1], button, x + 30, y, 0.85f));
-                    y += 30;
+                    Rectangle channel = UiChrome.Measure(_fonts[1], "Open Channel", x + 30, y);
+                    bounds = Union(bounds, any, channel);
+                    y += channel.Height + 4;
                 }
                 y += 8;
             }
@@ -787,7 +872,7 @@ namespace SpaceMercsVibed
                     y += EffectRegistry.ConsequenceHeight();
                 }
                 y += 36;
-                return Rectangle.Union(bounds, MeasureText(_fonts[1], "> Continue", rightX, y));
+                return Rectangle.Union(bounds, UiChrome.Measure(_fonts[1], "Continue", rightX, y));
             }
 
             bounds = Rectangle.Union(bounds, MeasureScaled(_fonts[1], ev.Description ?? "", rightX, y, 0.95f));
@@ -802,8 +887,8 @@ namespace SpaceMercsVibed
             {
                 CardChoice choice = ev.Choices[i];
                 bool enabled = choice.IsEnabled(_game.Company);
-                bool selected = _focusArea == 1 && i == _eventChoiceIndex;
-                string prefix = (selected && enabled) ? "> " : "  ";
+                bool keyed = ContentKeyed(ButtonKind.EventChoice, i);
+                string prefix = (keyed && enabled) ? "> " : "  ";
                 bounds = Rectangle.Union(bounds, MeasureText(_fonts[1], prefix + EventChoiceLabel(choice), rightX + 20, y));
                 y += 36;
             }

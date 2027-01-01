@@ -28,6 +28,10 @@ namespace SpaceMercsVibed
         private MouseState _prevMouse;
         private Texture2D _pixel;
         private Texture2D _barracks;
+        private bool _keysOwn = true;
+        private int _panel;
+        private int _leftCursor = 1;
+        private int _behaviorCursor;
 
         public ReadyRoomScreen(SpaceMercsGame game, SpriteFont[] fonts)
         {
@@ -51,9 +55,15 @@ namespace SpaceMercsVibed
             _prevKeyboard = Keyboard.GetState();
             _prevMouse = Mouse.GetState();
             if (_game.Company.Pilots.Count == 0)
+            {
                 _selectedIndex = -1;
+                _leftCursor = 1;
+            }
             else
+            {
                 _selectedIndex = Math.Clamp(_selectedIndex, 0, _game.Company.Pilots.Count - 1);
+                _leftCursor = _selectedIndex + 1;
+            }
         }
 
         public void Unload()
@@ -74,43 +84,146 @@ namespace SpaceMercsVibed
                     pilots[i].TryUnlockAdvanced(random);
             }
 
-            if (pilots.Count > 0)
+            LayoutButtons();
+            if (UiInput.Moved(mouse, _prevMouse))
             {
-                if (IsPressed(kb, Keys.Up) || IsPressed(kb, Keys.W))
-                    _selectedIndex = Math.Max(0, _selectedIndex - 1);
-
-                if (IsPressed(kb, Keys.Down) || IsPressed(kb, Keys.S))
-                    _selectedIndex = Math.Min(pilots.Count - 1, _selectedIndex + 1);
-
-                if (_selectedIndex >= 0 && _selectedIndex < pilots.Count)
+                int hit = UiPointer.HitTest(_buttons, button => button.Area, mouse.Position);
+                _hasHover = hit >= 0;
+                if (_hasHover)
                 {
-                    Pilot pilot = pilots[_selectedIndex];
-                    if (IsPressed(kb, Keys.Left) || IsPressed(kb, Keys.A))
-                        pilot.DefaultBehavior = pilot.PreviousBehavior(pilot.DefaultBehavior);
-                    if (IsPressed(kb, Keys.Right) || IsPressed(kb, Keys.D))
-                        pilot.DefaultBehavior = pilot.NextBehavior(pilot.DefaultBehavior);
+                    _hover = _buttons[hit];
+                    _keysOwn = false;
                 }
             }
 
-            LayoutButtons();
-            int hit = UiPointer.HitTest(_buttons, button => button.Area, mouse.Position);
-            _hasHover = hit >= 0;
-            if (_hasHover)
-                _hover = _buttons[hit];
+            bool hovering = _hasHover;
+            bool allow = UiInput.AllowArrows(mouse, _prevMouse, hovering);
+            bool steered = false;
+            int behaviorCount = BehaviorCount();
+            if (IsPressed(kb, Keys.Tab) && behaviorCount > 0)
+            {
+                _panel = _panel == 0 ? 1 : 0;
+                if (_behaviorCursor >= behaviorCount)
+                    _behaviorCursor = behaviorCount - 1;
+                if (_behaviorCursor < 0)
+                    _behaviorCursor = 0;
+                steered = true;
+            }
+
+            bool up = IsPressed(kb, Keys.Up) || IsPressed(kb, Keys.W);
+            bool down = IsPressed(kb, Keys.Down) || IsPressed(kb, Keys.S);
+            bool left = IsPressed(kb, Keys.Left) || IsPressed(kb, Keys.A);
+            bool right = IsPressed(kb, Keys.Right) || IsPressed(kb, Keys.D);
+            if (allow && (up || down))
+            {
+                if (_panel == 0)
+                    MoveLeftCursor(down ? 1 : -1);
+                else if (behaviorCount > 0)
+                    _behaviorCursor = Math.Clamp(_behaviorCursor + (down ? 1 : -1), 0, behaviorCount - 1);
+                steered = true;
+            }
+            if (allow && _panel == 0 && IsPilotCursor(_leftCursor) && _selectedIndex >= 0 && _selectedIndex < pilots.Count)
+            {
+                Pilot pilot = pilots[_selectedIndex];
+                if (left)
+                {
+                    pilot.DefaultBehavior = pilot.PreviousBehavior(pilot.DefaultBehavior);
+                    steered = true;
+                }
+                if (right)
+                {
+                    pilot.DefaultBehavior = pilot.NextBehavior(pilot.DefaultBehavior);
+                    steered = true;
+                }
+            }
+            if (steered)
+                ClaimKeys();
 
             bool clicked = UiPointer.LeftPressed(mouse, _prevMouse) && _hasHover;
             if (IsPressed(kb, Keys.Escape) || IsPressed(kb, Keys.Back) || (clicked && _hover.Kind == HitKind.Back))
                 _game.ChangeScreen(new OverviewScreen(_game, _fonts));
             else if (IsPressed(kb, Keys.M) || (clicked && _hover.Kind == HitKind.Menu))
                 _game.ChangeScreen(new InGameMenuScreen(_game, _fonts, this));
+            else if (!steered && _keysOwn && (IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space)))
+                ActivateKeyed();
             else if (clicked && _hover.Kind == HitKind.Pilot)
+            {
                 _selectedIndex = _hover.Index;
+                _panel = 0;
+                _leftCursor = _hover.Index + 1;
+            }
             else if (clicked && _hover.Kind == HitKind.Behavior
                 && _selectedIndex >= 0 && _selectedIndex < pilots.Count)
+            {
                 pilots[_selectedIndex].DefaultBehavior = _hover.Index;
+                _panel = 1;
+                _behaviorCursor = BehaviorCursorFor(_hover.Index);
+            }
 
             _prevKeyboard = kb;
             _prevMouse = mouse;
+        }
+
+        private void ActivateKeyed()
+        {
+            if (_panel == 0)
+            {
+                if (!IsPilotCursor(_leftCursor) && _leftCursor > 0)
+                    _game.ChangeScreen(new OverviewScreen(_game, _fonts));
+                return;
+            }
+
+            var pilots = _game.Company.Pilots;
+            if (_selectedIndex < 0 || _selectedIndex >= pilots.Count)
+                return;
+            Pilot pilot = pilots[_selectedIndex];
+            pilot.Behaviors.Sort();
+            if (_behaviorCursor < 0 || _behaviorCursor >= pilot.Behaviors.Count)
+                return;
+            pilot.DefaultBehavior = pilot.Behaviors[_behaviorCursor];
+        }
+
+        private void MoveLeftCursor(int direction)
+        {
+            int last = LeftLast();
+            _leftCursor = Math.Clamp(_leftCursor + direction, 1, last);
+            if (IsPilotCursor(_leftCursor))
+                _selectedIndex = _leftCursor - 1;
+        }
+
+        private int LeftLast()
+        {
+            return _game.Company.Pilots.Count + 1;
+        }
+
+        private bool IsPilotCursor(int cursor)
+        {
+            return cursor >= 1 && cursor <= _game.Company.Pilots.Count;
+        }
+
+        private int BehaviorCount()
+        {
+            var pilots = _game.Company.Pilots;
+            if (_selectedIndex < 0 || _selectedIndex >= pilots.Count)
+                return 0;
+            return pilots[_selectedIndex].Behaviors.Count;
+        }
+
+        private int BehaviorCursorFor(int behavior)
+        {
+            var pilots = _game.Company.Pilots;
+            if (_selectedIndex < 0 || _selectedIndex >= pilots.Count)
+                return 0;
+            Pilot pilot = pilots[_selectedIndex];
+            pilot.Behaviors.Sort();
+            int index = pilot.Behaviors.IndexOf(behavior);
+            return index < 0 ? 0 : index;
+        }
+
+        private void ClaimKeys()
+        {
+            _keysOwn = true;
+            _hasHover = false;
         }
 
         private void LayoutButtons()
@@ -120,7 +233,7 @@ namespace SpaceMercsVibed
             int shift = DividedLayout.LeftShift(_fonts[0]);
             _buttons.Add(new HitButton
             {
-                Area = UiPointer.MeasureStable(_fonts[1], "[ Game Menu ]", "  Game Menu  ", 40, 25 + shift),
+                Area = UiChrome.Measure(_fonts[1], "Game Menu", 40, 25 + shift),
                 Kind = HitKind.Menu
             });
 
@@ -155,10 +268,10 @@ namespace SpaceMercsVibed
                 }
             }
 
-            float bottomY = viewport.Height - 60;
+            float bottomY = viewport.Height - 78;
             _buttons.Add(new HitButton
             {
-                Area = UiPointer.MeasureStable(_fonts[1], "[ Back ]", "  Back  ", 50, bottomY),
+                Area = UiChrome.Measure(_fonts[1], "Back", 50, bottomY),
                 Kind = HitKind.Back
             });
         }
@@ -177,7 +290,8 @@ namespace SpaceMercsVibed
             bool backHot = _hasHover && _hover.Kind == HitKind.Back;
             int shift = DividedLayout.LeftShift(_fonts[0]);
             DividedLayout.DrawTitle(spriteBatch, _fonts[0], "READY ROOM", width);
-            DrawButton(spriteBatch, "Game Menu", 40, 25 + shift, menuHot);
+            Rectangle menuArea = UiChrome.Measure(_fonts[1], "Game Menu", 40, 25 + shift);
+            UiChrome.Draw(spriteBatch, _pixel, _fonts[1], "Game Menu", menuArea, menuHot, false);
 
             int leftX = 50;
             int listStartY = 90 + shift;
@@ -194,10 +308,10 @@ namespace SpaceMercsVibed
             {
                 for (int i = 0; i < pilots.Count; i++)
                 {
-                    bool selected = i == _selectedIndex;
+                    bool keyRow = _keysOwn && _panel == 0 && _leftCursor == i + 1;
                     bool hovered = _hasHover && _hover.Kind == HitKind.Pilot && _hover.Index == i;
-                    Color color = (hovered || selected) ? Color.Yellow : Color.LightGray;
-                    string prefix = selected ? "> " : "  ";
+                    Color color = (hovered || keyRow) ? Color.Yellow : Color.LightGray;
+                    string prefix = keyRow ? "> " : "  ";
 
                     spriteBatch.DrawString(_fonts[0], prefix + pilots[i].PilotCallsign,
                         new Vector2(leftX, listStartY + i * 32), color);
@@ -229,7 +343,8 @@ namespace SpaceMercsVibed
                     int behavior = pilot.Behaviors[i];
                     bool isDefault = behavior == pilot.DefaultBehavior;
                     bool hot = _hasHover && _hover.Kind == HitKind.Behavior && _hover.Index == behavior;
-                    Color color = isDefault || hot ? Color.Yellow : Color.LightGray;
+                    bool keyRow = _keysOwn && _panel == 1 && i == _behaviorCursor;
+                    Color color = isDefault || hot || keyRow ? Color.Yellow : Color.LightGray;
                     string line = NpcPilot.BehaviorName(behavior) + (isDefault ? "   (default)" : "");
                     spriteBatch.DrawString(_fonts[1], line, new Vector2(rightX + 16, detailY + 28 + i * 28), color);
                 }
@@ -239,10 +354,10 @@ namespace SpaceMercsVibed
                 spriteBatch.DrawString(_fonts[1], "Select a pilot to view details.", new Vector2(rightX, detailY), Color.Gray);
             }
 
-            float bottomY = height - 60;
-            DrawButton(spriteBatch, "Back", 50, bottomY, backHot);
+            Rectangle backArea = UiChrome.Measure(_fonts[1], "Back", 50, height - 78);
+            UiChrome.Draw(spriteBatch, _pixel, _fonts[1], "Back", backArea, backHot, _keysOwn && _panel == 0 && !IsPilotCursor(_leftCursor) && _leftCursor > 0);
 
-            spriteBatch.DrawString(_fonts[1], "U/D Select Pilot   |   L/R or click sets default behavior   |   Esc / Back = Overview   |   M = Game Menu",
+            spriteBatch.DrawString(_fonts[1], "U/D moves the column   |   Tab switches panels   |   L/R sets the default   |   Enter activates   |   Esc = Overview   |   M = Game Menu",
                 new Vector2(50, height - 30), Color.DarkGray, 0f, Vector2.Zero, 0.8f, SpriteEffects.None, 0f);
         }
 
@@ -360,9 +475,5 @@ namespace SpaceMercsVibed
             spriteBatch.Draw(_pixel, new Rectangle(rect.Right - 1, rect.Y, 1, rect.Height), color);
         }
 
-        private void DrawButton(SpriteBatch sb, string text, float x, float y, bool hot)
-        {
-            sb.DrawString(_fonts[1], "  " + text + "  ", new Vector2(x, y), hot ? Color.Yellow : Color.White);
-        }
     }
 }

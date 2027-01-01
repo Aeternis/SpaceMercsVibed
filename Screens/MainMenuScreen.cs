@@ -30,6 +30,7 @@ namespace SpaceMercsVibed
 
         private int _selectedIndex = 0;
         private int _hoveredIndex = -1;
+        private bool _keysOwn = true;
         private KeyboardState _previousKeyboard;
         private MouseState _previousMouse;
         private SpriteFont _titleFont;
@@ -60,21 +61,32 @@ namespace SpaceMercsVibed
             if (!IsEnabled(_selectedIndex))
                 _selectedIndex = NextEnabled(_selectedIndex, 1);
 
-            if (IsKeyPressed(keyboard, Keys.Up) || IsKeyPressed(keyboard, Keys.W))
-                _selectedIndex = NextEnabled(_selectedIndex, -1);
-            else if (IsKeyPressed(keyboard, Keys.Down) || IsKeyPressed(keyboard, Keys.S))
-                _selectedIndex = NextEnabled(_selectedIndex, 1);
+            if (UiInput.Moved(mouse, _previousMouse))
+            {
+                int hover = HitTest(mouse.Position);
+                _hoveredIndex = hover >= 0 && IsEnabled(hover) ? hover : -1;
+                if (_hoveredIndex >= 0)
+                    _keysOwn = false;
+            }
 
-            int hover = HitTest(mouse.Position);
-            _hoveredIndex = hover >= 0 && IsEnabled(hover) ? hover : -1;
+            if (UiInput.AllowArrows(mouse, _previousMouse, _hoveredIndex >= 0))
+            {
+                if (IsKeyPressed(keyboard, Keys.Up) || IsKeyPressed(keyboard, Keys.W))
+                {
+                    _selectedIndex = NextEnabled(_selectedIndex, -1);
+                    ClaimKeys();
+                }
+                else if (IsKeyPressed(keyboard, Keys.Down) || IsKeyPressed(keyboard, Keys.S))
+                {
+                    _selectedIndex = NextEnabled(_selectedIndex, 1);
+                    ClaimKeys();
+                }
+            }
 
-            if (IsKeyPressed(keyboard, Keys.Enter) || IsKeyPressed(keyboard, Keys.Space))
+            if ((IsKeyPressed(keyboard, Keys.Enter) || IsKeyPressed(keyboard, Keys.Space)) && _keysOwn)
                 SelectOption(_selectedIndex);
             else if (IsLeftMouseButtonPressed(mouse) && _hoveredIndex >= 0)
-            {
-                _selectedIndex = _hoveredIndex;
                 SelectOption(_hoveredIndex);
-            }
 
             _previousKeyboard = keyboard;
             _previousMouse = mouse;
@@ -85,18 +97,21 @@ namespace SpaceMercsVibed
             float startY = 200;
             float lineHeight = _fonts[0].LineSpacing + 10;
             int width = _game.GraphicsDevice.Viewport.Width;
-
+            int maxW = 1;
+            int boxH = 1;
             for (int i = 0; i < _options.Length; i++)
             {
-                string marked = $"> {_options[i]} <";
-                string plain = $"  {_options[i]}  ";
-                Vector2 markedSize = _fonts[0].MeasureString(marked);
-                Vector2 plainSize = _fonts[0].MeasureString(plain);
-                float w = Math.Max(markedSize.X, plainSize.X);
-                float h = Math.Max(markedSize.Y, plainSize.Y);
-                float x = (width - w) / 2f;
+                Rectangle box = UiChrome.Measure(_fonts[0], _options[i], 0, 0);
+                if (box.Width > maxW)
+                    maxW = box.Width;
+                boxH = box.Height;
+            }
+
+            float x = (width - maxW) / 2f;
+            for (int i = 0; i < _options.Length; i++)
+            {
                 float y = startY + i * lineHeight;
-                _buttonAreas[i] = MakeRect(x, y, w, h);
+                _buttonAreas[i] = new Rectangle((int)x, (int)y, maxW, boxH);
             }
         }
 
@@ -129,6 +144,12 @@ namespace SpaceMercsVibed
                 (int)Math.Floor(y),
                 Math.Max(1, (int)Math.Ceiling(w)),
                 Math.Max(1, (int)Math.Ceiling(h)));
+        }
+
+        private void ClaimKeys()
+        {
+            _keysOwn = true;
+            _hoveredIndex = -1;
         }
 
         private bool IsLeftMouseButtonPressed(MouseState current)
@@ -198,15 +219,8 @@ namespace SpaceMercsVibed
 
             for (int i = 0; i < _options.Length; i++)
             {
-                bool enabled = IsEnabled(i);
-                bool selected = i == _selectedIndex;
-                bool lit = enabled && (selected || _hoveredIndex == i);
-                Color color = !enabled ? Color.DarkGray : lit ? Color.Yellow : Color.Gray;
-                string text = selected ? $"> {_options[i]} <" : $"  {_options[i]}  ";
-                Vector2 size = _fonts[0].MeasureString(text);
-                Rectangle area = _buttonAreas[i];
-                Vector2 pos = new Vector2(area.X + (area.Width - size.X) / 2f, area.Y);
-                spriteBatch.DrawString(_fonts[0], text, pos, color);
+                UiChrome.Draw(spriteBatch, _game.Pixel, _fonts[0], _options[i], _buttonAreas[i],
+                    _hoveredIndex == i, _keysOwn && _selectedIndex == i, IsEnabled(i));
             }
 
             spriteBatch.DrawString(_fonts[1], "Arrow Keys / WASD to navigate  |  Enter to select",

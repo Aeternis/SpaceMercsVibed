@@ -13,6 +13,7 @@ namespace SpaceMercsVibed
         private readonly IScreen _returnTo;
         private Rectangle _backArea;
         private bool _backHot;
+        private bool _keysOwn = true;
 
         public SettingsScreen(SpaceMercsGame game, SpriteFont[] fonts, IScreen returnTo = null)
         {
@@ -33,11 +34,23 @@ namespace SpaceMercsVibed
         {
             var kb = Keyboard.GetState();
             var mouse = Mouse.GetState();
-            _backArea = UiPointer.Measure(_fonts[1], "Press Escape to return to Main Menu", 100, 220);
-            _backHot = _backArea.Contains(mouse.Position);
+            _backArea = UiChrome.Measure(_fonts[1], "Back", 100, 220);
+            if (UiInput.Moved(mouse, _previousMouse))
+            {
+                _backHot = _backArea.Contains(mouse.Position);
+                if (_backHot)
+                    _keysOwn = false;
+            }
+            if (UiInput.AllowArrows(mouse, _previousMouse, _backHot)
+                && (IsKeyPressed(kb, Keys.Up) || IsKeyPressed(kb, Keys.Down) || IsKeyPressed(kb, Keys.Left) || IsKeyPressed(kb, Keys.Right)))
+            {
+                _keysOwn = true;
+                _backHot = false;
+            }
 
-            if (IsKeyPressed(kb, Keys.Escape) || IsKeyPressed(kb, Keys.Back) ||
-                (UiPointer.LeftPressed(mouse, _previousMouse) && _backHot))
+            if (IsKeyPressed(kb, Keys.Escape) || IsKeyPressed(kb, Keys.Back)
+                || (IsKeyPressed(kb, Keys.Enter) && _keysOwn)
+                || (UiPointer.LeftPressed(mouse, _previousMouse) && _backHot))
             {
                 _game.ChangeScreen(_returnTo);
             }
@@ -51,11 +64,10 @@ namespace SpaceMercsVibed
 
         public void Draw(SpriteBatch spriteBatch)
         {
-            _backArea = UiPointer.Measure(_fonts[1], "Press Escape to return to Main Menu", 100, 220);
+            _backArea = UiChrome.Measure(_fonts[1], "Back", 100, 220);
             spriteBatch.DrawString(_fonts[0], "SETTINGS", new Vector2(100, 100), Color.White);
             spriteBatch.DrawString(_fonts[1], "Audio, Graphics, Controls, etc. will go here.", new Vector2(100, 160), Color.LightGray);
-            spriteBatch.DrawString(_fonts[1], "Press Escape to return to Main Menu", new Vector2(100, 220),
-                _backHot ? Color.Yellow : Color.Gray);
+            UiChrome.Draw(spriteBatch, _game.Pixel, _fonts[1], "Back", _backArea, _backHot, _keysOwn);
         }
     }
 }

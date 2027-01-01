@@ -13,8 +13,8 @@ namespace SpaceMercsVibed
         const int FocusConfirm = 12;
         const int FocusCancel = 13;
         const float SlotScale = 0.85f;
+        const float PilotScale = (24f * SlotScale - 4f) / 24f;
         const int SlotStartY = 170;
-        const int ColumnTop = 116;
         const int ColumnPad = 12;
         const int ConfirmY = 520;
         const int HintY = 580;
@@ -51,6 +51,7 @@ namespace SpaceMercsVibed
 
         private KeyboardState _prevKeyboard;
         private MouseState _prevMouse;
+        private bool _keysOwn = true;
         private Texture2D _pixel;
         private Texture2D _missions;
         private readonly ShipSchematicView _schematic = new();
@@ -114,35 +115,54 @@ namespace SpaceMercsVibed
             bool down = IsPressed(kb, Keys.Down) || IsPressed(kb, Keys.S);
             bool left = IsPressed(kb, Keys.Left) || IsPressed(kb, Keys.A);
             bool right = IsPressed(kb, Keys.Right) || IsPressed(kb, Keys.D);
-            if ((up || down || left || right) && _openShipSlot >= 0)
-                _openShipSlot = -1;
 
-            // Arrows are reversed from the old screen: left/right move between slots,
-            // up/down cycle the ship or pilot in the focused slot. No dropdown for keys.
-            if (left)
+            LayoutButtons();
+            bool moved = UiInput.Moved(mouse, _prevMouse);
+            bool onDropdown = false;
+            int dropdownRow = _dropdownHover;
+            if (moved)
+            {
+                dropdownRow = DropdownRowAt(mouse.Position);
+                _dropdownHover = dropdownRow;
+                onDropdown = _openShipSlot >= 0 && _dropdownBounds.Contains(mouse.Position);
+                int hit = UiPointer.HitTest(_buttons, button => button.Area, mouse.Position);
+                _hasHover = hit >= 0 && !onDropdown;
+                if (_hasHover)
+                    _hover = _buttons[hit];
+                if (_hasHover || (_dropdownHover >= 0 && onDropdown))
+                    _keysOwn = false;
+            }
+            else
+            {
+                onDropdown = _openShipSlot >= 0 && _dropdownBounds.Contains(mouse.Position);
+            }
+
+            bool allow = UiInput.AllowArrows(mouse, _prevMouse, _hasHover || _dropdownHover >= 0);
+            bool steered = false;
+            if (allow && (up || down || left || right))
+            {
+                if (_openShipSlot >= 0)
+                    _openShipSlot = -1;
+                steered = true;
+            }
+
+            // Left/right move between slots. Up/down cycle the ship or pilot in the focused slot.
+            if (allow && left)
                 _focus = Math.Max(0, _focus - 1);
-            if (right)
+            if (allow && right)
                 _focus = Math.Min(FocusCancel, _focus + 1);
-            if (up)
+            if (allow && up)
             {
                 if (_focus < SlotCount) ChangeShip(_focus, -1);
                 else if (_focus < FocusConfirm) ChangePilot(_focus - SlotCount, -1);
             }
-            if (down)
+            if (allow && down)
             {
                 if (_focus < SlotCount) ChangeShip(_focus, 1);
                 else if (_focus < FocusConfirm) ChangePilot(_focus - SlotCount, 1);
             }
-
-            LayoutButtons();
-            int dropdownRow = DropdownRowAt(mouse.Position);
-            _dropdownHover = dropdownRow;
-            bool onDropdown = _openShipSlot >= 0 && _dropdownBounds.Contains(mouse.Position);
-
-            int hit = UiPointer.HitTest(_buttons, button => button.Area, mouse.Position);
-            _hasHover = hit >= 0 && !onDropdown;
-            if (_hasHover)
-                _hover = _buttons[hit];
+            if (steered)
+                ClaimKeys();
 
             bool clicked = UiPointer.LeftPressed(mouse, _prevMouse);
 
@@ -155,7 +175,7 @@ namespace SpaceMercsVibed
                 else
                     _game.ChangeScreen(new MissionsScreen(_game, _fonts));
             }
-            else if (IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space))
+            else if (_keysOwn && (IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space)))
             {
                 if (_openShipSlot >= 0)
                     _openShipSlot = -1;
@@ -223,12 +243,12 @@ namespace SpaceMercsVibed
 
             _buttons.Add(new HitButton
             {
-                Area = UiPointer.MeasureStable(_fonts[0], "> Confirm <", "  Confirm  ", 200, ConfirmY),
+                Area = UiChrome.Measure(_fonts[0], "Confirm", 200, ConfirmY),
                 Kind = HitKind.Confirm
             });
             _buttons.Add(new HitButton
             {
-                Area = UiPointer.MeasureStable(_fonts[0], "> Cancel <", "  Cancel  ", 420, ConfirmY),
+                Area = UiChrome.Measure(_fonts[0], "Cancel", 420, ConfirmY),
                 Kind = HitKind.Cancel
             });
 
@@ -244,8 +264,23 @@ namespace SpaceMercsVibed
             }
 
             var viewport = _game.GraphicsDevice.Viewport;
-            int panelX = ColumnX(_openShipSlot);
-            int panelW = ColumnW(_openShipSlot);
+            int needed = PlateW(_openShipSlot);
+            for (int i = 0; i < _dropdownItems.Count; i++)
+            {
+                int entry = (int)Math.Ceiling(DropdownEntryWidth(_dropdownItems[i]) + 16f);
+                if (entry > needed)
+                    needed = entry;
+            }
+            int panelW = needed;
+            int panelX = PlateX(_openShipSlot);
+            if (panelX + panelW > viewport.Width)
+                panelX = viewport.Width - panelW;
+            if (panelX < 0)
+            {
+                panelX = 0;
+                if (panelW > viewport.Width)
+                    panelW = viewport.Width;
+            }
             float textMax = panelW - 16f;
             if (textMax < 20f)
                 textMax = 20f;
@@ -479,6 +514,13 @@ namespace SpaceMercsVibed
         private bool IsPressed(KeyboardState current, Keys key)
             => current.IsKeyDown(key) && _prevKeyboard.IsKeyUp(key);
 
+        private void ClaimKeys()
+        {
+            _keysOwn = true;
+            _hasHover = false;
+            _dropdownHover = -1;
+        }
+
         public void Draw(SpriteBatch spriteBatch)
         {
             LayoutButtons();
@@ -486,13 +528,12 @@ namespace SpaceMercsVibed
             int width = viewport.Width;
             int height = viewport.Height;
             DrawMissionsBackdrop(spriteBatch, width, height);
-            DrawPairPlates(spriteBatch, height);
+            DrawPairPlates(spriteBatch);
 
-            spriteBatch.DrawString(_fonts[0], "DEPLOY FORCES", new Vector2(width / 2 - 90, 30), Color.White);
+            string title = "Select Squadron.";
+            Vector2 titleSize = _fonts[0].MeasureString(title);
+            spriteBatch.DrawString(_fonts[0], title, new Vector2((width - titleSize.X) / 2f, 30), Color.White);
             spriteBatch.DrawString(_fonts[0], _mission.Name, new Vector2(width / 2 - 100, 70), Color.CornflowerBlue);
-
-            spriteBatch.DrawString(_fonts[0], "Ships", new Vector2(ColumnPad, SlotStartY - 30), Color.LightBlue);
-            spriteBatch.DrawString(_fonts[0], "Pilots", new Vector2(ColumnPad, SlotStartY + 160), Color.LightBlue);
 
             for (int i = 0; i < SlotCount; i++)
                 DrawShipSlot(spriteBatch, i);
@@ -501,18 +542,12 @@ namespace SpaceMercsVibed
                 DrawPilotSlot(spriteBatch, i);
 
             bool canConfirm = CanConfirm();
-            bool confirmFocused = _focus == FocusConfirm;
-            bool confirmLit = confirmFocused || (_hasHover && _hover.Kind == HitKind.Confirm);
-            bool cancelFocused = _focus == FocusCancel;
-            bool cancelLit = cancelFocused || (_hasHover && _hover.Kind == HitKind.Cancel);
-
-            Color confirmColor = !canConfirm ? Color.DarkGray : (confirmLit ? Color.Yellow : Color.LightGreen);
-            string confirmText = confirmFocused ? "> Confirm <" : "  Confirm  ";
-            spriteBatch.DrawString(_fonts[0], confirmText, new Vector2(200, ConfirmY), confirmColor);
-
-            Color cancelColor = cancelLit ? Color.Yellow : Color.LightGray;
-            string cancelText = cancelFocused ? "> Cancel <" : "  Cancel  ";
-            spriteBatch.DrawString(_fonts[0], cancelText, new Vector2(420, ConfirmY), cancelColor);
+            Rectangle confirmArea = UiChrome.Measure(_fonts[0], "Confirm", 200, ConfirmY);
+            Rectangle cancelArea = UiChrome.Measure(_fonts[0], "Cancel", 420, ConfirmY);
+            UiChrome.Draw(spriteBatch, _pixel, _fonts[0], "Confirm", confirmArea,
+                _hasHover && _hover.Kind == HitKind.Confirm, _keysOwn && _focus == FocusConfirm, canConfirm);
+            UiChrome.Draw(spriteBatch, _pixel, _fonts[0], "Cancel", cancelArea,
+                _hasHover && _hover.Kind == HitKind.Cancel, _keysOwn && _focus == FocusCancel);
 
             spriteBatch.DrawString(_fonts[0], "L/R Switch slot   |   U/D Cycle ship or pilot   |   Click a ship slot to list it   |   Enter Confirm   |   Esc Back",
                 new Vector2(60, HintY), Color.DarkGray, 0f, Vector2.Zero, 0.75f, SpriteEffects.None, 0f);
@@ -586,14 +621,25 @@ namespace SpaceMercsVibed
             return (index + 1) * ScreenWidth / SlotCount - ColumnX(index);
         }
 
+        private int PlateX(int index)
+        {
+            return ColumnX(index) + 2;
+        }
+
+        private int PlateW(int index)
+        {
+            int width = ColumnW(index) - 4;
+            return width < 1 ? 1 : width;
+        }
+
         private float InnerX(int slot)
         {
-            return ColumnX(slot) + ColumnPad;
+            return PlateX(slot) + ColumnPad;
         }
 
         private float InnerW(int slot)
         {
-            float width = ColumnW(slot) - ColumnPad * 2f;
+            float width = PlateW(slot) - ColumnPad * 2f;
             return width < 40f ? 40f : width;
         }
 
@@ -607,19 +653,23 @@ namespace SpaceMercsVibed
             return _fonts[0].MeasureString(string.IsNullOrEmpty(text) ? " " : text).X * SlotScale;
         }
 
-        private void DrawPairPlates(SpriteBatch spriteBatch, int height)
+        private void DrawPairPlates(SpriteBatch spriteBatch)
         {
             if (_pixel == null || _fonts == null || _fonts[0] == null)
                 return;
-            int top = ColumnTop;
-            if (top >= height)
-                return;
+            const int pad = 8;
             for (int i = 0; i < SlotCount; i++)
             {
-                int w = ColumnW(i);
+                int w = PlateW(i);
                 if (w < 1)
                     continue;
-                var rect = new Rectangle(ColumnX(i), top, w, height - top);
+                int shipBottom = SlotStartY + ShipHitHeight(i);
+                int pilotBottom = SlotStartY + 190 + PilotHitHeight(i);
+                int top = SlotStartY - pad;
+                int bottom = Math.Max(shipBottom, pilotBottom) + pad;
+                if (bottom <= top)
+                    continue;
+                var rect = new Rectangle(PlateX(i), top, w, bottom - top);
                 spriteBatch.Draw(_pixel, rect, Color.Black * 0.75f);
                 DrawRect(spriteBatch, rect, new Color(64, 68, 76));
             }
@@ -639,11 +689,11 @@ namespace SpaceMercsVibed
 
         private int PilotHitHeight(int slot)
         {
-            float budget = InnerW(slot) - ScaledWidth("[ ") * 2f;
+            float budget = InnerW(slot) - PilotScaledWidth("[ ") * 2f;
             if (budget < 20f)
                 budget = 20f;
-            int lines = WrapLine(_fonts[0], PilotLabel(slot), budget, SlotScale).Count;
-            return Math.Max(1, (int)Math.Ceiling(lines * LineHeight()));
+            int lines = WrapLine(_fonts[0], PilotLabel(slot), budget, PilotScale).Count;
+            return Math.Max(1, (int)Math.Ceiling(lines * PilotLineHeight()));
         }
 
         private float NameBudget(int slot, bool icon, bool warn)
@@ -658,7 +708,7 @@ namespace SpaceMercsVibed
 
         private void DrawShipSlot(SpriteBatch spriteBatch, int slot)
         {
-            bool focused = _focus == slot;
+            bool focused = _keysOwn && _focus == slot;
             bool lit = focused || (_hasHover && _hover.Kind == HitKind.Ship && _hover.Index == slot);
             float y = SlotStartY;
             Color color = lit ? Color.Yellow : Color.LightGray;
@@ -686,19 +736,19 @@ namespace SpaceMercsVibed
 
         private void DrawPilotSlot(SpriteBatch spriteBatch, int slot)
         {
-            bool focused = _focus == (slot + SlotCount);
+            bool focused = _keysOwn && _focus == (slot + SlotCount);
             bool lit = focused || (_hasHover && _hover.Kind == HitKind.Pilot && _hover.Index == slot);
             Color color = lit ? Color.Yellow : Color.LightGray;
-            float budget = InnerW(slot) - ScaledWidth("[ ") * 2f;
+            float budget = InnerW(slot) - PilotScaledWidth("[ ") * 2f;
             if (budget < 20f)
                 budget = 20f;
             float x = InnerX(slot);
             float y = SlotStartY + 190;
-            x = DrawScaled(spriteBatch, focused ? "[ " : "  ", x, y, color);
-            List<string> lines = WrapLine(_fonts[0], PilotLabel(slot), budget, SlotScale);
-            DrawWrapped(spriteBatch, lines, x, y, color);
+            x = DrawPilotScaled(spriteBatch, focused ? "[ " : "  ", x, y, color);
+            List<string> lines = WrapLine(_fonts[0], PilotLabel(slot), budget, PilotScale);
+            DrawPilotWrapped(spriteBatch, lines, x, y, color);
             if (lines.Count > 0)
-                DrawScaled(spriteBatch, focused ? " ]" : "  ", x + ScaledWidth(lines[0]), y, color);
+                DrawPilotScaled(spriteBatch, focused ? " ]" : "  ", x + PilotScaledWidth(lines[0]), y, color);
         }
 
         private void DrawWrapped(SpriteBatch spriteBatch, List<string> lines, float x, float y, Color color)
@@ -738,6 +788,17 @@ namespace SpaceMercsVibed
                 string label = ship == null ? "NONE" : ShipListName(ship);
                 DrawWrapped(spriteBatch, WrapLine(_fonts[0], label, budget, SlotScale), x, y, nameColor);
             }
+        }
+
+        private float DropdownEntryWidth(int selection)
+        {
+            Ship ship = selection > 0 && selection <= _availableShips.Count ? _availableShips[selection - 1] : null;
+            bool warn = ship != null && (!ship.IsFlightCapable() || ship.HasWearDamage());
+            string label = ship == null ? "NONE" : ShipListName(ship);
+            float width = ScaledWidth(label);
+            if (warn)
+                width += ScaledWidth("[!] ");
+            return width;
         }
 
         private int DropdownLineCount(int selection, float rowInnerWidth)
@@ -973,6 +1034,29 @@ namespace SpaceMercsVibed
             if (lines.Count == 0)
                 lines.Add(text);
             return lines;
+        }
+
+        private float PilotLineHeight()
+        {
+            return _fonts[0].MeasureString("Ay").Y * PilotScale;
+        }
+
+        private float PilotScaledWidth(string text)
+        {
+            return _fonts[0].MeasureString(string.IsNullOrEmpty(text) ? " " : text).X * PilotScale;
+        }
+
+        private float DrawPilotScaled(SpriteBatch spriteBatch, string text, float x, float y, Color color)
+        {
+            spriteBatch.DrawString(_fonts[0], text, new Vector2(x, y), color, 0f, Vector2.Zero, PilotScale, SpriteEffects.None, 0f);
+            return x + _fonts[0].MeasureString(text).X * PilotScale;
+        }
+
+        private void DrawPilotWrapped(SpriteBatch spriteBatch, List<string> lines, float x, float y, Color color)
+        {
+            float lineH = PilotLineHeight();
+            for (int i = 0; i < lines.Count; i++)
+                DrawPilotScaled(spriteBatch, lines[i], x, y + i * lineH, color);
         }
 
         private float DrawScaled(SpriteBatch spriteBatch, string text, float x, float y, Color color)

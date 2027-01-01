@@ -14,6 +14,12 @@ namespace SpaceMercsVibed
         private readonly SpriteFont[] _fonts;
         private int _selected = 0;
         private int _hovered = -1;
+        private bool _keysOwn = true;
+        private bool _popupKeys = true;
+        private int _popupTarget;
+        private int _popupHover = -1;
+        private bool _overwriteKeys = true;
+        private int _overwriteHover = -1;
         private KeyboardState _prevKeyboard;
         private MouseState _prevMouse;
         private SpriteFont _titleFont;
@@ -96,24 +102,34 @@ namespace SpaceMercsVibed
             if (!IsEnabled(_selected))
                 _selected = NextEnabled(_selected, 1);
 
-            if (IsPressed(kb, Keys.Up) || IsPressed(kb, Keys.W))
-                _selected = NextEnabled(_selected, -1);
+            if (UiInput.Moved(mouse, _prevMouse))
+            {
+                int hover = HitTest(mouse.Position);
+                _hovered = hover >= 0 && IsEnabled(hover) ? hover : -1;
+                if (_hovered >= 0)
+                    _keysOwn = false;
+            }
 
-            if (IsPressed(kb, Keys.Down) || IsPressed(kb, Keys.S))
-                _selected = NextEnabled(_selected, 1);
-
-            int hover = HitTest(mouse.Position);
-            _hovered = hover >= 0 && IsEnabled(hover) ? hover : -1;
+            if (UiInput.AllowArrows(mouse, _prevMouse, _hovered >= 0))
+            {
+                if (IsPressed(kb, Keys.Up) || IsPressed(kb, Keys.W))
+                {
+                    _selected = NextEnabled(_selected, -1);
+                    ClaimKeys();
+                }
+                else if (IsPressed(kb, Keys.Down) || IsPressed(kb, Keys.S))
+                {
+                    _selected = NextEnabled(_selected, 1);
+                    ClaimKeys();
+                }
+            }
 
             if (IsPressed(kb, Keys.Escape))
                 _game.ChangeScreen(_returnScreen);
-            else if (IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space))
+            else if ((IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space)) && _keysOwn)
                 Activate(_selected);
             else if (IsLeftMouseButtonPressed(mouse) && _hovered >= 0)
-            {
-                _selected = _hovered;
                 Activate(_hovered);
-            }
 
             _prevKeyboard = kb;
             _prevMouse = mouse;
@@ -124,14 +140,30 @@ namespace SpaceMercsVibed
             bool clicked = IsLeftMouseButtonPressed(mouse);
             if (_popup == Popup.Overwrite)
             {
+                if (UiInput.Moved(mouse, _prevMouse))
+                {
+                    if (_overwriteButton.Contains(mouse.Position))
+                        _overwriteHover = 0;
+                    else if (_overwriteCancel.Contains(mouse.Position))
+                        _overwriteHover = 1;
+                    else
+                        _overwriteHover = -1;
+                    if (_overwriteHover >= 0)
+                        _overwriteKeys = false;
+                }
                 if (IsPressed(kb, Keys.Escape))
                 {
                     _popup = Popup.Save;
                     return;
                 }
-                if (IsPressed(kb, Keys.Left) || IsPressed(kb, Keys.A) || IsPressed(kb, Keys.Right) || IsPressed(kb, Keys.D) || IsPressed(kb, Keys.Tab))
+                bool allow = UiInput.AllowArrows(mouse, _prevMouse, _overwriteHover >= 0);
+                if (IsPressed(kb, Keys.Tab) || (allow && (IsPressed(kb, Keys.Left) || IsPressed(kb, Keys.A) || IsPressed(kb, Keys.Right) || IsPressed(kb, Keys.D) || IsPressed(kb, Keys.Up) || IsPressed(kb, Keys.W) || IsPressed(kb, Keys.Down) || IsPressed(kb, Keys.S))))
+                {
                     _saveFocus = _saveFocus == 0 ? 1 : 0;
-                else if (IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space))
+                    _overwriteKeys = true;
+                    _overwriteHover = -1;
+                }
+                else if (_overwriteKeys && (IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space)))
                 {
                     if (_saveFocus == 0)
                         CommitSave();
@@ -139,17 +171,35 @@ namespace SpaceMercsVibed
                         _popup = Popup.Save;
                     return;
                 }
-                if (clicked && _overwriteButton.Contains(mouse.Position))
-                {
-                    _saveFocus = 0;
+                if (clicked && _overwriteHover == 0)
                     CommitSave();
-                }
-                else if (clicked && _overwriteCancel.Contains(mouse.Position))
-                {
-                    _saveFocus = 1;
+                else if (clicked && _overwriteHover == 1)
                     _popup = Popup.Save;
-                }
                 return;
+            }
+
+            if (UiInput.Moved(mouse, _prevMouse))
+            {
+                _popupHover = -1;
+                if (_nameBox.Contains(mouse.Position))
+                    _popupHover = 0;
+                else if (_saveButton.Contains(mouse.Position))
+                    _popupHover = 1;
+                else if (_cancelButton.Contains(mouse.Position))
+                    _popupHover = 2;
+                else
+                {
+                    for (int i = 0; i < _recentAreas.Count && i < _recent.Count; i++)
+                    {
+                        if (_recentAreas[i].Contains(mouse.Position))
+                        {
+                            _popupHover = 100 + i;
+                            break;
+                        }
+                    }
+                }
+                if (_popupHover >= 0)
+                    _popupKeys = false;
             }
 
             if (IsPressed(kb, Keys.Escape))
@@ -157,39 +207,76 @@ namespace SpaceMercsVibed
                 _popup = Popup.None;
                 return;
             }
+            bool popupAllow = UiInput.AllowArrows(mouse, _prevMouse, _popupHover >= 0);
+            bool up = IsPressed(kb, Keys.Up) || IsPressed(kb, Keys.W);
+            bool down = IsPressed(kb, Keys.Down) || IsPressed(kb, Keys.S);
             if (IsPressed(kb, Keys.Tab) || IsPressed(kb, Keys.Left) || IsPressed(kb, Keys.Right))
-                _saveFocus = _saveFocus == 0 ? 1 : 0;
-            else if (IsPressed(kb, Keys.Enter))
             {
-                if (_saveFocus == 1)
+                if (_popupTarget <= 0 || _popupTarget >= 100)
+                    _popupTarget = 1;
+                else
+                    _popupTarget = _popupTarget == 1 ? 2 : 1;
+                _popupKeys = true;
+                _popupHover = -1;
+            }
+            else if (popupAllow && (up || down))
+            {
+                if (_popupTarget == 1 || _popupTarget == 2)
+                    _popupTarget = up && _recent.Count > 0 ? 100 + _recent.Count - 1 : 0;
+                else if (_popupTarget == 0 && down && _recent.Count > 0)
+                    _popupTarget = 100;
+                else if (_popupTarget >= 100)
+                {
+                    int index = _popupTarget - 100;
+                    if (up)
+                        _popupTarget = index <= 0 ? 0 : 100 + index - 1;
+                    else if (index < _recent.Count - 1)
+                        _popupTarget = 100 + index + 1;
+                }
+                _popupKeys = true;
+                _popupHover = -1;
+            }
+            else if (_popupKeys && IsPressed(kb, Keys.Enter))
+            {
+                if (_popupTarget == 2)
                     _popup = Popup.None;
+                else if (_popupTarget >= 100)
+                {
+                    int index = _popupTarget - 100;
+                    if (index >= 0 && index < _recent.Count)
+                    {
+                        _saveName = _recent[index].Name ?? "";
+                        _error = "";
+                    }
+                    _popupTarget = 0;
+                }
                 else
                     AskSave();
                 return;
             }
-            else
+            else if (_popupKeys && _popupTarget == 0)
                 TypeName(kb);
 
             if (!clicked)
                 return;
-            for (int i = 0; i < _recentAreas.Count && i < _recent.Count; i++)
+            if (_popupHover >= 100)
             {
-                if (_recentAreas[i].Contains(mouse.Position))
+                int index = _popupHover - 100;
+                if (index >= 0 && index < _recent.Count)
                 {
-                    _saveName = _recent[i].Name ?? "";
+                    _saveName = _recent[index].Name ?? "";
                     _error = "";
-                    return;
                 }
             }
-            if (_saveButton.Contains(mouse.Position))
-            {
-                _saveFocus = 0;
+            else if (_popupHover == 1)
                 AskSave();
-            }
-            else if (_cancelButton.Contains(mouse.Position))
-            {
-                _saveFocus = 1;
+            else if (_popupHover == 2)
                 _popup = Popup.None;
+            else if (_popupHover == 0)
+            {
+                _popupTarget = 0;
+                _popupKeys = true;
+                _popupHover = -1;
             }
         }
 
@@ -254,6 +341,8 @@ namespace SpaceMercsVibed
             {
                 _popup = Popup.Overwrite;
                 _saveFocus = 0;
+                _overwriteKeys = true;
+                _overwriteHover = -1;
                 return;
             }
             CommitSave();
@@ -286,6 +375,9 @@ namespace SpaceMercsVibed
             _saveName = "";
             _error = "";
             _saveFocus = 0;
+            _popupKeys = true;
+            _popupTarget = 0;
+            _popupHover = -1;
             _recent.Clear();
             List<SaveEntry> all = SaveLibrary.List();
             for (int i = 0; i < all.Count && i < 10; i++)
@@ -322,16 +414,17 @@ namespace SpaceMercsVibed
 
         private void LayoutButtons()
         {
+            int step = UiChrome.Measure(_fonts[0], "Quit to Main Menu", 0, 0).Height + 8;
+            int maxW = 1;
             for (int i = 0; i < _options.Length; i++)
             {
-                string marked = $"> {_options[i]} <";
-                string plain = $"  {_options[i]}";
-                Vector2 markedSize = _fonts[0].MeasureString(marked);
-                Vector2 plainSize = _fonts[0].MeasureString(plain);
-                float w = Math.Max(markedSize.X, plainSize.X);
-                float h = Math.Max(markedSize.Y, plainSize.Y);
-                _buttonAreas[i] = MakeRect(120, 160 + i * 40, w, h);
+                Rectangle box = UiChrome.Measure(_fonts[0], _options[i], 120, 180 + i * step);
+                if (box.Width > maxW)
+                    maxW = box.Width;
+                _buttonAreas[i] = box;
             }
+            for (int i = 0; i < _buttonAreas.Length; i++)
+                _buttonAreas[i].Width = maxW;
         }
 
         void LayoutPopup()
@@ -352,16 +445,16 @@ namespace SpaceMercsVibed
             int listTop = _nameBox.Bottom + 16;
             for (int i = 0; i < _recent.Count && i < 10; i++)
                 _recentAreas.Add(new Rectangle(x + 36, listTop + i * rowH, w - 72, rowH));
-            int by = _panel.Bottom - 52;
-            _saveButton = new Rectangle(x + 36, by, 160, 32);
-            _cancelButton = new Rectangle(x + 220, by, 160, 32);
+            int by = _panel.Bottom - 64;
+            _saveButton = UiChrome.Measure(_fonts[1], "Save", x + 36, by);
+            _cancelButton = UiChrome.Measure(_fonts[1], "Cancel", x + 220, by);
 
             int ow = 520;
             int oh = 170;
             int ox = (view.Width - ow) / 2;
             int oy = (view.Height - oh) / 2;
-            _overwriteButton = new Rectangle(ox + 36, oy + oh - 56, 180, 32);
-            _overwriteCancel = new Rectangle(ox + 240, oy + oh - 56, 160, 32);
+            _overwriteButton = UiChrome.Measure(_fonts[1], "Overwrite", ox + 36, oy + oh - 64);
+            _overwriteCancel = UiChrome.Measure(_fonts[1], "Cancel", ox + 240, oy + oh - 64);
         }
 
         private int HitTest(Point pos)
@@ -431,6 +524,12 @@ namespace SpaceMercsVibed
         private bool IsPressed(KeyboardState current, Keys key)
             => current.IsKeyDown(key) && _prevKeyboard.IsKeyUp(key);
 
+        private void ClaimKeys()
+        {
+            _keysOwn = true;
+            _hovered = -1;
+        }
+
         public void Draw(SpriteBatch spriteBatch)
         {
             LayoutButtons();
@@ -438,15 +537,8 @@ namespace SpaceMercsVibed
 
             for (int i = 0; i < _options.Length; i++)
             {
-                bool enabled = IsEnabled(i);
-                bool selected = i == _selected;
-                bool lit = enabled && (selected || i == _hovered);
-                Color c = !enabled ? Color.DarkGray : lit ? Color.Yellow : Color.Gray;
-                string text = selected ? $"> {_options[i]} <" : $"  {_options[i]}";
-                Vector2 size = _fonts[0].MeasureString(text);
-                Rectangle area = _buttonAreas[i];
-                Vector2 pos = new Vector2(area.X, area.Y + (area.Height - size.Y) / 2f);
-                spriteBatch.DrawString(_fonts[0], text, pos, c);
+                UiChrome.Draw(spriteBatch, _pixel, _fonts[0], _options[i], _buttonAreas[i],
+                    _hovered == i, _keysOwn && _selected == i, IsEnabled(i));
             }
 
             if (_popup != Popup.None)
@@ -466,26 +558,24 @@ namespace SpaceMercsVibed
             DrawRect(spriteBatch, _panel, new Color(96, 108, 124));
             spriteBatch.DrawString(_fonts[0], "Save and Quit", new Vector2(_panel.X + 36, _panel.Y + 18), Color.White);
             spriteBatch.DrawString(_fonts[1], "Save name", new Vector2(_panel.X + 36, _panel.Y + 64), Color.Gray);
-            DrawRect(spriteBatch, _nameBox, Color.Gray);
-            string shown = _saveName + "_";
-            spriteBatch.DrawString(_fonts[1], shown, new Vector2(_nameBox.X + 8, _nameBox.Y + 4), Color.White);
+            bool nameKeyed = _popupKeys && _popupTarget == 0;
+            bool nameHot = _popupHover == 0;
+            DrawRect(spriteBatch, _nameBox, nameKeyed || nameHot ? Color.Yellow : Color.Gray);
+            string shown = _saveName + (nameKeyed ? "_" : "");
+            spriteBatch.DrawString(_fonts[1], shown, new Vector2(_nameBox.X + 8, _nameBox.Y + 4), nameKeyed || nameHot ? Color.Yellow : Color.White);
 
-            Point mouse = Mouse.GetState().Position;
             for (int i = 0; i < _recent.Count && i < _recentAreas.Count; i++)
             {
                 Rectangle area = _recentAreas[i];
-                bool hot = area.Contains(mouse);
+                bool hot = _popupHover == 100 + i;
+                bool keyed = _popupKeys && _popupTarget == 100 + i;
                 string name = _recent[i].Name ?? "";
-                spriteBatch.DrawString(_fonts[1], "  " + name, new Vector2(area.X, area.Y), hot ? Color.Yellow : Color.Gray);
+                spriteBatch.DrawString(_fonts[1], "  " + name, new Vector2(area.X, area.Y), hot || keyed ? Color.Yellow : Color.Gray);
             }
 
             bool valid = NameIsValid();
-            bool saveChosen = _saveFocus == 0;
-            bool cancelChosen = _saveFocus == 1;
-            bool saveLit = valid && (saveChosen || _saveButton.Contains(mouse));
-            bool cancelLit = cancelChosen || _cancelButton.Contains(mouse);
-            spriteBatch.DrawString(_fonts[1], saveChosen ? "> Save <" : "  Save", new Vector2(_saveButton.X, _saveButton.Y), valid ? (saveLit ? Color.Yellow : Color.LightGray) : Color.DarkGray);
-            spriteBatch.DrawString(_fonts[1], cancelChosen ? "> Cancel <" : "  Cancel", new Vector2(_cancelButton.X, _cancelButton.Y), cancelLit ? Color.Yellow : Color.LightGray);
+            UiChrome.Draw(spriteBatch, _pixel, _fonts[1], "Save", _saveButton, _popupHover == 1, _popupKeys && _popupTarget == 1, valid);
+            UiChrome.Draw(spriteBatch, _pixel, _fonts[1], "Cancel", _cancelButton, _popupHover == 2, _popupKeys && _popupTarget == 2);
             if (!string.IsNullOrEmpty(_error))
                 spriteBatch.DrawString(_fonts[1], _error, new Vector2(_panel.X + 36, _saveButton.Y - 24), Color.Orange);
         }
@@ -500,13 +590,8 @@ namespace SpaceMercsVibed
             Fill(spriteBatch, panel, new Color(8, 10, 16));
             DrawRect(spriteBatch, panel, new Color(96, 108, 124));
             spriteBatch.DrawString(_fonts[1], "This will overwrite the existing save.", new Vector2(panel.X + 28, panel.Y + 36), Color.White);
-            Point mouse = Mouse.GetState().Position;
-            bool yesChosen = _saveFocus == 0;
-            bool noChosen = _saveFocus == 1;
-            bool yesLit = yesChosen || _overwriteButton.Contains(mouse);
-            bool noLit = noChosen || _overwriteCancel.Contains(mouse);
-            spriteBatch.DrawString(_fonts[1], yesChosen ? "> Overwrite <" : "  Overwrite", new Vector2(_overwriteButton.X, _overwriteButton.Y), yesLit ? Color.Yellow : Color.LightGray);
-            spriteBatch.DrawString(_fonts[1], noChosen ? "> Cancel <" : "  Cancel", new Vector2(_overwriteCancel.X, _overwriteCancel.Y), noLit ? Color.Yellow : Color.LightGray);
+            UiChrome.Draw(spriteBatch, _pixel, _fonts[1], "Overwrite", _overwriteButton, _overwriteHover == 0, _overwriteKeys && _saveFocus == 0);
+            UiChrome.Draw(spriteBatch, _pixel, _fonts[1], "Cancel", _overwriteCancel, _overwriteHover == 1, _overwriteKeys && _saveFocus == 1);
         }
 
         void Fill(SpriteBatch spriteBatch, Rectangle rect, Color color)

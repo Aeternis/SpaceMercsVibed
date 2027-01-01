@@ -23,8 +23,9 @@ namespace SpaceMercsVibed
 
         private readonly List<HitButton> _buttons = new();
         private int _selectedIndex = 0;
-        private int _focusedControl = 0; // 0 = list, 1 = Accept button, 2 = Back
+        private int _focusedControl = 0; // 0 = list, 1 = Accept, 2 = Back
         private bool _hasHover;
+        private bool _keysOwn = true;
         private HitButton _hover;
         private KeyboardState _prevKeyboard;
         private MouseState _prevMouse;
@@ -76,36 +77,73 @@ namespace SpaceMercsVibed
             var mouse = Mouse.GetState();
             var missions = AvailableMissions();
 
-            if (IsPressed(kb, Keys.Tab))
-                _focusedControl = (_focusedControl + 1) % 3;
-
-            if (_focusedControl == 0 && missions.Count > 0)
-            {
-                if (IsPressed(kb, Keys.Up) || IsPressed(kb, Keys.W))
-                    _selectedIndex = Math.Max(0, _selectedIndex - 1);
-                if (IsPressed(kb, Keys.Down) || IsPressed(kb, Keys.S))
-                    _selectedIndex = Math.Min(missions.Count - 1, _selectedIndex + 1);
-            }
-            else
-            {
-                if (IsPressed(kb, Keys.Left) || IsPressed(kb, Keys.Up) || IsPressed(kb, Keys.W))
-                    _focusedControl = 1;
-                if (IsPressed(kb, Keys.Right) || IsPressed(kb, Keys.Down) || IsPressed(kb, Keys.S))
-                    _focusedControl = 2;
-            }
-
             LayoutButtons(missions);
-            int hit = UiPointer.HitTest(_buttons, button => button.Area, mouse.Position);
-            _hasHover = hit >= 0;
-            if (_hasHover)
-                _hover = _buttons[hit];
+            if (UiInput.Moved(mouse, _prevMouse))
+            {
+                int hit = UiPointer.HitTest(_buttons, button => button.Area, mouse.Position);
+                _hasHover = hit >= 0;
+                if (_hasHover)
+                {
+                    _hover = _buttons[hit];
+                    _keysOwn = false;
+                }
+            }
+
+            if (IsPressed(kb, Keys.Tab))
+            {
+                int[] cycle = { 0, 2, 1 };
+                int pos = 0;
+                for (int i = 0; i < cycle.Length; i++)
+                    if (cycle[i] == _focusedControl)
+                        pos = i;
+                _focusedControl = cycle[(pos + 1) % cycle.Length];
+                ClaimKeys();
+            }
+
+            if (UiInput.AllowArrows(mouse, _prevMouse, _hasHover))
+            {
+                bool steered = false;
+                if (_focusedControl == 0 && missions.Count > 0)
+                {
+                    if (IsPressed(kb, Keys.Up) || IsPressed(kb, Keys.W))
+                    {
+                        _selectedIndex = Math.Max(0, _selectedIndex - 1);
+                        steered = true;
+                    }
+                    if (IsPressed(kb, Keys.Down) || IsPressed(kb, Keys.S))
+                    {
+                        _selectedIndex = Math.Min(missions.Count - 1, _selectedIndex + 1);
+                        steered = true;
+                    }
+                }
+                else
+                {
+                    int[] order = { 2, 1 };
+                    int pos = 0;
+                    for (int i = 0; i < order.Length; i++)
+                        if (order[i] == _focusedControl)
+                            pos = i;
+                    if (IsPressed(kb, Keys.Left) || IsPressed(kb, Keys.Up) || IsPressed(kb, Keys.W))
+                    {
+                        _focusedControl = order[Math.Max(0, pos - 1)];
+                        steered = true;
+                    }
+                    if (IsPressed(kb, Keys.Right) || IsPressed(kb, Keys.Down) || IsPressed(kb, Keys.S))
+                    {
+                        _focusedControl = order[Math.Min(order.Length - 1, pos + 1)];
+                        steered = true;
+                    }
+                }
+                if (steered)
+                    ClaimKeys();
+            }
 
             bool clicked = UiPointer.LeftPressed(mouse, _prevMouse) && _hasHover;
             if (IsPressed(kb, Keys.Escape) || IsPressed(kb, Keys.Back))
                 _game.ChangeScreen(new OverviewScreen(_game, _fonts));
             else if (IsPressed(kb, Keys.M) || (clicked && _hover.Kind == HitKind.Menu))
                 _game.ChangeScreen(new InGameMenuScreen(_game, _fonts, this));
-            else if (IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space))
+            else if ((IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space)) && _keysOwn)
                 ActivateFocused(missions);
             else if (clicked && _hover.Kind == HitKind.Mission)
             {
@@ -125,6 +163,12 @@ namespace SpaceMercsVibed
 
             _prevKeyboard = kb;
             _prevMouse = mouse;
+        }
+
+        private void ClaimKeys()
+        {
+            _keysOwn = true;
+            _hasHover = false;
         }
 
         private void ActivateFocused(List<Mission> missions)
@@ -148,7 +192,7 @@ namespace SpaceMercsVibed
             int shift = DividedLayout.LeftShift(_fonts[0]);
             _buttons.Add(new HitButton
             {
-                Area = UiPointer.Measure(_fonts[0], "Game Menu (M)", 40, 25 + shift),
+                Area = UiChrome.Measure(_fonts[0], "Game Menu", 40, 18 + shift),
                 Kind = HitKind.Menu
             });
 
@@ -168,15 +212,15 @@ namespace SpaceMercsVibed
                 });
             }
 
-            float buttonY = viewport.Height - 70;
+            float buttonY = viewport.Height - 78;
             _buttons.Add(new HitButton
             {
-                Area = UiPointer.MeasureStable(_fonts[1], "> Accept Mission <", "  Accept Mission  ", 50, buttonY),
+                Area = UiChrome.Measure(_fonts[1], "Accept Mission", rightX, buttonY),
                 Kind = HitKind.Accept
             });
             _buttons.Add(new HitButton
             {
-                Area = UiPointer.MeasureStable(_fonts[1], "> Back <", "  Back  ", 320, buttonY),
+                Area = UiChrome.Measure(_fonts[1], "Back", 50, buttonY),
                 Kind = HitKind.Back
             });
         }
@@ -194,7 +238,8 @@ namespace SpaceMercsVibed
             bool menuHot = _hasHover && _hover.Kind == HitKind.Menu;
             int shift = DividedLayout.LeftShift(_fonts[0]);
             DividedLayout.DrawTitle(spriteBatch, _fonts[0], "MISSIONS", width);
-            spriteBatch.DrawString(_fonts[0], "Game Menu (M)", new Vector2(40, 25 + shift), menuHot ? Color.Yellow : Color.Gray);
+            Rectangle menuArea = UiChrome.Measure(_fonts[0], "Game Menu", 40, 18 + shift);
+            UiChrome.Draw(spriteBatch, _pixel, _fonts[0], "Game Menu", menuArea, menuHot, false);
 
             int leftX = 50;
             int listY = 90 + shift;
@@ -216,7 +261,7 @@ namespace SpaceMercsVibed
                 {
                     bool selected = i == _selectedIndex;
                     bool hovered = _hasHover && _hover.Kind == HitKind.Mission && _hover.Index == i;
-                    bool listFocused = selected && _focusedControl == 0;
+                    bool listFocused = _keysOwn && selected && _focusedControl == 0;
                     Color color = (hovered || listFocused) ? Color.Yellow : selected ? Color.White : Color.LightGray;
                     string prefix = listFocused ? "> " : (selected ? "* " : "  ");
 
@@ -261,20 +306,15 @@ namespace SpaceMercsVibed
                 spriteBatch.DrawString(_fonts[1], $"Max Ships: {m.MaxShips}", new Vector2(rightX, detailY), Color.Gray);
             }
 
-            float buttonY = height - 70;
-
-            bool acceptFocused = _focusedControl == 1;
-            bool acceptLit = acceptFocused || (_hasHover && _hover.Kind == HitKind.Accept);
+            float buttonY = height - 78;
+            int acceptX = DividedLayout.RightContentX(width);
             bool acceptEnabled = missions.Count > 0 && _selectedIndex >= 0;
-            Color acceptColor = !acceptEnabled ? Color.DarkGray : (acceptLit ? Color.Yellow : Color.LightGreen);
-            string acceptText = acceptFocused ? "> Accept Mission <" : "  Accept Mission  ";
-            spriteBatch.DrawString(_fonts[1], acceptText, new Vector2(50, buttonY), acceptColor);
-
-            bool backFocused = _focusedControl == 2;
-            bool backLit = backFocused || (_hasHover && _hover.Kind == HitKind.Back);
-            Color backColor = backLit ? Color.Yellow : Color.LightGray;
-            string backText = backFocused ? "> Back <" : "  Back  ";
-            spriteBatch.DrawString(_fonts[1], backText, new Vector2(320, buttonY), backColor);
+            Rectangle acceptArea = UiChrome.Measure(_fonts[1], "Accept Mission", acceptX, buttonY);
+            Rectangle backArea = UiChrome.Measure(_fonts[1], "Back", 50, buttonY);
+            UiChrome.Draw(spriteBatch, _pixel, _fonts[1], "Accept Mission", acceptArea,
+                _hasHover && _hover.Kind == HitKind.Accept, _keysOwn && _focusedControl == 1, acceptEnabled);
+            UiChrome.Draw(spriteBatch, _pixel, _fonts[1], "Back", backArea,
+                _hasHover && _hover.Kind == HitKind.Back, _keysOwn && _focusedControl == 2);
 
             spriteBatch.DrawString(_fonts[1], "U/D Select   |   Tab = Switch   |   Enter = Accept   |   Esc = Overview   |   M = Game Menu",
                 new Vector2(50, height - 30), Color.DarkGray, 0f, Vector2.Zero, 0.75f, SpriteEffects.None, 0f);

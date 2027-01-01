@@ -9,6 +9,7 @@ namespace SpaceMercsVibed
 
         public CompanyRecord Company { get; set; } = new CompanyRecord();
         public Starfield Stars { get; } = new Starfield();
+        public Texture2D Pixel { get; private set; }
         private GraphicsDeviceManager _graphics;
         private SpriteBatch _spriteBatch;
         private SpriteFont[] _fonts;
@@ -45,12 +46,16 @@ namespace SpaceMercsVibed
         protected override void UnloadContent()
         {
             Stars.Dispose();
+            Pixel?.Dispose();
+            Pixel = null;
             base.UnloadContent();
         }
 
         protected override void LoadContent()
         {
             _spriteBatch = new SpriteBatch(GraphicsDevice);
+            Pixel = new Texture2D(GraphicsDevice, 1, 1);
+            Pixel.SetData(new[] { Color.White });
             _fonts = [Content.Load<SpriteFont>("Ubuntu"),
                       Content.Load<SpriteFont>("Ubuntu_Paragraph")
             ];

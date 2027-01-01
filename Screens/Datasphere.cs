@@ -29,6 +29,9 @@ namespace SpaceMercsVibed
         KeyboardState _previousKeyboard;
         MouseState _previousMouse;
         Zone _focus = Zone.Category;
+        bool _keysOwn = true;
+        int _hoverZone = -1;
+        int _hoverIndex = -1;
         int _category;
         int _entry = -1;
         int _scroll;
@@ -89,23 +92,64 @@ namespace SpaceMercsVibed
             MouseState mouse = Mouse.GetState();
             Layout();
 
+            if (UiInput.Moved(mouse, _previousMouse))
+            {
+                _hoverZone = -1;
+                _hoverIndex = -1;
+                int categoryRow = CategoryAt(mouse.Position);
+                int entryRow = EntryAt(mouse.Position);
+                if (categoryRow >= 0)
+                {
+                    _hoverZone = 0;
+                    _hoverIndex = categoryRow;
+                }
+                else if (entryRow >= 0)
+                {
+                    _hoverZone = 1;
+                    _hoverIndex = entryRow;
+                }
+                else if (_back.Contains(mouse.Position))
+                    _hoverZone = 2;
+                if (_hoverZone >= 0)
+                    _keysOwn = false;
+            }
+
             if (IsPressed(kb, Keys.Escape))
             {
                 Close();
                 return;
             }
 
-            if (IsPressed(kb, Keys.Up) || IsPressed(kb, Keys.W))
+            bool allow = UiInput.AllowArrows(mouse, _previousMouse, _hoverZone >= 0);
+            bool steered = false;
+            if (allow && (IsPressed(kb, Keys.Up) || IsPressed(kb, Keys.W)))
+            {
                 MoveVertical(-1);
-            else if (IsPressed(kb, Keys.Down) || IsPressed(kb, Keys.S))
+                steered = true;
+            }
+            else if (allow && (IsPressed(kb, Keys.Down) || IsPressed(kb, Keys.S)))
+            {
                 MoveVertical(1);
-            else if (IsPressed(kb, Keys.Left) || IsPressed(kb, Keys.A))
+                steered = true;
+            }
+            else if (allow && (IsPressed(kb, Keys.Left) || IsPressed(kb, Keys.A)))
+            {
                 CycleFocus(-1);
-            else if (IsPressed(kb, Keys.Right) || IsPressed(kb, Keys.D))
+                steered = true;
+            }
+            else if (allow && (IsPressed(kb, Keys.Right) || IsPressed(kb, Keys.D)))
+            {
                 CycleFocus(1);
+                steered = true;
+            }
             else if (IsPressed(kb, Keys.Tab))
+            {
                 CycleFocus(kb.IsKeyDown(Keys.LeftShift) || kb.IsKeyDown(Keys.RightShift) ? -1 : 1);
-            else if ((IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space)) && _focus == Zone.Back)
+                steered = true;
+            }
+            if (steered)
+                ClaimKeys();
+            else if (_keysOwn && (IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space)) && _focus == Zone.Back)
             {
                 Close();
                 return;
@@ -149,21 +193,18 @@ namespace SpaceMercsVibed
 
             if (clicked && !_dragging)
             {
-                int categoryRow = CategoryAt(mouse.Position);
-                int entryRow = EntryAt(mouse.Position);
-                if (categoryRow >= 0)
+                if (_hoverZone == 0)
                 {
                     _focus = Zone.Category;
-                    SelectCategory(categoryRow);
+                    SelectCategory(_hoverIndex);
                 }
-                else if (entryRow >= 0)
+                else if (_hoverZone == 1)
                 {
                     _focus = Zone.Entry;
-                    _entry = _scroll + entryRow;
+                    _entry = _scroll + _hoverIndex;
                 }
-                else if (_back.Contains(mouse.Position))
+                else if (_hoverZone == 2)
                 {
-                    _focus = Zone.Back;
                     Close();
                     return;
                 }
@@ -319,7 +360,7 @@ namespace SpaceMercsVibed
             _entryPanel = new Rectangle(_categoryPanel.Right + gap, top, col2, height);
             int detailX = _entryPanel.Right + gap;
             _detail = new Rectangle(detailX, top, Math.Max(80, view.Width - margin - detailX), height);
-            _back = new Rectangle(margin, view.Height - 58, 180, 32);
+            _back = UiChrome.Measure(_fonts[1], "Back", margin, view.Height - 70);
             int inner = _entryPanel.Height - 16;
             _visibleRows = inner / _rowHeight;
             if (_visibleRows < 1)
@@ -423,6 +464,13 @@ namespace SpaceMercsVibed
             return current.IsKeyDown(key) && _previousKeyboard.IsKeyUp(key);
         }
 
+        void ClaimKeys()
+        {
+            _keysOwn = true;
+            _hoverZone = -1;
+            _hoverIndex = -1;
+        }
+
         public void Draw(SpriteBatch spriteBatch)
         {
             if (_fromMainMenu)
@@ -439,12 +487,11 @@ namespace SpaceMercsVibed
             DrawRect(spriteBatch, _entryPanel, new Color(96, 108, 124));
             DrawRect(spriteBatch, _detail, new Color(96, 108, 124));
 
-            Point mouse = Mouse.GetState().Position;
             for (int i = 0; i < _categoryNames.Length; i++)
             {
                 Rectangle row = CategoryRow(i);
                 bool selected = i == _category;
-                bool hot = row.Contains(mouse);
+                bool hot = _hoverZone == 0 && _hoverIndex == i;
                 DrawCategoryRow(spriteBatch, row, i, selected, hot);
             }
 
@@ -461,8 +508,8 @@ namespace SpaceMercsVibed
                     int index = _scroll + i;
                     Rectangle row = EntryRow(i);
                     bool selected = index == _entry;
-                    bool hot = row.Contains(mouse);
-                    bool focused = _focus == Zone.Entry;
+                    bool hot = _hoverZone == 1 && _hoverIndex == i;
+                    bool focused = _keysOwn && _focus == Zone.Entry;
                     string prefix = selected && focused ? "> " : selected ? "* " : "  ";
                     Color color = hot || (selected && focused) ? Color.Yellow : selected ? Color.White : Color.Gray;
                     string text = Fit(prefix + rows[index].Label, row.Width - 4);
@@ -473,14 +520,12 @@ namespace SpaceMercsVibed
             }
 
             DrawDetail(spriteBatch);
-            bool backFocused = _focus == Zone.Back;
-            bool backLit = backFocused || _back.Contains(mouse);
-            spriteBatch.DrawString(_fonts[1], backFocused ? "> Back <" : "  Back", new Vector2(_back.X, _back.Y), backLit ? Color.Yellow : Color.Gray);
+            UiChrome.Draw(spriteBatch, _pixel, _fonts[1], "Back", _back, _hoverZone == 2, _keysOwn && _focus == Zone.Back);
         }
 
         void DrawCategoryRow(SpriteBatch spriteBatch, Rectangle row, int index, bool selected, bool hot)
         {
-            bool focused = _focus == Zone.Category;
+            bool focused = _keysOwn && _focus == Zone.Category;
             string prefix = selected && focused ? "> " : selected ? "* " : "  ";
             Color color = hot || (selected && focused) ? Color.Yellow : selected ? Color.White : Color.Gray;
             int percent = _snap.Percent != null && index < _snap.Percent.Length ? _snap.Percent[index] : 0;

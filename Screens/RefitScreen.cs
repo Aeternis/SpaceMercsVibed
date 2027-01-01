@@ -49,6 +49,12 @@ namespace SpaceMercsVibed
         Popup _popup;
         RepairOrder _quote;
         int _popupFocus;
+        bool _keysOwn = true;
+        bool _popupKeys = true;
+        int _buttonHover = -1;
+        int _popupHover = -1;
+        int _rowHover = -1;
+        int _tabHover = -1;
         bool _notesWarn = true;
         float _noteAge;
         Rectangle _notePanel;
@@ -130,16 +136,24 @@ namespace SpaceMercsVibed
             if (released && (_dragArmed || _dragLifted))
                 FinishDrag(mouse);
 
-            int hit = UiPointer.HitTest(_buttons, button => button.Area, mouse.Position);
-            bool overButton = hit >= 0;
+            bool scrolled = false;
+            int wheelDelta = mouse.ScrollWheelValue - _prevMouse.ScrollWheelValue;
+            if (_inventoryPanel.Contains(mouse.Position) && wheelDelta != 0)
+                scrolled = true;
+            if (UiInput.Moved(mouse, _prevMouse) || scrolled)
+            {
+                int hit = UiPointer.HitTest(_buttons, button => button.Area, mouse.Position);
+                _buttonHover = hit;
+                _tabHover = TabAt(mouse.Position);
+                _rowHover = RowAt(mouse.Position);
+                if (_buttonHover >= 0 || _tabHover >= 0 || _rowHover >= 0)
+                    _keysOwn = false;
+            }
 
             bool pressed = UiPointer.LeftPressed(mouse, _prevMouse);
-            int tab = TabAt(mouse.Position);
-            if (_session != null && !_dragArmed && pressed && overButton)
-            {
-                _focus = FocusOf(_buttons[hit].Kind);
-                Activate(_buttons[hit].Kind);
-            }
+            int tab = _tabHover;
+            if (_session != null && !_dragArmed && pressed && _buttonHover >= 0)
+                Activate(_buttons[_buttonHover].Kind);
             else if (_session != null && !_dragArmed && pressed && tab >= 0)
             {
                 if (_invTab != tab)
@@ -155,13 +169,25 @@ namespace SpaceMercsVibed
 
             if (!_dragArmed)
             {
+                bool allow = UiInput.AllowArrows(mouse, _prevMouse, _buttonHover >= 0 || _rowHover >= 0 || _tabHover >= 0);
                 if (IsPressed(kb, Keys.Escape))
-                    _popup = Popup.Cancel;
-                else if (IsPressed(kb, Keys.Up) || IsPressed(kb, Keys.W) || IsPressed(kb, Keys.Left) || IsPressed(kb, Keys.A))
-                    _focus = Math.Max(0, _focus - 1);
-                else if (IsPressed(kb, Keys.Down) || IsPressed(kb, Keys.S) || IsPressed(kb, Keys.Right) || IsPressed(kb, Keys.D) || IsPressed(kb, Keys.Tab))
+                    BeginPopup(Popup.Cancel, 1);
+                else if (IsPressed(kb, Keys.Tab))
+                {
                     _focus = Math.Min(FocusStart, _focus + 1);
-                else if (IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space))
+                    ClaimKeys();
+                }
+                else if (allow && (IsPressed(kb, Keys.Up) || IsPressed(kb, Keys.W) || IsPressed(kb, Keys.Left) || IsPressed(kb, Keys.A)))
+                {
+                    _focus = Math.Max(0, _focus - 1);
+                    ClaimKeys();
+                }
+                else if (allow && (IsPressed(kb, Keys.Down) || IsPressed(kb, Keys.S) || IsPressed(kb, Keys.Right) || IsPressed(kb, Keys.D)))
+                {
+                    _focus = Math.Min(FocusStart, _focus + 1);
+                    ClaimKeys();
+                }
+                else if (_keysOwn && (IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space)))
                     Activate(KindOf(_focus));
             }
 
@@ -177,20 +203,31 @@ namespace SpaceMercsVibed
         void UpdatePopup(KeyboardState kb, MouseState mouse)
         {
             LayoutPopup();
-            int hit = UiPointer.HitTest(_popupButtons, button => button.Area, mouse.Position);
-            bool hover = hit >= 0;
+            if (UiInput.Moved(mouse, _prevMouse))
+            {
+                _popupHover = UiPointer.HitTest(_popupButtons, button => button.Area, mouse.Position);
+                if (_popupHover >= 0)
+                    _popupKeys = false;
+            }
 
-            bool clicked = UiPointer.LeftPressed(mouse, _prevMouse) && hover;
+            bool clicked = UiPointer.LeftPressed(mouse, _prevMouse) && _popupHover >= 0;
             if (IsPressed(kb, Keys.Escape) || IsPressed(kb, Keys.Back))
             {
                 ClosePopup();
                 return;
             }
-            if (IsPressed(kb, Keys.Left) || IsPressed(kb, Keys.A) || IsPressed(kb, Keys.Up) || IsPressed(kb, Keys.W))
+            bool allow = UiInput.AllowArrows(mouse, _prevMouse, _popupHover >= 0);
+            if (allow && (IsPressed(kb, Keys.Left) || IsPressed(kb, Keys.A) || IsPressed(kb, Keys.Up) || IsPressed(kb, Keys.W)))
+            {
                 _popupFocus = 0;
-            else if (IsPressed(kb, Keys.Right) || IsPressed(kb, Keys.D) || IsPressed(kb, Keys.Down) || IsPressed(kb, Keys.S) || IsPressed(kb, Keys.Tab))
+                ClaimPopup();
+            }
+            else if (IsPressed(kb, Keys.Tab) || (allow && (IsPressed(kb, Keys.Right) || IsPressed(kb, Keys.D) || IsPressed(kb, Keys.Down) || IsPressed(kb, Keys.S))))
+            {
                 _popupFocus = 1;
-            else if (IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space))
+                ClaimPopup();
+            }
+            else if (_popupKeys && (IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space)))
             {
                 if (_popupFocus == 0)
                     ConfirmPopup();
@@ -199,8 +236,7 @@ namespace SpaceMercsVibed
             }
             else if (clicked)
             {
-                HitKind kind = _popupButtons[hit].Kind;
-                _popupFocus = PopupFocusOf(kind);
+                HitKind kind = _popupButtons[_popupHover].Kind;
                 if (kind == HitKind.QuoteAccept || kind == HitKind.Discard || kind == HitKind.ResetYes)
                     ConfirmPopup();
                 else
@@ -233,6 +269,44 @@ namespace SpaceMercsVibed
         {
             _popup = Popup.None;
             _quote = null;
+            _popupHover = -1;
+        }
+
+        void BeginPopup(Popup popup, int focus)
+        {
+            _popup = popup;
+            _popupFocus = focus;
+            _popupKeys = true;
+            _popupHover = -1;
+        }
+
+        void ClaimKeys()
+        {
+            _keysOwn = true;
+            _buttonHover = -1;
+            _rowHover = -1;
+            _tabHover = -1;
+        }
+
+        void ClaimPopup()
+        {
+            _popupKeys = true;
+            _popupHover = -1;
+        }
+
+        int RowAt(Point point)
+        {
+            if (!_listView.Contains(point))
+                return -1;
+            for (int i = 0; i < _rows.Count; i++)
+            {
+                InvRow row = _rows[i];
+                if (row.Weapon == null && row.Module == null)
+                    continue;
+                if (row.Area.Contains(point))
+                    return i;
+            }
+            return -1;
         }
 
         void Activate(HitKind kind)
@@ -254,15 +328,9 @@ namespace SpaceMercsVibed
                     SetNotes(warnings, true);
             }
             else if (kind == HitKind.Reset)
-            {
-                _popup = Popup.Reset;
-                _popupFocus = 1;
-            }
+                BeginPopup(Popup.Reset, 1);
             else if (kind == HitKind.Cancel)
-            {
-                _popup = Popup.Cancel;
-                _popupFocus = 1;
-            }
+                BeginPopup(Popup.Cancel, 1);
             else if (kind == HitKind.Start)
             {
                 _quote = _session.Quote(_game.Company);
@@ -271,8 +339,7 @@ namespace SpaceMercsVibed
                     SetNotes(new List<string> { "No changes to commit." }, false);
                     return;
                 }
-                _popup = Popup.Work;
-                _popupFocus = CanAccept(out _) ? 0 : 1;
+                BeginPopup(Popup.Work, CanAccept(out _) ? 0 : 1);
             }
         }
 
@@ -479,15 +546,11 @@ namespace SpaceMercsVibed
             Viewport viewport = _game.GraphicsDevice.Viewport;
             _buttons.Clear();
             int x = 40;
-            int y = 216;
-            AddButton("Repair", HitKind.Repair, x, y);
-            y += 40;
-            AddButton("Stock Configuration", HitKind.Stock, x, y);
-            y += 40;
-            AddButton("Reset", HitKind.Reset, x, y);
-            y += 40;
-            AddButton("Cancel Refit", HitKind.Cancel, x, y);
-            y += 40;
+            int y = 200;
+            y = AddButton("Repair", HitKind.Repair, x, y);
+            y = AddButton("Stock Configuration", HitKind.Stock, x, y);
+            y = AddButton("Reset", HitKind.Reset, x, y);
+            y = AddButton("Cancel Refit", HitKind.Cancel, x, y);
             AddButton("Start Work", HitKind.Start, x, y);
 
             int panelW = 340;
@@ -521,13 +584,15 @@ namespace SpaceMercsVibed
             LayoutInventory();
         }
 
-        void AddButton(string label, HitKind kind, int x, int y)
+        int AddButton(string label, HitKind kind, int x, int y)
         {
+            Rectangle area = UiChrome.Measure(_fonts[1], label, x, y);
             _buttons.Add(new HitButton
             {
-                Area = UiPointer.MeasureStable(_fonts[1], "> " + label + " <", "  " + label + "  ", x, y),
+                Area = area,
                 Kind = kind
             });
+            return area.Bottom + 8;
         }
 
         void LayoutInventory()
@@ -707,12 +772,12 @@ namespace SpaceMercsVibed
             {
                 _popupButtons.Add(new HitButton
                 {
-                    Area = UiPointer.MeasureStable(_fonts[1], "> Accept Work Order <", "  Accept Work Order  ", panel.X + 36, y),
+                    Area = UiChrome.Measure(_fonts[1], "Accept Work Order", panel.X + 36, y),
                     Kind = HitKind.QuoteAccept
                 });
                 _popupButtons.Add(new HitButton
                 {
-                    Area = UiPointer.MeasureStable(_fonts[1], "> Cancel <", "  Cancel  ", panel.X + 420, y),
+                    Area = UiChrome.Measure(_fonts[1], "Cancel", panel.X + 420, y),
                     Kind = HitKind.QuoteCancel
                 });
                 return;
@@ -721,24 +786,24 @@ namespace SpaceMercsVibed
             {
                 _popupButtons.Add(new HitButton
                 {
-                    Area = UiPointer.MeasureStable(_fonts[1], "> Reset <", "  Reset  ", panel.X + 36, y),
+                    Area = UiChrome.Measure(_fonts[1], "Reset", panel.X + 36, y),
                     Kind = HitKind.ResetYes
                 });
                 _popupButtons.Add(new HitButton
                 {
-                    Area = UiPointer.MeasureStable(_fonts[1], "> Keep Editing <", "  Keep Editing  ", panel.X + 280, y),
+                    Area = UiChrome.Measure(_fonts[1], "Keep Editing", panel.X + 280, y),
                     Kind = HitKind.Keep
                 });
                 return;
             }
             _popupButtons.Add(new HitButton
             {
-                Area = UiPointer.MeasureStable(_fonts[1], "> Discard <", "  Discard  ", panel.X + 36, y),
+                Area = UiChrome.Measure(_fonts[1], "Discard", panel.X + 36, y),
                 Kind = HitKind.Discard
             });
             _popupButtons.Add(new HitButton
             {
-                Area = UiPointer.MeasureStable(_fonts[1], "> Keep Editing <", "  Keep Editing  ", panel.X + 280, y),
+                Area = UiChrome.Measure(_fonts[1], "Keep Editing", panel.X + 280, y),
                 Kind = HitKind.Keep
             });
         }
@@ -794,16 +859,17 @@ namespace SpaceMercsVibed
             return 0;
         }
 
-        bool PopupContains(HitKind kind)
+        void DrawPopupButton(SpriteBatch spriteBatch, HitKind kind, string label, bool enabled = true)
         {
-            Point mouse = Mouse.GetState().Position;
             for (int i = 0; i < _popupButtons.Count; i++)
             {
-                HitButton button = _popupButtons[i];
-                if (button.Kind == kind && button.Area.Contains(mouse))
-                    return true;
+                if (_popupButtons[i].Kind != kind)
+                    continue;
+                bool selected = _popupKeys && PopupFocusOf(kind) == _popupFocus;
+                bool hovered = i == _popupHover;
+                UiChrome.Draw(spriteBatch, _pixel, _fonts[1], label, _popupButtons[i].Area, hovered, selected, enabled);
+                return;
             }
-            return false;
         }
 
         bool IsPressed(KeyboardState current, Keys key)
@@ -840,12 +906,9 @@ namespace SpaceMercsVibed
             for (int i = 0; i < _buttons.Count; i++)
             {
                 HitButton button = _buttons[i];
-                bool selected = FocusOf(button.Kind) == _focus;
-                bool hovered = _popup == Popup.None && button.Area.Contains(mouse);
-                bool lit = selected || hovered;
-                string label = LabelOf(button.Kind);
-                string text = selected ? "> " + label + " <" : "  " + label + "  ";
-                spriteBatch.DrawString(_fonts[1], text, new Vector2(button.Area.X, button.Area.Y), lit ? Color.Yellow : Color.LightGray);
+                bool selected = _keysOwn && FocusOf(button.Kind) == _focus;
+                bool hovered = _popup == Popup.None && i == _buttonHover;
+                UiChrome.Draw(spriteBatch, _pixel, _fonts[1], LabelOf(button.Kind), button.Area, hovered, selected);
             }
             DrawNotes(spriteBatch);
 
@@ -1131,7 +1194,7 @@ namespace SpaceMercsVibed
                 InvRow row = _rows[i];
                 if (row.Area.Bottom < _listView.Y || row.Area.Y > _listView.Bottom)
                     continue;
-                bool hot = row.Area.Contains(mouse) && _listView.Contains(mouse) && (row.Weapon != null || row.Module != null);
+                bool hot = i == _rowHover;
                 Color color = hot ? Color.Yellow : row.Color;
                 spriteBatch.DrawString(_fonts[1], row.Text, new Vector2(row.Area.X, row.Area.Y), color);
             }
@@ -1143,7 +1206,7 @@ namespace SpaceMercsVibed
             {
                 Rectangle tab = _tabRects[i];
                 bool selected = i == _invTab;
-                bool hot = tab.Contains(mouse);
+                bool hot = i == _tabHover;
                 spriteBatch.Draw(_pixel, tab, selected ? new Color(36, 48, 72) : new Color(18, 22, 32));
                 DrawRect(spriteBatch, tab, selected ? Color.CornflowerBlue : new Color(72, 80, 96));
                 string label = TabNames[i];
@@ -1202,15 +1265,8 @@ namespace SpaceMercsVibed
                 spriteBatch.DrawString(_fonts[1], aside, new Vector2(x + 280, footerY + 26), Color.Orange);
 
             LayoutPopup();
-            bool acceptFocused = _popupFocus == 0;
-            bool cancelFocused = _popupFocus == 1;
-            bool acceptLit = acceptFocused || PopupContains(HitKind.QuoteAccept);
-            bool cancelLit = cancelFocused || PopupContains(HitKind.QuoteCancel);
-            Color acceptColor = !canAccept ? Color.DarkGray : (acceptLit ? Color.Yellow : Color.LightGreen);
-            spriteBatch.DrawString(_fonts[1], acceptFocused ? "> Accept Work Order <" : "  Accept Work Order  ",
-                new Vector2(panel.X + 36, panel.Bottom - 52), acceptColor);
-            spriteBatch.DrawString(_fonts[1], cancelFocused ? "> Cancel <" : "  Cancel  ",
-                new Vector2(panel.X + 420, panel.Bottom - 52), cancelLit ? Color.Yellow : Color.LightGray);
+            DrawPopupButton(spriteBatch, HitKind.QuoteAccept, "Accept Work Order", canAccept);
+            DrawPopupButton(spriteBatch, HitKind.QuoteCancel, "Cancel");
         }
 
         void DrawConfirm(SpriteBatch spriteBatch, Viewport viewport)
@@ -1229,16 +1285,8 @@ namespace SpaceMercsVibed
                 ? "The refit screen stays open."
                 : "The ship in the hangar stays as it is.", new Vector2(x, panel.Y + 112), Color.LightGray);
             LayoutPopup();
-            bool discardFocused = _popupFocus == 0;
-            bool keepFocused = _popupFocus == 1;
-            bool yesHover = reset ? PopupContains(HitKind.ResetYes) : PopupContains(HitKind.Discard);
-            bool discardLit = discardFocused || yesHover;
-            bool keepLit = keepFocused || PopupContains(HitKind.Keep);
-            string yes = reset ? "Reset" : "Discard";
-            spriteBatch.DrawString(_fonts[1], discardFocused ? "> " + yes + " <" : "  " + yes + "  ",
-                new Vector2(panel.X + 36, panel.Bottom - 52), discardLit ? Color.Yellow : Color.LightGray);
-            spriteBatch.DrawString(_fonts[1], keepFocused ? "> Keep Editing <" : "  Keep Editing  ",
-                new Vector2(panel.X + 280, panel.Bottom - 52), keepLit ? Color.Yellow : Color.LightGray);
+            DrawPopupButton(spriteBatch, reset ? HitKind.ResetYes : HitKind.Discard, reset ? "Reset" : "Discard");
+            DrawPopupButton(spriteBatch, HitKind.Keep, "Keep Editing");
         }
 
         static string OptionalLine(Ship ship)

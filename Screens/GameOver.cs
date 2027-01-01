@@ -12,6 +12,7 @@ namespace SpaceMercsVibed
         private MouseState _prevMouse;
         private Rectangle _menuArea;
         private bool _menuHot;
+        private bool _keysOwn = true;
 
         public GameOverScreen(SpaceMercsGame game, SpriteFont[] fonts)
         {
@@ -33,9 +34,21 @@ namespace SpaceMercsVibed
             var mouse = Mouse.GetState();
             LayoutButton();
 
-            _menuHot = _menuArea.Contains(mouse.Position);
+            if (UiInput.Moved(mouse, _prevMouse))
+            {
+                _menuHot = _menuArea.Contains(mouse.Position);
+                if (_menuHot)
+                    _keysOwn = false;
+            }
+            if (UiInput.AllowArrows(mouse, _prevMouse, _menuHot)
+                && (IsPressed(kb, Keys.Up) || IsPressed(kb, Keys.Down) || IsPressed(kb, Keys.Left) || IsPressed(kb, Keys.Right)
+                    || IsPressed(kb, Keys.W) || IsPressed(kb, Keys.A) || IsPressed(kb, Keys.S) || IsPressed(kb, Keys.D)))
+            {
+                _keysOwn = true;
+                _menuHot = false;
+            }
             bool clicked = UiPointer.LeftPressed(mouse, _prevMouse) && _menuHot;
-            if (clicked || IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space) || IsPressed(kb, Keys.Escape))
+            if (clicked || IsPressed(kb, Keys.Escape) || ((IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space)) && _keysOwn))
             {
                 _game.ResetGameState();
                 _game.ChangeScreen(new MainMenuScreen(_game, _fonts));
@@ -47,10 +60,9 @@ namespace SpaceMercsVibed
 
         private void LayoutButton()
         {
-            string button = "> Main Menu <";
-            Vector2 size = _fonts[0].MeasureString(button);
+            Rectangle box = UiChrome.Measure(_fonts[0], "Main Menu", 0, 0);
             int width = _game.GraphicsDevice.Viewport.Width;
-            _menuArea = UiPointer.MakeRect((width - size.X) / 2f, 450, size.X, size.Y);
+            _menuArea = new Rectangle((width - box.Width) / 2, 450, box.Width, box.Height);
         }
 
         private bool IsPressed(KeyboardState current, Keys key)
@@ -81,8 +93,7 @@ namespace SpaceMercsVibed
             spriteBatch.DrawString(_fonts[0], scoreText,
                 new Vector2((width - scoreSize.X) / 2, 360), Color.Yellow);
 
-            spriteBatch.DrawString(_fonts[0], "> Main Menu <", new Vector2(_menuArea.X, _menuArea.Y),
-                _menuHot ? Color.Yellow : Color.White);
+            UiChrome.Draw(spriteBatch, _game.Pixel, _fonts[0], "Main Menu", _menuArea, _menuHot, _keysOwn);
 
             spriteBatch.DrawString(_fonts[1], "Press Enter or Escape to return to the Main Menu",
                 new Vector2(120, height - 50), Color.DarkGray, 0f, Vector2.Zero, 0.85f, SpriteEffects.None, 0f);

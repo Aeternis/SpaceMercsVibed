@@ -44,6 +44,7 @@ namespace SpaceMercsVibed
         private readonly List<HitButton> _buttons = new();
         private bool _hasHover;
         private HitButton _hover;
+        private bool _keysOwn = true;
         private KeyboardState _prevKeyboard;
         private MouseState _prevMouse;
         private Texture2D _pixel;
@@ -88,23 +89,36 @@ namespace SpaceMercsVibed
                 return;
             }
 
-            if (!_dropdownOpen)
+            LayoutButtons();
+            if (UiInput.Moved(mouse, _prevMouse))
             {
-                if (IsPressed(kb, Keys.Up) || IsPressed(kb, Keys.W))
-                    _focusedField = Math.Max(0, _focusedField - 1);
-
-                if (IsPressed(kb, Keys.Down) || IsPressed(kb, Keys.S))
-                    _focusedField = Math.Min(6, _focusedField + 1);
+                int hit = UiPointer.HitTest(_buttons, button => button.Area, mouse.Position);
+                _hasHover = hit >= 0;
+                if (_hasHover)
+                {
+                    _hover = _buttons[hit];
+                    _keysOwn = false;
+                }
             }
 
-            LayoutButtons();
-            int hit = UiPointer.HitTest(_buttons, button => button.Area, mouse.Position);
-            _hasHover = hit >= 0;
-            if (_hasHover)
-                _hover = _buttons[hit];
+            bool allow = UiInput.AllowArrows(mouse, _prevMouse, _hasHover);
+            bool up = IsPressed(kb, Keys.Up) || IsPressed(kb, Keys.W);
+            bool down = IsPressed(kb, Keys.Down) || IsPressed(kb, Keys.S);
+            if (!_dropdownOpen && allow && (up || down))
+            {
+                if (up)
+                    _focusedField = Math.Max(0, _focusedField - 1);
+                if (down)
+                    _focusedField = Math.Min(6, _focusedField + 1);
+                ClaimKeys();
+            }
+            else if (_dropdownOpen && allow && (up || down))
+                ClaimKeys();
 
             bool clicked = UiPointer.LeftPressed(mouse, _prevMouse) && _hasHover;
-            if (!clicked)
+            if (clicked)
+                ActivatePointer(_hover, _focusedField, _dropdownOpen);
+            else if (_keysOwn)
             {
                 switch (_focusedField)
                 {
@@ -141,10 +155,6 @@ namespace SpaceMercsVibed
                             StartNewGame();
                         break;
                 }
-            }
-            else
-            {
-                ActivatePointer(_hover, _focusedField, _dropdownOpen);
             }
 
             _prevKeyboard = kb;
@@ -294,12 +304,12 @@ namespace SpaceMercsVibed
             float buttonY = _game.GraphicsDevice.Viewport.Height - 70;
             _buttons.Add(new HitButton
             {
-                Area = UiPointer.MeasureStable(_fonts[1], "> Back <", "  Back  ", 60, buttonY),
+                Area = UiChrome.Measure(_fonts[1], "Back", 60, buttonY),
                 Kind = HitKind.Back
             });
             _buttons.Add(new HitButton
             {
-                Area = UiPointer.MeasureStable(_fonts[1], "> Start Game <", "  Start Game  ", 280, buttonY),
+                Area = UiChrome.Measure(_fonts[1], "Start Game", 280, buttonY),
                 Kind = HitKind.Start
             });
         }
@@ -413,17 +423,18 @@ namespace SpaceMercsVibed
                 int i = button.Index;
                 string marker = (i == _difficulty) ? "(*)" : "( )";
                 bool hot = _hasHover && _hover.Kind == HitKind.Difficulty && _hover.Index == i;
+                bool keyed = _keysOwn && _focusedField == 0 && i == _difficulty;
                 spriteBatch.DrawString(_fonts[1], $"{marker} {_difficulties[i]}   ",
-                    new Vector2(button.Area.X, button.Area.Y), hot ? Color.Yellow : Color.LightGray);
+                    new Vector2(button.Area.X, button.Area.Y), hot || keyed ? Color.Yellow : Color.LightGray);
             }
             DrawDescription(spriteBatch, GetDifficultyDescription(_difficulty), rightCol, FieldY(0));
 
             DrawLabel(spriteBatch, "Commander Name:", LeftCol, FieldY(1), FieldLit(1));
-            DrawTextBox(spriteBatch, _commanderName, LeftCol + 220, FieldY(1), FieldLit(1), _focusedField == 1);
+            DrawTextBox(spriteBatch, _commanderName, LeftCol + 220, FieldY(1), FieldLit(1), _keysOwn && _focusedField == 1);
             DrawDescription(spriteBatch, "Your personal callsign.", rightCol, FieldY(1));
 
             DrawLabel(spriteBatch, "Mothership Name:", LeftCol, FieldY(2), FieldLit(2));
-            DrawTextBox(spriteBatch, _mothershipName, LeftCol + 220, FieldY(2), FieldLit(2), _focusedField == 2);
+            DrawTextBox(spriteBatch, _mothershipName, LeftCol + 220, FieldY(2), FieldLit(2), _keysOwn && _focusedField == 2);
             DrawDescription(spriteBatch, "Name of your carrier.", rightCol, FieldY(2));
 
             DrawLabel(spriteBatch, "Mothership Type:", LeftCol, FieldY(3), FieldLit(3));
@@ -443,8 +454,9 @@ namespace SpaceMercsVibed
                     int i = button.Index;
                     bool selected = i == _mothershipType;
                     bool hot = _hasHover && _hover.Kind == HitKind.HullOption && _hover.Index == i;
+                    bool keyed = _keysOwn && _focusedField == 3 && selected;
                     spriteBatch.DrawString(_fonts[1], (selected ? "> " : "  ") + Mothership.MOTHERSHIP_TYPES[i],
-                        new Vector2(button.Area.X, button.Area.Y), (selected || hot) ? Color.Yellow : Color.Gray);
+                        new Vector2(button.Area.X, button.Area.Y), (keyed || hot) ? Color.Yellow : Color.Gray);
                 }
             }
 
@@ -465,22 +477,19 @@ namespace SpaceMercsVibed
                     int i = button.Index;
                     bool selected = i == _faction;
                     bool hot = _hasHover && _hover.Kind == HitKind.FactionOption && _hover.Index == i;
+                    bool keyed = _keysOwn && _focusedField == 4 && selected;
                     spriteBatch.DrawString(_fonts[1], (selected ? "> " : "  ") + _factions[i],
-                        new Vector2(button.Area.X, button.Area.Y), (selected || hot) ? Color.Yellow : Color.Gray);
+                        new Vector2(button.Area.X, button.Area.Y), (keyed || hot) ? Color.Yellow : Color.Gray);
                 }
             }
 
             float buttonY = _game.GraphicsDevice.Viewport.Height - 70;
-
-            bool backFocused = _focusedField == 5;
-            Color backColor = FieldLit(5) ? Color.Yellow : Color.Gray;
-            string backText = backFocused ? "> Back <" : "  Back  ";
-            spriteBatch.DrawString(_fonts[1], backText, new Vector2(60, buttonY), backColor);
-
-            bool startFocused = _focusedField == 6;
-            Color startColor = FieldLit(6) ? Color.Yellow : Color.LightGreen;
-            string startText = startFocused ? "> Start Game <" : "  Start Game  ";
-            spriteBatch.DrawString(_fonts[1], startText, new Vector2(280, buttonY), startColor);
+            Rectangle backArea = UiChrome.Measure(_fonts[1], "Back", 60, buttonY);
+            Rectangle startArea = UiChrome.Measure(_fonts[1], "Start Game", 280, buttonY);
+            UiChrome.Draw(spriteBatch, _pixel, _fonts[1], "Back", backArea,
+                _hasHover && _hover.Kind == HitKind.Back, _keysOwn && _focusedField == 5);
+            UiChrome.Draw(spriteBatch, _pixel, _fonts[1], "Start Game", startArea,
+                _hasHover && _hover.Kind == HitKind.Start, _keysOwn && _focusedField == 6);
 
             spriteBatch.DrawString(_fonts[1], "U/D Navigate  |  L/R Change  |  Enter Select  |  Esc Cancel",
                 new Vector2(60, buttonY + 35), Color.DarkGray);
@@ -561,9 +570,15 @@ namespace SpaceMercsVibed
             spriteBatch.Draw(_pixel, new Rectangle(rect.Right - 1, rect.Y, 1, rect.Height), color);
         }
 
+        private void ClaimKeys()
+        {
+            _keysOwn = true;
+            _hasHover = false;
+        }
+
         private bool FieldLit(int field)
         {
-            if (_focusedField == field)
+            if (_keysOwn && _focusedField == field)
                 return true;
             if (!_hasHover)
                 return false;

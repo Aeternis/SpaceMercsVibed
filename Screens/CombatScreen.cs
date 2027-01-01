@@ -11,6 +11,7 @@ namespace SpaceMercsVibed
         const float DragThreshold = 6f;
         const float FormationSpacing = 40f;
         const float ResultsDelay = 3f;
+        const float ContrailLife = 1.5f;
         const int LogPad = 8;
         const int LogBarWidth = 16;
         const int LogArrow = 16;
@@ -33,7 +34,17 @@ namespace SpaceMercsVibed
         int _explodedHostileTiers;
         readonly List<Pilot> _squadPilots = new();
         int _salvageIndex;
+        bool _keysOwn = true;
+        int _hudFocus = 1;
+        bool _menuHot;
+        bool _logHot;
+        bool _resultKeys = true;
+        bool _salvageFocus = true;
+        int _salvageHover = -1;
+        bool _continueHot;
         readonly List<ExplosionBurst> _bursts = new();
+        readonly List<ContrailBit> _contrails = new();
+        readonly Dictionary<Combatant, Point> _trailTip = new();
         readonly List<SalvageRow> _salvage = new();
         float _statusWave;
         bool _dragArmed;
@@ -109,26 +120,49 @@ namespace SpaceMercsVibed
                 if (!_paused)
                     _game.Stars.Update(gameTime);
                 Viewport resultsView = _game.GraphicsDevice.Viewport;
-                UpdateActionLog(mouse, resultsView);
-                bool onLog = ActionLogBlocks(mouse.Position, resultsView);
                 Rectangle panel = ResultsPanel(resultsView);
                 BuildSalvage(panel);
-                bool clicked = mouse.LeftButton == ButtonState.Pressed
+                SampleHud(mouse, resultsView, true);
+                UpdateActionLog(mouse, resultsView);
+                bool onLog = ActionLogBlocks(mouse.Position, resultsView);
+                bool resultsClick = mouse.LeftButton == ButtonState.Pressed
                     && _prevMouse.LeftButton == ButtonState.Released;
-                if (clicked && !onLog)
+                if (resultsClick && !onLog)
                 {
                     for (int i = 0; i < _salvage.Count; i++)
                     {
                         if (_salvage[i].Affordable && _salvage[i].Bounds.Contains(mouse.Position))
+                        {
                             _salvageIndex = i;
+                            _salvageFocus = true;
+                            ClaimResultKeys();
+                        }
                     }
                 }
-                if (IsPressed(keyboard, Keys.Up) || IsPressed(keyboard, Keys.W))
-                    StepSalvage(-1);
-                if (IsPressed(keyboard, Keys.Down) || IsPressed(keyboard, Keys.S))
-                    StepSalvage(1);
-                bool continueClick = clicked && !onLog && ContinueBounds().Contains(mouse.Position);
-                if (continueClick || IsPressed(keyboard, Keys.Enter) || IsPressed(keyboard, Keys.Escape))
+                bool allow = UiInput.AllowArrows(mouse, _prevMouse, _salvageHover >= 0 || _continueHot || _logHot);
+                bool up = IsPressed(keyboard, Keys.Up) || IsPressed(keyboard, Keys.W);
+                bool down = IsPressed(keyboard, Keys.Down) || IsPressed(keyboard, Keys.S);
+                if (allow && (up || down))
+                {
+                    if (_salvageFocus)
+                    {
+                        if (up)
+                            StepSalvage(-1);
+                        if (down)
+                            StepSalvage(1);
+                    }
+                    ClaimResultKeys();
+                }
+                bool tab = IsPressed(keyboard, Keys.Tab);
+                bool enter = IsPressed(keyboard, Keys.Enter);
+                bool leaveList = tab || (enter && _salvageFocus);
+                if (leaveList)
+                {
+                    _salvageFocus = tab && !_salvageFocus;
+                    ClaimResultKeys();
+                }
+                bool continueClick = resultsClick && !onLog && _continueHot;
+                if (!leaveList && (continueClick || (enter && _resultKeys) || IsPressed(keyboard, Keys.Escape)))
                 {
                     CommitSalvage();
                     EndCombat();
@@ -140,8 +174,6 @@ namespace SpaceMercsVibed
                 return;
             }
 
-            Rectangle menu = MenuBounds();
-
             if (IsPressed(keyboard, Keys.Space))
                 _paused = !_paused;
             if (!_game.IsActive)
@@ -149,16 +181,30 @@ namespace SpaceMercsVibed
             if (!_paused)
                 _game.Stars.Update(gameTime);
 
-            bool menuClicked = mouse.LeftButton == ButtonState.Pressed
-                && _prevMouse.LeftButton == ButtonState.Released
-                && menu.Contains(mouse.Position);
-            if (menuClicked || IsPressed(keyboard, Keys.M) || IsPressed(keyboard, Keys.Escape))
+            Viewport combatView = _game.GraphicsDevice.Viewport;
+            bool clicked = mouse.LeftButton == ButtonState.Pressed
+                && _prevMouse.LeftButton == ButtonState.Released;
+            SampleHud(mouse, combatView, false);
+            bool hudHover = _menuHot || _logHot;
+            if (UiInput.AllowArrows(mouse, _prevMouse, hudHover)
+                && (IsPressed(keyboard, Keys.Up) || IsPressed(keyboard, Keys.W)
+                    || IsPressed(keyboard, Keys.Down) || IsPressed(keyboard, Keys.S)))
+            {
+                _hudFocus = 1;
+                _keysOwn = true;
+                _menuHot = false;
+                _logHot = false;
+            }
+            if (_keysOwn && IsPressed(keyboard, Keys.Enter))
+                _logOpen = !_logOpen;
+
+            if ((clicked && _menuHot) || IsPressed(keyboard, Keys.M) || IsPressed(keyboard, Keys.Escape))
             {
                 OpenMenu();
                 return;
             }
 
-            Viewport combatView = _game.GraphicsDevice.Viewport;
+            Rectangle menu = MenuBounds();
             UpdateActionLog(mouse, combatView);
             bool schematicShown = TryCompactLayout(combatView, null, out Rectangle schematicPanel, out Combatant schematicUnit, out _, out _);
             bool overSchematic = schematicShown && schematicPanel.Contains(mouse.Position);
@@ -186,6 +232,8 @@ namespace SpaceMercsVibed
                     _units[i].Think(dt, _units);
                 for (int i = 0; i < _units.Count; i++)
                     _units[i].Advance(dt, view, random);
+                SpawnContrails(view);
+                AgeContrails(dt);
 
                 if (random != null)
                 {
@@ -232,6 +280,7 @@ namespace SpaceMercsVibed
             Viewport viewport = _game.GraphicsDevice.Viewport;
             Rectangle view = new Rectangle(0, 0, viewport.Width, viewport.Height);
 
+            DrawContrails(spriteBatch);
             for (int i = 0; i < _units.Count; i++)
                 DrawShip(spriteBatch, _units[i]);
 
@@ -271,8 +320,8 @@ namespace SpaceMercsVibed
                 DrawRect(spriteBatch, box, Color.White);
             }
 
-            spriteBatch.DrawString(_fonts[1], "Game Menu (M)", new Vector2(40, 25),
-                MenuBounds().Contains(Mouse.GetState().Position) ? Color.Yellow : Color.Gray);
+            Rectangle menuArea = MenuBounds();
+            UiChrome.Draw(spriteBatch, _pixel, _fonts[1], "Game Menu", menuArea, _menuHot, false);
 
             string title = "COMBAT";
             Vector2 titleSize = _fonts[0].MeasureString(title);
@@ -763,6 +812,144 @@ namespace SpaceMercsVibed
             return unit.Vessel.Tier;
         }
 
+        void AgeContrails(float dt)
+        {
+            if (dt < 0f)
+                dt = 0f;
+            for (int i = _contrails.Count - 1; i >= 0; i--)
+            {
+                ContrailBit bit = _contrails[i];
+                bit.Age += dt;
+                if (bit.Age >= ContrailLife)
+                    _contrails.RemoveAt(i);
+                else
+                    _contrails[i] = bit;
+            }
+        }
+
+        void SpawnContrails(Rectangle view)
+        {
+            if (_trailTip.Count > 0)
+            {
+                List<Combatant> stale = null;
+                foreach (Combatant ship in _trailTip.Keys)
+                {
+                    if (!_units.Contains(ship))
+                    {
+                        stale ??= new List<Combatant>();
+                        stale.Add(ship);
+                    }
+                }
+                if (stale != null)
+                {
+                    for (int i = 0; i < stale.Count; i++)
+                        _trailTip.Remove(stale[i]);
+                }
+            }
+
+            for (int i = 0; i < _units.Count; i++)
+            {
+                Combatant unit = _units[i];
+                bool emit = unit.Speed > 0f && view.Contains(unit.Position);
+                if (!emit)
+                {
+                    _trailTip.Remove(unit);
+                    continue;
+                }
+
+                Point origin = ContrailOrigin(unit.Position);
+                if (!_trailTip.TryGetValue(unit, out Point tip))
+                {
+                    AddContrail(origin, AllegianceColor(unit));
+                    _trailTip[unit] = origin;
+                    continue;
+                }
+
+                Color color = AllegianceColor(unit);
+                while (TryContrailStep(tip, origin, out Point next))
+                {
+                    tip = next;
+                    AddContrail(tip, color);
+                }
+                _trailTip[unit] = tip;
+            }
+        }
+
+        static bool TryContrailStep(Point from, Point target, out Point next)
+        {
+            int dx = target.X - from.X;
+            int dy = target.Y - from.Y;
+            int sx = Math.Sign(dx);
+            int sy = Math.Sign(dy);
+            int adx = Math.Abs(dx);
+            int ady = Math.Abs(dy);
+            int stepX = 0;
+            int stepY = 0;
+            if (adx >= ady)
+            {
+                if (adx >= 1 && ady >= 1)
+                {
+                    stepX = sx;
+                    stepY = sy;
+                }
+                else if (adx >= 2)
+                    stepX = 2 * sx;
+                else
+                {
+                    next = from;
+                    return false;
+                }
+            }
+            else if (adx >= 1 && ady >= 1)
+            {
+                stepX = sx;
+                stepY = sy;
+            }
+            else if (ady >= 2)
+                stepY = 2 * sy;
+            else
+            {
+                next = from;
+                return false;
+            }
+
+            next = new Point(from.X + stepX, from.Y + stepY);
+            return true;
+        }
+
+        static Point ContrailOrigin(Vector2 position)
+        {
+            return new Point((int)MathF.Round(position.X) - 1, (int)MathF.Round(position.Y) - 1);
+        }
+
+        void AddContrail(Point origin, Color color)
+        {
+            _contrails.Add(new ContrailBit { X = origin.X, Y = origin.Y, Color = color, Age = 0f });
+        }
+
+        void DrawContrails(SpriteBatch spriteBatch)
+        {
+            for (int i = 0; i < _contrails.Count; i++)
+            {
+                ContrailBit bit = _contrails[i];
+                float alpha = 0.6f * (1f - bit.Age / ContrailLife);
+                if (alpha <= 0f)
+                    continue;
+                spriteBatch.Draw(_pixel, new Rectangle(bit.X, bit.Y, 2, 2), bit.Color * alpha);
+            }
+        }
+
+        static Color AllegianceColor(Combatant unit)
+        {
+            if (unit.IsPlayer)
+                return Color.White;
+            if (unit.Allegiance == NpcPilot.ALLEGIANCE_ALLIED)
+                return Color.LimeGreen;
+            if (unit.Allegiance == NpcPilot.ALLEGIANCE_NEUTRAL)
+                return Color.CornflowerBlue;
+            return Color.Red;
+        }
+
         void DrawShip(SpriteBatch spriteBatch, Combatant unit)
         {
             Color body = unit.HitFlash > 0f ? Color.Yellow : ColorFor(unit);
@@ -1159,9 +1346,11 @@ namespace SpaceMercsVibed
             for (int i = 0; i < _salvage.Count; i++)
             {
                 SalvageRow row = _salvage[i];
-                bool selected = i == _salvageIndex;
-                Color color = !row.Affordable ? Color.DarkGray : selected ? Color.Yellow : Color.White;
-                string prefix = selected ? "> " : "  ";
+                bool selected = i == _salvageIndex && row.Affordable;
+                bool keyed = _salvageFocus && _resultKeys && selected;
+                bool hot = i == _salvageHover && row.Affordable;
+                Color color = !row.Affordable ? Color.DarkGray : (selected || hot) ? Color.Yellow : Color.White;
+                string prefix = keyed ? "> " : "  ";
                 float textH = _fonts[1].MeasureString("Ay").Y;
                 float textY = row.Bounds.Y + (row.Bounds.Height - textH) * 0.5f;
                 if (row.Unit?.Vessel == null)
@@ -1179,10 +1368,11 @@ namespace SpaceMercsVibed
             }
 
             Rectangle button = ContinueBounds();
-            Color buttonColor = button.Contains(Mouse.GetState().Position) ? Color.Yellow : Color.White;
-            spriteBatch.DrawString(_fonts[0], "CONTINUE", new Vector2(button.X, button.Y), buttonColor);
-            Vector2 hintSize = _fonts[1].MeasureString("Enter or Escape");
-            spriteBatch.DrawString(_fonts[1], "Enter or Escape",
+            UiChrome.Draw(spriteBatch, _pixel, _fonts[0], "CONTINUE", button, _continueHot,
+                !_salvageFocus && _resultKeys);
+            const string hint = "Tab or Enter selects Continue | Enter confirms | Esc commits";
+            Vector2 hintSize = _fonts[1].MeasureString(hint);
+            spriteBatch.DrawString(_fonts[1], hint,
                 new Vector2(panel.X + (panel.Width - hintSize.X) * 0.5f, button.Bottom + 6f), Color.Gray);
         }
 
@@ -1326,10 +1516,10 @@ namespace SpaceMercsVibed
         {
             Viewport viewport = _game.GraphicsDevice.Viewport;
             Rectangle panel = ResultsPanel(viewport);
-            Vector2 size = _fonts[0].MeasureString("CONTINUE");
-            float x = panel.X + (panel.Width - size.X) * 0.5f;
-            float y = panel.Bottom - 56f - size.Y;
-            return UiPointer.Measure(_fonts[0], "CONTINUE", x, y);
+            Rectangle box = UiChrome.Measure(_fonts[0], "CONTINUE", 0, 0);
+            int x = panel.X + (panel.Width - box.Width) / 2;
+            int y = panel.Bottom - 16 - box.Height;
+            return new Rectangle(x, y, box.Width, box.Height);
         }
 
         void DrawSurrenders(SpriteBatch spriteBatch, Rectangle view)
@@ -1390,8 +1580,45 @@ namespace SpaceMercsVibed
 
         Rectangle MenuBounds()
         {
-            Vector2 size = _fonts[1].MeasureString("Game Menu (M)");
-            return new Rectangle(40, 25, (int)Math.Ceiling(size.X), (int)Math.Ceiling(size.Y));
+            return UiChrome.Measure(_fonts[1], "Game Menu", 40, 25);
+        }
+
+        void SampleHud(MouseState mouse, Viewport viewport, bool results)
+        {
+            if (!UiInput.Moved(mouse, _prevMouse))
+                return;
+            _menuHot = !results && MenuBounds().Contains(mouse.Position);
+            _logHot = LogFontReady() && ActionLogButtonBounds(viewport).Contains(mouse.Position);
+            if (!results)
+            {
+                if (_menuHot || _logHot)
+                    _keysOwn = false;
+                return;
+            }
+
+            _continueHot = ContinueBounds().Contains(mouse.Position);
+            _salvageHover = -1;
+            if (!_continueHot)
+            {
+                for (int i = 0; i < _salvage.Count; i++)
+                {
+                    if (_salvage[i].Bounds.Contains(mouse.Position))
+                    {
+                        _salvageHover = i;
+                        break;
+                    }
+                }
+            }
+            if (_continueHot || _salvageHover >= 0 || _logHot)
+                _resultKeys = false;
+        }
+
+        void ClaimResultKeys()
+        {
+            _resultKeys = true;
+            _salvageHover = -1;
+            _continueHot = false;
+            _logHot = false;
         }
 
         static string FiringArcLabel(int steps)
@@ -1763,10 +1990,9 @@ namespace SpaceMercsVibed
 
         Rectangle ActionLogButtonBounds(Viewport viewport)
         {
-            Vector2 size = _fonts[1].MeasureString("Action Log");
-            int width = (int)Math.Ceiling(size.X);
-            int height = (int)Math.Ceiling(size.Y);
-            return new Rectangle(viewport.Width - 12 - width, 25, width, height);
+            Rectangle box = UiChrome.Measure(_fonts[1], "Action Log", 0, 25);
+            box.X = viewport.Width - 12 - box.Width;
+            return box;
         }
 
         Rectangle ActionLogPanel(Viewport viewport)
@@ -1810,7 +2036,7 @@ namespace SpaceMercsVibed
 
             bool clicked = mouse.LeftButton == ButtonState.Pressed
                 && _prevMouse.LeftButton == ButtonState.Released;
-            if (clicked && ActionLogButtonBounds(viewport).Contains(mouse.Position))
+            if (clicked && _logHot)
                 _logOpen = !_logOpen;
 
             Rectangle panel = ActionLogPanel(viewport);
@@ -1865,8 +2091,8 @@ namespace SpaceMercsVibed
                 return;
 
             Rectangle button = ActionLogButtonBounds(viewport);
-            Color buttonColor = button.Contains(Mouse.GetState().Position) ? Color.Yellow : Color.Gray;
-            spriteBatch.DrawString(_fonts[1], "Action Log", new Vector2(button.X, button.Y), buttonColor);
+            UiChrome.Draw(spriteBatch, _pixel, _fonts[1], "Action Log", button, _logHot,
+                !_resultsReady && _keysOwn && _hudFocus == 1);
             if (!_logOpen || _pixel == null)
                 return;
 
@@ -2253,6 +2479,14 @@ namespace SpaceMercsVibed
             public int Message;
             public bool First;
             public List<LogRun> Runs = new();
+        }
+
+        struct ContrailBit
+        {
+            public int X;
+            public int Y;
+            public Color Color;
+            public float Age;
         }
 
         sealed class ExplosionBurst

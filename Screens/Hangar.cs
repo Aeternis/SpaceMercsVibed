@@ -50,6 +50,11 @@ namespace SpaceMercsVibed
         private int _selectedIndex = 0;
         private int _focusedControl = 0; // 0 = ship list, 1 = Refit, 2 = Back, 3 = Repair, 4 = Cancel repairs
         private bool _hasHover;
+        private bool _keysOwn = true;
+        private bool _quoteKeysOwn = true;
+        private bool _scrapKeysOwn = true;
+        private int _quoteHover = -1;
+        private int _scrapHover = -1;
         private HitButton _hover;
         private KeyboardState _prevKeyboard;
         private MouseState _prevMouse;
@@ -121,6 +126,18 @@ namespace SpaceMercsVibed
 
             var ships = _game.Company.Ships;
 
+            LayoutButtons();
+            if (UiInput.Moved(mouse, _prevMouse))
+            {
+                int hit = UiPointer.HitTest(_buttons, button => button.Area, mouse.Position);
+                _hasHover = hit >= 0;
+                if (_hasHover)
+                {
+                    _hover = _buttons[hit];
+                    _keysOwn = false;
+                }
+            }
+
             if (IsPressed(kb, Keys.Tab))
             {
                 List<int> cycle = FocusCycle();
@@ -128,41 +145,52 @@ namespace SpaceMercsVibed
                 if (pos < 0)
                     pos = 0;
                 _focusedControl = cycle[(pos + 1) % cycle.Count];
+                ClaimKeys();
             }
 
-            if (_focusedControl == FocusShips && ships.Count > 0)
+            if (UiInput.AllowArrows(mouse, _prevMouse, _hasHover))
             {
-                if (IsPressed(kb, Keys.Up) || IsPressed(kb, Keys.W))
-                    _selectedIndex = Math.Max(0, _selectedIndex - 1);
-
-                if (IsPressed(kb, Keys.Down) || IsPressed(kb, Keys.S))
-                    _selectedIndex = Math.Min(ships.Count - 1, _selectedIndex + 1);
+                bool steered = false;
+                if (_focusedControl == FocusShips && ships.Count > 0)
+                {
+                    if (IsPressed(kb, Keys.Up) || IsPressed(kb, Keys.W))
+                    {
+                        _selectedIndex = Math.Max(0, _selectedIndex - 1);
+                        steered = true;
+                    }
+                    if (IsPressed(kb, Keys.Down) || IsPressed(kb, Keys.S))
+                    {
+                        _selectedIndex = Math.Min(ships.Count - 1, _selectedIndex + 1);
+                        steered = true;
+                    }
+                }
+                else if (_focusedControl != FocusShips || ships.Count == 0)
+                {
+                    List<int> cycle = FocusCycle();
+                    int pos = cycle.IndexOf(_focusedControl);
+                    if (pos < 0)
+                        pos = 0;
+                    if (IsPressed(kb, Keys.Left) || IsPressed(kb, Keys.A) || IsPressed(kb, Keys.Up) || IsPressed(kb, Keys.W))
+                    {
+                        _focusedControl = cycle[Math.Max(0, pos - 1)];
+                        steered = true;
+                    }
+                    if (IsPressed(kb, Keys.Right) || IsPressed(kb, Keys.D) || IsPressed(kb, Keys.Down) || IsPressed(kb, Keys.S))
+                    {
+                        _focusedControl = cycle[Math.Min(cycle.Count - 1, pos + 1)];
+                        steered = true;
+                    }
+                }
+                if (steered)
+                    ClaimKeys();
             }
-            else if (_focusedControl != FocusShips || ships.Count == 0)
-            {
-                List<int> cycle = FocusCycle();
-                int pos = cycle.IndexOf(_focusedControl);
-                if (pos < 1)
-                    pos = 1;
-                if (IsPressed(kb, Keys.Left) || IsPressed(kb, Keys.A) || IsPressed(kb, Keys.Up) || IsPressed(kb, Keys.W))
-                    _focusedControl = cycle[Math.Max(1, pos - 1)];
-
-                if (IsPressed(kb, Keys.Right) || IsPressed(kb, Keys.D) || IsPressed(kb, Keys.Down) || IsPressed(kb, Keys.S))
-                    _focusedControl = cycle[Math.Min(cycle.Count - 1, pos + 1)];
-            }
-
-            LayoutButtons();
-            int hit = UiPointer.HitTest(_buttons, button => button.Area, mouse.Position);
-            _hasHover = hit >= 0;
-            if (_hasHover)
-                _hover = _buttons[hit];
 
             bool clicked = UiPointer.LeftPressed(mouse, _prevMouse) && _hasHover;
             if (IsPressed(kb, Keys.Escape) || IsPressed(kb, Keys.Back))
                 _game.ChangeScreen(new OverviewScreen(_game, _fonts));
             else if (IsPressed(kb, Keys.M) || (clicked && _hover.Kind == HitKind.Menu))
                 _game.ChangeScreen(new InGameMenuScreen(_game, _fonts, this));
-            else if (IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space))
+            else if ((IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space)) && _keysOwn)
                 ActivateFocused();
             else if (clicked && _hover.Kind == HitKind.Ship)
             {
@@ -204,34 +232,58 @@ namespace SpaceMercsVibed
         private void UpdateQuote(KeyboardState kb, MouseState mouse)
         {
             LayoutQuoteButtons();
-            int hit = UiPointer.HitTest(_quoteButtons, button => button.Area, mouse.Position);
-            bool hover = hit >= 0;
+            if (UiInput.Moved(mouse, _prevMouse))
+            {
+                int hit = UiPointer.HitTest(_quoteButtons, button => button.Area, mouse.Position);
+                _quoteHover = hit;
+                if (hit >= 0)
+                    _quoteKeysOwn = false;
+            }
+            bool hover = _quoteHover >= 0;
+            int hitIndex = _quoteHover;
 
             bool clicked = UiPointer.LeftPressed(mouse, _prevMouse) && hover;
-            if (clicked && _quoteButtons[hit].Kind == HitKind.QuoteCancel)
+            if (clicked && _quoteButtons[hitIndex].Kind == HitKind.QuoteCancel)
                 _quoteFocus = 1;
-            if (IsPressed(kb, Keys.Escape) || IsPressed(kb, Keys.Back) || (clicked && _quoteButtons[hit].Kind == HitKind.QuoteCancel))
+            if (IsPressed(kb, Keys.Escape) || IsPressed(kb, Keys.Back) || (clicked && _quoteButtons[hitIndex].Kind == HitKind.QuoteCancel))
             {
                 CloseQuote();
                 return;
             }
 
-            if (IsPressed(kb, Keys.Left) || IsPressed(kb, Keys.A) || IsPressed(kb, Keys.Up) || IsPressed(kb, Keys.W))
-                _quoteFocus = 0;
-            else if (IsPressed(kb, Keys.Right) || IsPressed(kb, Keys.D) || IsPressed(kb, Keys.Down) || IsPressed(kb, Keys.S) || IsPressed(kb, Keys.Tab))
-                _quoteFocus = _quoteFocus == 0 ? 1 : 0;
-            else if (IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space))
+            if (UiInput.AllowArrows(mouse, _prevMouse, hover))
+            {
+                if (IsPressed(kb, Keys.Left) || IsPressed(kb, Keys.A) || IsPressed(kb, Keys.Up) || IsPressed(kb, Keys.W))
+                {
+                    _quoteFocus = 0;
+                    _quoteKeysOwn = true;
+                    _quoteHover = -1;
+                }
+                else if (IsPressed(kb, Keys.Right) || IsPressed(kb, Keys.D) || IsPressed(kb, Keys.Down) || IsPressed(kb, Keys.S) || IsPressed(kb, Keys.Tab))
+                {
+                    _quoteFocus = _quoteFocus == 0 ? 1 : 0;
+                    _quoteKeysOwn = true;
+                    _quoteHover = -1;
+                }
+            }
+            if ((IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space)) && _quoteKeysOwn)
             {
                 if (_quoteFocus == 0)
                     AcceptQuote();
                 else
                     CloseQuote();
             }
-            else if (clicked && _quoteButtons[hit].Kind == HitKind.QuoteAccept)
+            else if (clicked && _quoteButtons[hitIndex].Kind == HitKind.QuoteAccept)
             {
                 _quoteFocus = 0;
                 AcceptQuote();
             }
+        }
+
+        private void ClaimKeys()
+        {
+            _keysOwn = true;
+            _hasHover = false;
         }
 
         private void ActivateFocused()
@@ -268,6 +320,8 @@ namespace SpaceMercsVibed
                 return;
             _quote = quote;
             _quoteOpen = true;
+            _quoteKeysOwn = true;
+            _quoteHover = -1;
             _quoteFocus = quote.Tasks.Count > 0 ? 0 : 1;
         }
 
@@ -291,6 +345,8 @@ namespace SpaceMercsVibed
             if (SelectedShip() == null)
                 return;
             _scrapOpen = true;
+            _scrapKeysOwn = true;
+            _scrapHover = -1;
             ScrapOffer offer = _game.Company.InspectScrap(SelectedShip());
             _scrapFocus = offer != null && offer.Blocked == null ? 0 : 1;
         }
@@ -298,8 +354,14 @@ namespace SpaceMercsVibed
         private void UpdateScrap(KeyboardState kb, MouseState mouse)
         {
             LayoutScrapButtons();
-            int hit = UiPointer.HitTest(_scrapButtons, button => button.Area, mouse.Position);
-            bool hover = hit >= 0;
+            if (UiInput.Moved(mouse, _prevMouse))
+            {
+                _scrapHover = UiPointer.HitTest(_scrapButtons, button => button.Area, mouse.Position);
+                if (_scrapHover >= 0)
+                    _scrapKeysOwn = false;
+            }
+            bool hover = _scrapHover >= 0;
+            int hit = _scrapHover;
 
             bool clicked = UiPointer.LeftPressed(mouse, _prevMouse) && hover;
             if (clicked && _scrapButtons[hit].Kind == HitKind.ScrapCancel)
@@ -310,11 +372,22 @@ namespace SpaceMercsVibed
                 return;
             }
 
-            if (IsPressed(kb, Keys.Left) || IsPressed(kb, Keys.A) || IsPressed(kb, Keys.Up) || IsPressed(kb, Keys.W))
-                _scrapFocus = 0;
-            else if (IsPressed(kb, Keys.Right) || IsPressed(kb, Keys.D) || IsPressed(kb, Keys.Down) || IsPressed(kb, Keys.S) || IsPressed(kb, Keys.Tab))
-                _scrapFocus = _scrapFocus == 0 ? 1 : 0;
-            else if (IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space))
+            if (UiInput.AllowArrows(mouse, _prevMouse, hover))
+            {
+                if (IsPressed(kb, Keys.Left) || IsPressed(kb, Keys.A) || IsPressed(kb, Keys.Up) || IsPressed(kb, Keys.W))
+                {
+                    _scrapFocus = 0;
+                    _scrapKeysOwn = true;
+                    _scrapHover = -1;
+                }
+                else if (IsPressed(kb, Keys.Right) || IsPressed(kb, Keys.D) || IsPressed(kb, Keys.Down) || IsPressed(kb, Keys.S) || IsPressed(kb, Keys.Tab))
+                {
+                    _scrapFocus = _scrapFocus == 0 ? 1 : 0;
+                    _scrapKeysOwn = true;
+                    _scrapHover = -1;
+                }
+            }
+            if ((IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space)) && _scrapKeysOwn)
             {
                 if (_scrapFocus == 0)
                     ConfirmScrap();
@@ -406,7 +479,7 @@ namespace SpaceMercsVibed
             {
                 actions.Status = "In repair: " + RepairWork.DayLabel(active.DaysRemaining) + " remaining";
                 actions.ShowCancel = true;
-                actions.CancelRect = UiPointer.MeasureStable(_fonts[1], "> Cancel Repairs <", "  Cancel Repairs  ", rightX, y + 32);
+                actions.CancelRect = UiChrome.Measure(_fonts[1], "Cancel Repairs", rightX, y + 32);
                 y = actions.CancelRect.Bottom + 16;
             }
             else if (needsWork && _game.Company.DeployedShips.Contains(ship))
@@ -426,15 +499,15 @@ namespace SpaceMercsVibed
             actions.ButtonY = y + 32;
             if (actions.ShowRepair)
             {
-                actions.RepairRect = UiPointer.MeasureStable(_fonts[1], "> REPAIR <", "  REPAIR  ", rightX, actions.ButtonY);
-                actions.RefitRect = UiPointer.MeasureStable(_fonts[1], "> Refit Ship <", "  Refit Ship  ", actions.RepairRect.Right + 28, actions.ButtonY);
+                actions.RepairRect = UiChrome.Measure(_fonts[1], "REPAIR", rightX, actions.ButtonY);
+                actions.RefitRect = UiChrome.Measure(_fonts[1], "Refit Ship", actions.RepairRect.Right + 16, actions.ButtonY);
             }
             else
-                actions.RefitRect = UiPointer.MeasureStable(_fonts[1], "> Refit Ship <", "  Refit Ship  ", rightX, actions.ButtonY);
+                actions.RefitRect = UiChrome.Measure(_fonts[1], "Refit Ship", rightX, actions.ButtonY);
             actions.ShowRefit = true;
-            actions.ScrapRect = UiPointer.MeasureStable(_fonts[1], "> Scrap <", "  Scrap  ", actions.RefitRect.Right + 28, actions.ButtonY);
+            actions.ScrapRect = UiChrome.Measure(_fonts[1], "Scrap", actions.RefitRect.Right + 16, actions.ButtonY);
             actions.ShowScrap = true;
-            actions.StatsY = actions.ButtonY + 40;
+            actions.StatsY = actions.ScrapRect.Bottom + 16;
             return actions;
         }
 
@@ -471,7 +544,7 @@ namespace SpaceMercsVibed
             int shift = DividedLayout.LeftShift(_fonts[0]);
             _buttons.Add(new HitButton
             {
-                Area = UiPointer.Measure(_fonts[1], "Game Menu (M)", 40, 25 + shift),
+                Area = UiChrome.Measure(_fonts[1], "Game Menu", 40, 18 + shift),
                 Kind = HitKind.Menu
             });
 
@@ -524,10 +597,10 @@ namespace SpaceMercsVibed
                 });
             }
 
-            float buttonY = viewport.Height - 70;
+            float buttonY = viewport.Height - 78;
             _buttons.Add(new HitButton
             {
-                Area = UiPointer.MeasureStable(_fonts[1], "> Back <", "  Back  ", 50, buttonY),
+                Area = UiChrome.Measure(_fonts[1], "Back", 50, buttonY),
                 Kind = HitKind.Back
             });
         }
@@ -549,12 +622,12 @@ namespace SpaceMercsVibed
             int y = panel.Bottom - 56;
             _quoteButtons.Add(new HitButton
             {
-                Area = UiPointer.MeasureStable(_fonts[1], "> Accept Work Order <", "  Accept Work Order  ", panel.X + 36, y),
+                Area = UiChrome.Measure(_fonts[1], "Accept Work Order", panel.X + 36, y),
                 Kind = HitKind.QuoteAccept
             });
             _quoteButtons.Add(new HitButton
             {
-                Area = UiPointer.MeasureStable(_fonts[1], "> Cancel <", "  Cancel  ", panel.X + 420, y),
+                Area = UiChrome.Measure(_fonts[1], "Cancel", panel.X + 420, y),
                 Kind = HitKind.QuoteCancel
             });
         }
@@ -583,12 +656,12 @@ namespace SpaceMercsVibed
             int y = panel.Bottom - 56;
             _scrapButtons.Add(new HitButton
             {
-                Area = UiPointer.MeasureStable(_fonts[1], "> Scrap Ship <", "  Scrap Ship  ", panel.X + 36, y),
+                Area = UiChrome.Measure(_fonts[1], "Scrap Ship", panel.X + 36, y),
                 Kind = HitKind.ScrapAccept
             });
             _scrapButtons.Add(new HitButton
             {
-                Area = UiPointer.MeasureStable(_fonts[1], "> Cancel <", "  Cancel  ", panel.X + 360, y),
+                Area = UiChrome.Measure(_fonts[1], "Cancel", panel.X + 360, y),
                 Kind = HitKind.ScrapCancel
             });
         }
@@ -613,7 +686,8 @@ namespace SpaceMercsVibed
             bool menuHot = _hasHover && _hover.Kind == HitKind.Menu;
             int shift = DividedLayout.LeftShift(_fonts[0]);
             DividedLayout.DrawTitle(spriteBatch, _fonts[0], "HANGAR", width);
-            spriteBatch.DrawString(_fonts[1], "Game Menu (M)", new Vector2(40, 25 + shift), menuHot ? Color.Yellow : Color.Gray);
+            Rectangle menuArea = UiChrome.Measure(_fonts[1], "Game Menu", 40, 18 + shift);
+            UiChrome.Draw(spriteBatch, _pixel, _fonts[1], "Game Menu", menuArea, menuHot, false);
 
             int leftX = 50;
             int listStartY = 90 + shift;
@@ -632,7 +706,7 @@ namespace SpaceMercsVibed
                 {
                     bool selected = i == _selectedIndex;
                     bool hovered = _hasHover && _hover.Kind == HitKind.Ship && _hover.Index == i;
-                    bool listFocused = selected && _focusedControl == FocusShips;
+                    bool listFocused = _keysOwn && selected && _focusedControl == FocusShips;
                     Color color = (hovered || listFocused) ? Color.Yellow : selected ? Color.White : Color.LightGray;
                     string prefix = listFocused ? "> " : (selected ? "* " : "  ");
 
@@ -669,10 +743,8 @@ namespace SpaceMercsVibed
                     spriteBatch.DrawString(_fonts[1], actions.Status, new Vector2(rightX, 90), Color.Orange);
                 if (actions.ShowCancel)
                 {
-                    bool focused = _focusedControl == FocusCancel;
-                    bool lit = focused || (_hasHover && _hover.Kind == HitKind.CancelRepair);
-                    spriteBatch.DrawString(_fonts[1], focused ? "> Cancel Repairs <" : "  Cancel Repairs  ",
-                        new Vector2(actions.CancelRect.X, actions.CancelRect.Y), lit ? Color.Yellow : Color.LightGray);
+                    UiChrome.Draw(spriteBatch, _pixel, _fonts[1], "Cancel Repairs", actions.CancelRect,
+                        _hasHover && _hover.Kind == HitKind.CancelRepair, _keysOwn && _focusedControl == FocusCancel);
                 }
                 if (actions.Note != null)
                     spriteBatch.DrawString(_fonts[1], actions.Note, new Vector2(rightX, 90), Color.Gray);
@@ -680,24 +752,18 @@ namespace SpaceMercsVibed
                 DrawStat(spriteBatch, "Name:", ship.DisplayName(), rightX, ref detailY);
                 if (actions.ShowRepair)
                 {
-                    bool focused = _focusedControl == FocusRepair;
-                    bool lit = focused || (_hasHover && _hover.Kind == HitKind.Repair);
-                    spriteBatch.DrawString(_fonts[1], focused ? "> REPAIR <" : "  REPAIR  ",
-                        new Vector2(actions.RepairRect.X, actions.RepairRect.Y), lit ? Color.Yellow : Color.LightGray);
+                    UiChrome.Draw(spriteBatch, _pixel, _fonts[1], "REPAIR", actions.RepairRect,
+                        _hasHover && _hover.Kind == HitKind.Repair, _keysOwn && _focusedControl == FocusRepair);
                 }
                 if (actions.ShowRefit)
                 {
-                    bool focused = _focusedControl == FocusRefit;
-                    bool lit = focused || (_hasHover && _hover.Kind == HitKind.Refit);
-                    spriteBatch.DrawString(_fonts[1], focused ? "> Refit Ship <" : "  Refit Ship  ",
-                        new Vector2(actions.RefitRect.X, actions.RefitRect.Y), lit ? Color.Yellow : Color.LightGray);
+                    UiChrome.Draw(spriteBatch, _pixel, _fonts[1], "Refit Ship", actions.RefitRect,
+                        _hasHover && _hover.Kind == HitKind.Refit, _keysOwn && _focusedControl == FocusRefit);
                 }
                 if (actions.ShowScrap)
                 {
-                    bool focused = _focusedControl == FocusScrap;
-                    bool lit = focused || (_hasHover && _hover.Kind == HitKind.Scrap);
-                    spriteBatch.DrawString(_fonts[1], focused ? "> Scrap <" : "  Scrap  ",
-                        new Vector2(actions.ScrapRect.X, actions.ScrapRect.Y), lit ? Color.Yellow : Color.LightGray);
+                    UiChrome.Draw(spriteBatch, _pixel, _fonts[1], "Scrap", actions.ScrapRect,
+                        _hasHover && _hover.Kind == HitKind.Scrap, _keysOwn && _focusedControl == FocusScrap);
                 }
 
                 detailY = actions.StatsY;
@@ -744,13 +810,9 @@ namespace SpaceMercsVibed
                 spriteBatch.DrawString(_fonts[1], "Select a ship to view details.", new Vector2(rightX, detailY), Color.Gray);
             }
 
-            float buttonY = height - 70;
-
-            bool backFocused = _focusedControl == FocusBack;
-            bool backLit = backFocused || (_hasHover && _hover.Kind == HitKind.Back);
-            Color backColor = backLit ? Color.Yellow : Color.LightGray;
-            string backText = backFocused ? "> Back <" : "  Back  ";
-            spriteBatch.DrawString(_fonts[1], backText, new Vector2(50, buttonY), backColor);
+            Rectangle backArea = UiChrome.Measure(_fonts[1], "Back", 50, height - 78);
+            UiChrome.Draw(spriteBatch, _pixel, _fonts[1], "Back", backArea,
+                _hasHover && _hover.Kind == HitKind.Back, _keysOwn && _focusedControl == FocusBack);
 
             spriteBatch.DrawString(_fonts[1], "U/D Select Ship   |   Tab = Switch controls   |   Enter = Activate   |   Esc = Overview   |   M = Game Menu",
                 new Vector2(50, height - 30), Color.DarkGray, 0f, Vector2.Zero, 0.75f, SpriteEffects.None, 0f);
@@ -826,27 +888,12 @@ namespace SpaceMercsVibed
                 spriteBatch.DrawString(_fonts[1], "The company credit balance will be negative.", new Vector2(x + 280, footerY + 26), Color.Orange);
 
             LayoutQuoteButtons();
-            Point mouse = Mouse.GetState().Position;
-            bool acceptHover = false;
-            bool cancelHover = false;
-            for (int i = 0; i < _quoteButtons.Count; i++)
-            {
-                if (!_quoteButtons[i].Area.Contains(mouse))
-                    continue;
-                if (_quoteButtons[i].Kind == HitKind.QuoteAccept)
-                    acceptHover = true;
-                else if (_quoteButtons[i].Kind == HitKind.QuoteCancel)
-                    cancelHover = true;
-            }
-            bool acceptFocused = _quoteFocus == 0;
-            bool cancelFocused = _quoteFocus == 1;
-            bool acceptLit = acceptFocused || acceptHover;
-            bool cancelLit = cancelFocused || cancelHover;
-            Color acceptColor = !canWork ? Color.DarkGray : (acceptLit ? Color.Yellow : Color.LightGreen);
-            spriteBatch.DrawString(_fonts[1], acceptFocused ? "> Accept Work Order <" : "  Accept Work Order  ",
-                new Vector2(panel.X + 36, panel.Bottom - 56), acceptColor);
-            spriteBatch.DrawString(_fonts[1], cancelFocused ? "> Cancel <" : "  Cancel  ",
-                new Vector2(panel.X + 420, panel.Bottom - 56), cancelLit ? Color.Yellow : Color.LightGray);
+            bool acceptHover = _quoteHover >= 0 && _quoteButtons[_quoteHover].Kind == HitKind.QuoteAccept;
+            bool cancelHover = _quoteHover >= 0 && _quoteButtons[_quoteHover].Kind == HitKind.QuoteCancel;
+            UiChrome.Draw(spriteBatch, _pixel, _fonts[1], "Accept Work Order", _quoteButtons[0].Area,
+                acceptHover, _quoteKeysOwn && _quoteFocus == 0, canWork);
+            UiChrome.Draw(spriteBatch, _pixel, _fonts[1], "Cancel", _quoteButtons[1].Area,
+                cancelHover, _quoteKeysOwn && _quoteFocus == 1);
         }
 
         private void DrawScrap(SpriteBatch spriteBatch, Viewport viewport)
@@ -923,27 +970,12 @@ namespace SpaceMercsVibed
                 spriteBatch.DrawString(_fonts[1], offer.Blocked, new Vector2(x, panel.Bottom - 96), Color.Orange);
 
             LayoutScrapButtons();
-            Point mouse = Mouse.GetState().Position;
-            bool acceptHover = false;
-            bool cancelHover = false;
-            for (int i = 0; i < _scrapButtons.Count; i++)
-            {
-                if (!_scrapButtons[i].Area.Contains(mouse))
-                    continue;
-                if (_scrapButtons[i].Kind == HitKind.ScrapAccept)
-                    acceptHover = true;
-                else if (_scrapButtons[i].Kind == HitKind.ScrapCancel)
-                    cancelHover = true;
-            }
-            bool acceptFocused = _scrapFocus == 0;
-            bool cancelFocused = _scrapFocus == 1;
-            bool acceptLit = acceptFocused || acceptHover;
-            bool cancelLit = cancelFocused || cancelHover;
-            Color acceptColor = blocked ? Color.DarkGray : (acceptLit ? Color.Yellow : Color.Orange);
-            spriteBatch.DrawString(_fonts[1], acceptFocused ? "> Scrap Ship <" : "  Scrap Ship  ",
-                new Vector2(panel.X + 36, panel.Bottom - 56), acceptColor);
-            spriteBatch.DrawString(_fonts[1], cancelFocused ? "> Cancel <" : "  Cancel  ",
-                new Vector2(panel.X + 360, panel.Bottom - 56), cancelLit ? Color.Yellow : Color.LightGray);
+            bool acceptHover = _scrapHover >= 0 && _scrapButtons[_scrapHover].Kind == HitKind.ScrapAccept;
+            bool cancelHover = _scrapHover >= 0 && _scrapButtons[_scrapHover].Kind == HitKind.ScrapCancel;
+            UiChrome.Draw(spriteBatch, _pixel, _fonts[1], "Scrap Ship", _scrapButtons[0].Area,
+                acceptHover, _scrapKeysOwn && _scrapFocus == 0, !blocked);
+            UiChrome.Draw(spriteBatch, _pixel, _fonts[1], "Cancel", _scrapButtons[1].Area,
+                cancelHover, _scrapKeysOwn && _scrapFocus == 1);
         }
 
         // Black plate behind the hangar details that sit above the schematic.

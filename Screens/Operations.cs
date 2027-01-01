@@ -30,6 +30,7 @@ namespace SpaceMercsVibed
         private readonly List<HitButton> _buttons = new();
         private bool _hasHover;
         private HitButton _hover;
+        private bool _keysOwn = true;
         private KeyboardState _prevKeyboard;
         private MouseState _prevMouse;
         private Texture2D _pixel;
@@ -115,27 +116,42 @@ namespace SpaceMercsVibed
             var mouse = Mouse.GetState();
             var company = _game.Company;
 
-            if (company.HasActiveCard && !company.HasActiveEvent && !_showingCompletion)
+            LayoutButtons(company);
+            if (UiInput.Moved(mouse, _prevMouse))
             {
-                var card = company.ActiveMission.CardDeck[company.ActiveMissionCard];
-                int choiceCount = card.Choices?.Count ?? 0;
-                if (choiceCount > 0)
+                int hit = UiPointer.HitTest(_buttons, button => button.Area, mouse.Position);
+                _hasHover = hit >= 0;
+                if (_hasHover)
                 {
-                    if (IsPressed(kb, Keys.Up) || IsPressed(kb, Keys.W))
-                        _selectedChoice = Math.Max(0, _selectedChoice - 1);
-
-                    if (IsPressed(kb, Keys.Down) || IsPressed(kb, Keys.S))
-                        _selectedChoice = Math.Min(choiceCount - 1, _selectedChoice + 1);
+                    _hover = _buttons[hit];
+                    _keysOwn = false;
                 }
             }
 
-            LayoutButtons(company);
-            int hit = UiPointer.HitTest(_buttons, button => button.Area, mouse.Position);
-            _hasHover = hit >= 0;
-            if (_hasHover)
-                _hover = _buttons[hit];
+            bool allow = UiInput.AllowArrows(mouse, _prevMouse, _hasHover);
+            bool up = IsPressed(kb, Keys.Up) || IsPressed(kb, Keys.W);
+            bool down = IsPressed(kb, Keys.Down) || IsPressed(kb, Keys.S);
+            bool choices = false;
+            int choiceCount = 0;
+            bool continueMode = false;
+            if (company.HasActiveCard && !company.HasActiveEvent && !_showingCompletion)
+            {
+                var card = company.ActiveMission.CardDeck[company.ActiveMissionCard];
+                choiceCount = card.Choices?.Count ?? 0;
+                choices = card.ResolvedIndex < 0 && choiceCount > 0;
+                continueMode = card.ResolvedIndex >= 0;
+            }
+            if (allow && choices && (up || down))
+            {
+                if (up)
+                    _selectedChoice = Math.Max(0, _selectedChoice - 1);
+                if (down)
+                    _selectedChoice = Math.Min(choiceCount - 1, _selectedChoice + 1);
+                ClaimKeys();
+            }
 
             bool clicked = UiPointer.LeftPressed(mouse, _prevMouse) && _hasHover;
+            bool confirm = _keysOwn && (IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space));
             if (IsPressed(kb, Keys.Escape) || IsPressed(kb, Keys.Back))
             {
                 _game.ChangeScreen(new OverviewScreen(_game, _fonts));
@@ -150,8 +166,7 @@ namespace SpaceMercsVibed
 
             if (_showingCompletion)
             {
-                if (IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space) ||
-                    (clicked && _hover.Kind == HitKind.Collect))
+                if (confirm || (clicked && _hover.Kind == HitKind.Collect))
                 {
                     CompleteMission();
                     _game.ChangeScreen(new OverviewScreen(_game, _fonts));
@@ -170,7 +185,7 @@ namespace SpaceMercsVibed
                     if (ContinueAfterResolution(company))
                         return;
                 }
-                else if (IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space))
+                else if (confirm && (choices || continueMode))
                 {
                     if (ConfirmChoice(company))
                         return;
@@ -211,7 +226,7 @@ namespace SpaceMercsVibed
             _buttons.Clear();
             _buttons.Add(new HitButton
             {
-                Area = UiPointer.Measure(_fonts[1], "Game Menu (M)", 40, 25),
+                Area = UiChrome.Measure(_fonts[1], "Game Menu", 40, 25),
                 Kind = HitKind.Menu
             });
             LayoutSquadron(company);
@@ -223,7 +238,7 @@ namespace SpaceMercsVibed
             {
                 _buttons.Add(new HitButton
                 {
-                    Area = UiPointer.Measure(_fonts[1], CollectLabel(), 60, CollectButtonY()),
+                    Area = UiChrome.Measure(_fonts[1], CollectLabel(), 60, CollectButtonY()),
                     Kind = HitKind.Collect
                 });
                 return;
@@ -237,7 +252,7 @@ namespace SpaceMercsVibed
             {
                 _buttons.Add(new HitButton
                 {
-                    Area = UiPointer.Measure(_fonts[1], "> Continue", ContinueX, ContinueY),
+                    Area = UiChrome.Measure(_fonts[1], "Continue", ContinueX, ContinueY),
                     Kind = HitKind.Continue
                 });
                 return;
@@ -262,8 +277,8 @@ namespace SpaceMercsVibed
         {
             Mission mission = _game.Company.ActiveMission;
             if (mission != null && mission.Failed)
-                return "> Acknowledge & Return <";
-            return "> Collect Pay & Return <";
+                return "Acknowledge & Return";
+            return "Collect Pay & Return";
         }
 
         private int CollectButtonY()
@@ -419,6 +434,12 @@ namespace SpaceMercsVibed
         private bool IsPressed(KeyboardState current, Keys key)
             => current.IsKeyDown(key) && _prevKeyboard.IsKeyUp(key);
 
+        private void ClaimKeys()
+        {
+            _keysOwn = true;
+            _hasHover = false;
+        }
+
         public void Draw(SpriteBatch spriteBatch)
         {
             var viewport = _game.GraphicsDevice.Viewport;
@@ -429,7 +450,8 @@ namespace SpaceMercsVibed
 
             // Top bar
             bool menuHot = _hasHover && _hover.Kind == HitKind.Menu;
-            spriteBatch.DrawString(_fonts[1], "Game Menu (M)", new Vector2(40, 25), menuHot ? Color.Yellow : Color.Gray);
+            Rectangle menuArea = UiChrome.Measure(_fonts[1], "Game Menu", 40, 25);
+            UiChrome.Draw(spriteBatch, _pixel, _fonts[1], "Game Menu", menuArea, menuHot, false);
             spriteBatch.DrawString(_fonts[0], "OPERATIONS", new Vector2(width / 2 - 70, 25), Color.White);
 
             if (company.ActiveMission == null)
@@ -496,9 +518,9 @@ namespace SpaceMercsVibed
                 else {
                     y += 120;
                 }
-                Color confirmColor = Color.Yellow;
-                string confirmLabel = "> Continue";
-                sb.DrawString(_fonts[1], confirmLabel, new Vector2(ContinueX, ContinueY), confirmColor);
+                Rectangle continueArea = UiChrome.Measure(_fonts[1], "Continue", ContinueX, ContinueY);
+                UiChrome.Draw(sb, _pixel, _fonts[1], "Continue", continueArea,
+                    _hasHover && _hover.Kind == HitKind.Continue, _keysOwn);
                 y += 36;
             }
             else
@@ -527,18 +549,19 @@ namespace SpaceMercsVibed
                 {
                     var choice = card.Choices[i];
                     bool enabled = choice.IsEnabled(_game.Company) && buttonsEnabled;
-                    bool selected = (i == _selectedChoice);
+                    bool selected = i == _selectedChoice;
                     bool hovered = _hasHover && _hover.Kind == HitKind.Choice && _hover.Index == i;
+                    bool keyed = _keysOwn && selected && enabled;
 
                     Color color;
                     if (!enabled)
                         color = Color.DarkGray;
-                    else if (selected || hovered)
+                    else if (keyed || hovered)
                         color = Color.Yellow;
                     else
                         color = Color.LightGray;
 
-                    string prefix = (selected && enabled) ? "> " : "  ";
+                    string prefix = keyed ? "> " : "  ";
                     string label = prefix + (choice.Text ?? "Option");
 
                     sb.DrawString(_fonts[1], label, new Vector2(ChoiceX, ChoiceTop + i * ChoiceStep), color);
@@ -581,7 +604,9 @@ namespace SpaceMercsVibed
             sb.DrawString(_fonts[1], "Deployed ships and pilots have returned to base.", new Vector2(left, y), Color.LightGray);
             y += 60;
 
-            sb.DrawString(_fonts[1], CollectLabel(), new Vector2(left, CollectButtonY()), Color.Yellow);
+            Rectangle collectArea = UiChrome.Measure(_fonts[1], CollectLabel(), 60, CollectButtonY());
+            UiChrome.Draw(sb, _pixel, _fonts[1], CollectLabel(), collectArea,
+                _hasHover && _hover.Kind == HitKind.Collect, _keysOwn);
         }
 
         private void DrawOperations(SpriteBatch spriteBatch, int width, int height)
@@ -648,6 +673,7 @@ namespace SpaceMercsVibed
                     if (results.Width > 0 && results.Height > 0)
                         textBounds = Rectangle.Union(textBounds, results);
                 }
+                textBounds = Rectangle.Union(textBounds, UiChrome.Measure(_fonts[1], "Continue", ContinueX, ContinueY));
             }
             else
             {

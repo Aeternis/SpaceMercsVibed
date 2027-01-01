@@ -21,9 +21,15 @@ namespace SpaceMercsVibed
         List<SaveEntry> _files = new();
         int _selected = -1;
         int _scroll;
-        int _buttonFocus;
+        int _keyTarget;
+        bool _keysOwn = true;
+        int _hoverRow = -1;
+        bool _loadHot;
+        bool _cancelHot;
         bool _confirm;
         int _confirmFocus;
+        bool _confirmKeys = true;
+        int _confirmHover = -1;
         bool _dragging;
         int _dragGrab;
         string _error = "";
@@ -60,7 +66,7 @@ namespace SpaceMercsVibed
             _files = SaveLibrary.List();
             _selected = _files.Count > 0 ? 0 : -1;
             _scroll = 0;
-            _buttonFocus = 0;
+            _keyTarget = 0;
             _confirm = false;
             _dragging = false;
             _error = "";
@@ -88,21 +94,45 @@ namespace SpaceMercsVibed
                 return;
             }
 
+            if (UiInput.Moved(mouse, _previousMouse))
+            {
+                _hoverRow = RowAt(mouse.Position);
+                _loadHot = CanLoad() && _load.Contains(mouse.Position);
+                _cancelHot = _cancel.Contains(mouse.Position);
+                if (_hoverRow >= 0 || _loadHot || _cancelHot)
+                    _keysOwn = false;
+            }
+
             if (IsPressed(kb, Keys.Escape))
             {
                 Close();
                 return;
             }
 
-            if (IsPressed(kb, Keys.Up) || IsPressed(kb, Keys.W))
-                MoveSelection(-1);
-            else if (IsPressed(kb, Keys.Down) || IsPressed(kb, Keys.S))
-                MoveSelection(1);
-            else if (IsPressed(kb, Keys.Left) || IsPressed(kb, Keys.A) || IsPressed(kb, Keys.Right) || IsPressed(kb, Keys.D) || IsPressed(kb, Keys.Tab))
-                _buttonFocus = _buttonFocus == 0 ? 1 : 0;
-            else if (IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space))
+            bool allow = UiInput.AllowArrows(mouse, _previousMouse, _hoverRow >= 0 || _loadHot || _cancelHot);
+            bool steered = false;
+            if (allow && (IsPressed(kb, Keys.Up) || IsPressed(kb, Keys.W)))
             {
-                if (_buttonFocus == 1)
+                MoveSelection(-1);
+                _keyTarget = 0;
+                steered = true;
+            }
+            else if (allow && (IsPressed(kb, Keys.Down) || IsPressed(kb, Keys.S)))
+            {
+                MoveSelection(1);
+                _keyTarget = 0;
+                steered = true;
+            }
+            else if (IsPressed(kb, Keys.Tab) || (allow && (IsPressed(kb, Keys.Left) || IsPressed(kb, Keys.A) || IsPressed(kb, Keys.Right) || IsPressed(kb, Keys.D))))
+            {
+                _keyTarget = _keyTarget == 1 ? 2 : 1;
+                steered = true;
+            }
+            if (steered)
+                ClaimKeys();
+            else if (_keysOwn && (IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space)))
+            {
+                if (_keyTarget == 2)
                     Close();
                 else
                     AskLoad();
@@ -149,19 +179,12 @@ namespace SpaceMercsVibed
 
             if (clicked && !_dragging)
             {
-                int row = RowAt(mouse.Position);
-                if (row >= 0)
-                    _selected = _scroll + row;
-                else if (_load.Contains(mouse.Position))
-                {
-                    _buttonFocus = 0;
+                if (_hoverRow >= 0)
+                    _selected = _scroll + _hoverRow;
+                else if (_loadHot)
                     AskLoad();
-                }
-                else if (_cancel.Contains(mouse.Position))
-                {
-                    _buttonFocus = 1;
+                else if (_cancelHot)
                     Close();
-                }
             }
 
             _previousKeyboard = kb;
@@ -170,14 +193,31 @@ namespace SpaceMercsVibed
 
         void UpdateConfirm(KeyboardState kb, MouseState mouse)
         {
+            if (UiInput.Moved(mouse, _previousMouse))
+            {
+                if (_continue.Contains(mouse.Position))
+                    _confirmHover = 0;
+                else if (_confirmCancel.Contains(mouse.Position))
+                    _confirmHover = 1;
+                else
+                    _confirmHover = -1;
+                if (_confirmHover >= 0)
+                    _confirmKeys = false;
+            }
+
             if (IsPressed(kb, Keys.Escape))
             {
                 _confirm = false;
                 return;
             }
-            if (IsPressed(kb, Keys.Left) || IsPressed(kb, Keys.A) || IsPressed(kb, Keys.Right) || IsPressed(kb, Keys.D) || IsPressed(kb, Keys.Tab))
+            bool allow = UiInput.AllowArrows(mouse, _previousMouse, _confirmHover >= 0);
+            if (IsPressed(kb, Keys.Tab) || (allow && (IsPressed(kb, Keys.Left) || IsPressed(kb, Keys.A) || IsPressed(kb, Keys.Right) || IsPressed(kb, Keys.D) || IsPressed(kb, Keys.Up) || IsPressed(kb, Keys.W) || IsPressed(kb, Keys.Down) || IsPressed(kb, Keys.S))))
+            {
                 _confirmFocus = _confirmFocus == 0 ? 1 : 0;
-            else if (IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space))
+                _confirmKeys = true;
+                _confirmHover = -1;
+            }
+            else if (_confirmKeys && (IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space)))
             {
                 if (_confirmFocus == 0)
                     LoadSelected();
@@ -189,16 +229,10 @@ namespace SpaceMercsVibed
             bool clicked = mouse.LeftButton == ButtonState.Pressed && _previousMouse.LeftButton == ButtonState.Released;
             if (!clicked)
                 return;
-            if (_continue.Contains(mouse.Position))
-            {
-                _confirmFocus = 0;
+            if (_confirmHover == 0)
                 LoadSelected();
-            }
-            else if (_confirmCancel.Contains(mouse.Position))
-            {
-                _confirmFocus = 1;
+            else if (_confirmHover == 1)
                 _confirm = false;
-            }
         }
 
         void MoveSelection(int delta)
@@ -226,6 +260,8 @@ namespace SpaceMercsVibed
             {
                 _confirm = true;
                 _confirmFocus = 0;
+                _confirmKeys = true;
+                _confirmHover = -1;
                 _dragging = false;
                 return;
             }
@@ -341,16 +377,16 @@ namespace SpaceMercsVibed
                 y = 20;
             _panel = new Rectangle(x, y, panelW, panelH);
             _list = new Rectangle(x + pad, y + 72, listW, listH);
-            int buttonY = _panel.Bottom - 56;
-            _load = new Rectangle(x + pad, buttonY, 160, 32);
-            _cancel = new Rectangle(x + pad + 188, buttonY, 160, 32);
+            int buttonY = _panel.Bottom - 64;
+            _load = UiChrome.Measure(_fonts[1], "Load", x + pad, buttonY);
+            _cancel = UiChrome.Measure(_fonts[1], "Cancel", x + pad + 188, buttonY);
 
             int confirmW = 560;
             int confirmH = 180;
             int cx = (view.Width - confirmW) / 2;
             int cy = (view.Height - confirmH) / 2;
-            _continue = new Rectangle(cx + 36, cy + confirmH - 56, 180, 32);
-            _confirmCancel = new Rectangle(cx + 240, cy + confirmH - 56, 160, 32);
+            _continue = UiChrome.Measure(_fonts[1], "Continue", cx + 36, cy + confirmH - 64);
+            _confirmCancel = UiChrome.Measure(_fonts[1], "Cancel", cx + 240, cy + confirmH - 64);
         }
 
         Rectangle RowRect(int visibleIndex)
@@ -421,6 +457,14 @@ namespace SpaceMercsVibed
             return current.IsKeyDown(key) && _previousKeyboard.IsKeyUp(key);
         }
 
+        void ClaimKeys()
+        {
+            _keysOwn = true;
+            _hoverRow = -1;
+            _loadHot = false;
+            _cancelHot = false;
+        }
+
         public void Draw(SpriteBatch spriteBatch)
         {
             if (_fromMainMenu)
@@ -430,8 +474,7 @@ namespace SpaceMercsVibed
             DrawRect(spriteBatch, _panel, new Color(96, 108, 124));
             spriteBatch.DrawString(_fonts[0], "LOAD GAME", new Vector2(_panel.X + 28, _panel.Y + 18), Color.White);
 
-            Point mouse = Mouse.GetState().Position;
-            int hoverRow = _confirm ? -1 : RowAt(mouse);
+            int hoverRow = _confirm ? -1 : _hoverRow;
             if (_files.Count == 0)
             {
                 spriteBatch.DrawString(_fonts[1], "No saved games.", new Vector2(_list.X, _list.Y), Color.DarkGray);
@@ -444,9 +487,10 @@ namespace SpaceMercsVibed
                     int index = _scroll + i;
                     SaveEntry entry = _files[index];
                     bool selected = index == _selected;
-                    bool lit = selected || hoverRow == i;
-                    string text = (selected ? "> " : "  ") + entry.Name;
-                    spriteBatch.DrawString(_fonts[1], text, new Vector2(_list.X, _list.Y + i * _rowHeight), lit ? Color.Yellow : Color.Gray);
+                    bool keyed = _keysOwn && _keyTarget == 0 && selected;
+                    bool lit = keyed || hoverRow == i;
+                    string text = (keyed ? "> " : selected ? "* " : "  ") + entry.Name;
+                    spriteBatch.DrawString(_fonts[1], text, new Vector2(_list.X, _list.Y + i * _rowHeight), lit ? Color.Yellow : selected ? Color.White : Color.Gray);
                 }
                 if (_files.Count > VisibleRows)
                     DrawScrollbar(spriteBatch);
@@ -454,12 +498,8 @@ namespace SpaceMercsVibed
 
             DrawDetails(spriteBatch);
             bool loadEnabled = CanLoad();
-            bool loadChosen = loadEnabled && _buttonFocus == 0;
-            bool cancelChosen = _buttonFocus == 1;
-            bool loadLit = loadChosen || (loadEnabled && !_confirm && _load.Contains(mouse));
-            bool cancelLit = cancelChosen || (!_confirm && _cancel.Contains(mouse));
-            spriteBatch.DrawString(_fonts[1], loadChosen ? "> Load <" : "  Load", new Vector2(_load.X, _load.Y), loadEnabled ? (loadLit ? Color.Yellow : Color.LightGray) : Color.DarkGray);
-            spriteBatch.DrawString(_fonts[1], cancelChosen ? "> Cancel <" : "  Cancel", new Vector2(_cancel.X, _cancel.Y), cancelLit ? Color.Yellow : Color.LightGray);
+            UiChrome.Draw(spriteBatch, _pixel, _fonts[1], "Load", _load, _loadHot, _keysOwn && _keyTarget == 1, loadEnabled);
+            UiChrome.Draw(spriteBatch, _pixel, _fonts[1], "Cancel", _cancel, _cancelHot, _keysOwn && _keyTarget == 2);
             if (!string.IsNullOrEmpty(_error))
                 spriteBatch.DrawString(_fonts[1], _error, new Vector2(_panel.X + 28, _load.Y - 28), Color.Orange);
 
@@ -502,13 +542,8 @@ namespace SpaceMercsVibed
             Fill(spriteBatch, panel, new Color(8, 10, 16));
             DrawRect(spriteBatch, panel, new Color(96, 108, 124));
             spriteBatch.DrawString(_fonts[1], "Everything in the current session will be lost.", new Vector2(panel.X + 28, panel.Y + 36), Color.White);
-            Point mouse = Mouse.GetState().Position;
-            bool goChosen = _confirmFocus == 0;
-            bool stopChosen = _confirmFocus == 1;
-            bool goLit = goChosen || _continue.Contains(mouse);
-            bool stopLit = stopChosen || _confirmCancel.Contains(mouse);
-            spriteBatch.DrawString(_fonts[1], goChosen ? "> Continue <" : "  Continue", new Vector2(_continue.X, _continue.Y), goLit ? Color.Yellow : Color.LightGray);
-            spriteBatch.DrawString(_fonts[1], stopChosen ? "> Cancel <" : "  Cancel", new Vector2(_confirmCancel.X, _confirmCancel.Y), stopLit ? Color.Yellow : Color.LightGray);
+            UiChrome.Draw(spriteBatch, _pixel, _fonts[1], "Continue", _continue, _confirmHover == 0, _confirmKeys && _confirmFocus == 0);
+            UiChrome.Draw(spriteBatch, _pixel, _fonts[1], "Cancel", _confirmCancel, _confirmHover == 1, _confirmKeys && _confirmFocus == 1);
         }
 
         void DrawScrollbar(SpriteBatch spriteBatch)

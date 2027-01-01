@@ -14,6 +14,7 @@ namespace SpaceMercsVibed
         private IScreen _returnScreen;
         private Rectangle _backArea;
         private bool _backHot;
+        private bool _keysOwn = true;
 
         public PlaceholderScreen(SpaceMercsGame game, SpriteFont[] font, string roomName, IScreen returnScreen)
         {
@@ -35,11 +36,23 @@ namespace SpaceMercsVibed
         {
             var kb = Keyboard.GetState();
             var mouse = Mouse.GetState();
-            _backArea = UiPointer.Measure(_fonts[1], "Press Escape or Enter to return.", 80, 200);
-            _backHot = _backArea.Contains(mouse.Position);
+            _backArea = UiChrome.Measure(_fonts[1], "Back", 80, 200);
+            if (UiInput.Moved(mouse, _prevMouse))
+            {
+                _backHot = _backArea.Contains(mouse.Position);
+                if (_backHot)
+                    _keysOwn = false;
+            }
+            if (UiInput.AllowArrows(mouse, _prevMouse, _backHot)
+                && (IsPressed(kb, Keys.Up) || IsPressed(kb, Keys.Down) || IsPressed(kb, Keys.Left) || IsPressed(kb, Keys.Right)))
+            {
+                _keysOwn = true;
+                _backHot = false;
+            }
 
-            if (IsPressed(kb, Keys.Escape) || IsPressed(kb, Keys.Back) || IsPressed(kb, Keys.Enter) ||
-                (UiPointer.LeftPressed(mouse, _prevMouse) && _backHot))
+            if (IsPressed(kb, Keys.Escape) || IsPressed(kb, Keys.Back)
+                || (IsPressed(kb, Keys.Enter) && _keysOwn)
+                || (UiPointer.LeftPressed(mouse, _prevMouse) && _backHot))
             {
                 _game.ChangeScreen(_returnScreen);
             }
@@ -53,11 +66,10 @@ namespace SpaceMercsVibed
 
         public void Draw(SpriteBatch spriteBatch)
         {
-            _backArea = UiPointer.Measure(_fonts[1], "Press Escape or Enter to return.", 80, 200);
+            _backArea = UiChrome.Measure(_fonts[1], "Back", 80, 200);
             spriteBatch.DrawString(_fonts[0], _roomName.ToUpper(), new Vector2(80, 80), Color.White);
             spriteBatch.DrawString(_fonts[1], "This location is under construction.", new Vector2(80, 140), Color.LightGray);
-            spriteBatch.DrawString(_fonts[1], "Press Escape or Enter to return.", new Vector2(80, 200),
-                _backHot ? Color.Yellow : Color.Gray);
+            UiChrome.Draw(spriteBatch, _game.Pixel, _fonts[1], "Back", _backArea, _backHot, _keysOwn);
         }
     }
 }

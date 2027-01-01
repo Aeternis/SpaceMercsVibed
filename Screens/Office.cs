@@ -35,6 +35,7 @@ namespace SpaceMercsVibed
 
         private readonly List<HitButton> _buttons = new();
         private bool _hasHover;
+        private bool _keysOwn = true;
         private HitButton _hover;
         private KeyboardState _prevKeyboard;
         private MouseState _prevMouse;
@@ -99,37 +100,65 @@ namespace SpaceMercsVibed
                 return;
             }
 
-            if (IsPressed(kb, Keys.Tab))
-                _focusArea = 1 - _focusArea;
-
-            if (_focusArea == 0)
-            {
-                if (IsPressed(kb, Keys.Up) || IsPressed(kb, Keys.W))
-                    _selectedTab = Math.Max(0, _selectedTab - 1);
-
-                if (IsPressed(kb, Keys.Down) || IsPressed(kb, Keys.S))
-                    _selectedTab = Math.Min(_tabs.Length - 1, _selectedTab + 1);
-            }
-            else if (_selectedTab == 0)
-            {
-                if (IsPressed(kb, Keys.Up) || IsPressed(kb, Keys.W) ||
-                    IsPressed(kb, Keys.Down) || IsPressed(kb, Keys.S))
-                    _financialFocus = 1;
-            }
-            else if (_selectedTab == 3)
-            {
-                if (IsPressed(kb, Keys.Up) || IsPressed(kb, Keys.W))
-                    _customFocus = Math.Max(0, _customFocus - 1);
-
-                if (IsPressed(kb, Keys.Down) || IsPressed(kb, Keys.S))
-                    _customFocus = Math.Min(3, _customFocus + 1);
-            }
-
             LayoutButtons();
-            int hit = UiPointer.HitTest(_buttons, button => button.Area, mouse.Position);
-            _hasHover = hit >= 0;
-            if (_hasHover)
-                _hover = _buttons[hit];
+            if (UiInput.Moved(mouse, _prevMouse))
+            {
+                int hit = UiPointer.HitTest(_buttons, button => button.Area, mouse.Position);
+                _hasHover = hit >= 0;
+                if (_hasHover)
+                {
+                    _hover = _buttons[hit];
+                    _keysOwn = false;
+                }
+            }
+
+            if (IsPressed(kb, Keys.Tab))
+            {
+                _focusArea = 1 - _focusArea;
+                ClaimKeys();
+            }
+
+            if (UiInput.AllowArrows(mouse, _prevMouse, _hasHover))
+            {
+                bool steered = false;
+                if (_focusArea == 0)
+                {
+                    if (IsPressed(kb, Keys.Up) || IsPressed(kb, Keys.W))
+                    {
+                        _selectedTab = Math.Max(0, _selectedTab - 1);
+                        steered = true;
+                    }
+                    if (IsPressed(kb, Keys.Down) || IsPressed(kb, Keys.S))
+                    {
+                        _selectedTab = Math.Min(_tabs.Length - 1, _selectedTab + 1);
+                        steered = true;
+                    }
+                }
+                else if (_selectedTab == 0)
+                {
+                    if (IsPressed(kb, Keys.Up) || IsPressed(kb, Keys.W) ||
+                        IsPressed(kb, Keys.Down) || IsPressed(kb, Keys.S))
+                    {
+                        _financialFocus = 1;
+                        steered = true;
+                    }
+                }
+                else if (_selectedTab == 3)
+                {
+                    if (IsPressed(kb, Keys.Up) || IsPressed(kb, Keys.W))
+                    {
+                        _customFocus = Math.Max(0, _customFocus - 1);
+                        steered = true;
+                    }
+                    if (IsPressed(kb, Keys.Down) || IsPressed(kb, Keys.S))
+                    {
+                        _customFocus = Math.Min(3, _customFocus + 1);
+                        steered = true;
+                    }
+                }
+                if (steered)
+                    ClaimKeys();
+            }
 
             bool clicked = UiPointer.LeftPressed(mouse, _prevMouse) && _hasHover;
             if (clicked && _hover.Kind == HitKind.Menu && !_game.Company.BillsDue)
@@ -140,14 +169,14 @@ namespace SpaceMercsVibed
 
             if (clicked)
                 ActivatePointer(_hover);
-            else if (_focusArea == 1 && _selectedTab == 0 &&
+            else if (_keysOwn && _focusArea == 1 && _selectedTab == 0 &&
                      (IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space)) &&
                      _financialFocus == 1)
             {
                 if (PayBills())
                     return;
             }
-            else if (_focusArea == 1 && _selectedTab == 3)
+            else if (_keysOwn && _focusArea == 1 && _selectedTab == 3)
             {
                 if (_customFocus == 0)
                     HandleTextInput(kb, ref _editCommanderName);
@@ -243,7 +272,7 @@ namespace SpaceMercsVibed
             {
                 _buttons.Add(new HitButton
                 {
-                    Area = UiPointer.Measure(_fonts[1], "Game Menu (M)", 40, 25 + shift),
+                    Area = UiChrome.Measure(_fonts[1], "Game Menu", 40, 18 + shift),
                     Kind = HitKind.Menu
                 });
             }
@@ -261,24 +290,10 @@ namespace SpaceMercsVibed
 
             if (_selectedTab == 0)
             {
-                float w = 0;
-                float h = 0;
-                string[] labels =
-                {
-                    "> Authorize Payment <",
-                    "  Authorize Payment  ",
-                    "> Bankrupt (end run) <",
-                    "  Bankrupt (end run)  "
-                };
-                foreach (string label in labels)
-                {
-                    Vector2 size = _fonts[1].MeasureString(label);
-                    w = Math.Max(w, size.X);
-                    h = Math.Max(h, size.Y);
-                }
+                string payLabel = _game.Company.BankruptcyProjected ? "Bankrupt (end run)" : "Authorize Payment";
                 _buttons.Add(new HitButton
                 {
-                    Area = UiPointer.MakeRect(contentX, FinancialButtonY(ContentY), w, h),
+                    Area = UiChrome.Measure(_fonts[1], payLabel, contentX, FinancialButtonY(ContentY)),
                     Kind = HitKind.Pay
                 });
             }
@@ -298,12 +313,12 @@ namespace SpaceMercsVibed
                 });
                 _buttons.Add(new HitButton
                 {
-                    Area = UiPointer.MeasureStable(_fonts[1], "> Save <", "  Save  ", contentX, ContentY + 120),
+                    Area = UiChrome.Measure(_fonts[1], "Save", contentX, ContentY + 120),
                     Kind = HitKind.Save
                 });
                 _buttons.Add(new HitButton
                 {
-                    Area = UiPointer.MeasureStable(_fonts[1], "> Revert <", "  Revert  ", contentX + 160, ContentY + 120),
+                    Area = UiChrome.Measure(_fonts[1], "Revert", contentX + 200, ContentY + 120),
                     Kind = HitKind.Revert
                 });
             }
@@ -405,7 +420,8 @@ namespace SpaceMercsVibed
             if (!_game.Company.BillsDue)
             {
                 bool menuHot = _hasHover && _hover.Kind == HitKind.Menu;
-                spriteBatch.DrawString(_fonts[1], "Game Menu (M)", new Vector2(40, 25 + shift), menuHot ? Color.Yellow : Color.Gray);
+                Rectangle menuArea = UiChrome.Measure(_fonts[1], "Game Menu", 40, 18 + shift);
+                UiChrome.Draw(spriteBatch, _pixel, _fonts[1], "Game Menu", menuArea, menuHot, false);
             }
 
             if (_game.Company.BillsDue)
@@ -422,7 +438,7 @@ namespace SpaceMercsVibed
             for (int i = 0; i < _tabs.Length; i++)
             {
                 bool selected = (i == _selectedTab);
-                bool focused = (_focusArea == 0 && selected);
+                bool focused = _keysOwn && _focusArea == 0 && selected;
                 bool hovered = _hasHover && _hover.Kind == HitKind.Tab && _hover.Index == i;
 
                 Color color = (hovered || focused) ? Color.Yellow :
@@ -502,24 +518,12 @@ namespace SpaceMercsVibed
 
                     // Pay the Bills button
                     bool buttonFocused = _focusArea == 1 && _financialFocus == 1;
-                    bool buttonLit = buttonFocused || (_hasHover && _hover.Kind == HitKind.Pay);
                     bool buttonEnabled = billsDue;
                     bool bankruptcyProjected = _game.Company.BankruptcyProjected;
-                    string buttonText = PayButtonText(buttonEnabled, buttonLit, buttonFocused, bankruptcyProjected);
-
-                    Color buttonColor;
-                    if (!buttonEnabled)
-                        buttonColor = Color.DarkGray;
-                    else if (bankruptcyProjected && buttonLit)
-                        buttonColor = Color.DarkRed;
-                    else if (buttonLit)
-                        buttonColor = Color.Yellow;
-                    else
-                        buttonColor = Color.LightGreen;
-
-
-                    
-                    spriteBatch.DrawString(_fonts[1], buttonText, new Vector2(rightX, y), buttonColor);
+                    string payLabel = bankruptcyProjected ? "Bankrupt (end run)" : "Authorize Payment";
+                    Rectangle payArea = UiChrome.Measure(_fonts[1], payLabel, rightX, y);
+                    UiChrome.Draw(spriteBatch, _pixel, _fonts[1], payLabel, payArea,
+                        _hasHover && _hover.Kind == HitKind.Pay, _keysOwn && buttonFocused, buttonEnabled);
 
                     if (!buttonEnabled)
                     {
@@ -580,30 +584,26 @@ namespace SpaceMercsVibed
             DrawPlate(sb, CustomizationBounds(x, y), viewport.Width, viewport.Height);
 
             // Commander Name
-            bool cmdFocused = (_focusArea == 1 && _customFocus == 0);
+            bool cmdFocused = _keysOwn && _focusArea == 1 && _customFocus == 0;
             bool cmdLit = cmdFocused || (_hasHover && _hover.Kind == HitKind.Commander);
             sb.DrawString(_fonts[1], "Commander Name:", new Vector2(x, y), Color.Gray);
             DrawTextBox(sb, _editCommanderName, x + 220, y, cmdLit, cmdFocused);
             y += 50;
 
             // Mothership Name
-            bool shipFocused = (_focusArea == 1 && _customFocus == 1);
+            bool shipFocused = _keysOwn && _focusArea == 1 && _customFocus == 1;
             bool shipLit = shipFocused || (_hasHover && _hover.Kind == HitKind.Mothership);
             sb.DrawString(_fonts[1], "Mothership Name:", new Vector2(x, y), Color.Gray);
             DrawTextBox(sb, _editMothershipName, x + 220, y, shipLit, shipFocused);
             y += 70;
 
             // Save / Revert buttons
-            bool saveFocused = (_focusArea == 1 && _customFocus == 2);
-            bool revertFocused = (_focusArea == 1 && _customFocus == 3);
-            bool saveLit = saveFocused || (_hasHover && _hover.Kind == HitKind.Save);
-            bool revertLit = revertFocused || (_hasHover && _hover.Kind == HitKind.Revert);
-
-            string saveText = saveFocused ? "> Save <" : "  Save  ";
-            string revertText = revertFocused ? "> Revert <" : "  Revert  ";
-
-            sb.DrawString(_fonts[1], saveText, new Vector2(x, y), saveLit ? Color.Yellow : Color.LightGreen);
-            sb.DrawString(_fonts[1], revertText, new Vector2(x + 160, y), revertLit ? Color.Yellow : Color.LightGray);
+            bool saveFocused = _keysOwn && _focusArea == 1 && _customFocus == 2;
+            bool revertFocused = _keysOwn && _focusArea == 1 && _customFocus == 3;
+            Rectangle saveArea = UiChrome.Measure(_fonts[1], "Save", x, y);
+            Rectangle revertArea = UiChrome.Measure(_fonts[1], "Revert", x + 200, y);
+            UiChrome.Draw(sb, _pixel, _fonts[1], "Save", saveArea, _hasHover && _hover.Kind == HitKind.Save, saveFocused);
+            UiChrome.Draw(sb, _pixel, _fonts[1], "Revert", revertArea, _hasHover && _hover.Kind == HitKind.Revert, revertFocused);
         }
 
         private void DrawTextBox(SpriteBatch sb, string text, float x, float y, bool lit, bool focused)
@@ -639,11 +639,9 @@ namespace SpaceMercsVibed
             bounds = Rectangle.Union(bounds, MeasureText(_fonts[0], status, rightX, y));
 
             int buttonY = FinancialButtonY(contentY);
-            bool buttonFocused = _focusArea == 1 && _financialFocus == 1;
-            bool buttonLit = buttonFocused || (_hasHover && _hover.Kind == HitKind.Pay);
             bool bankruptcyProjected = _game.Company.BankruptcyProjected;
-            string buttonText = PayButtonText(billsDue, buttonLit, buttonFocused, bankruptcyProjected);
-            bounds = Rectangle.Union(bounds, MeasureText(_fonts[1], buttonText, rightX, buttonY));
+            string payLabel = bankruptcyProjected ? "Bankrupt (end run)" : "Authorize Payment";
+            bounds = Rectangle.Union(bounds, UiChrome.Measure(_fonts[1], payLabel, rightX, buttonY));
             if (!billsDue)
                 bounds = Rectangle.Union(bounds, MeasureScaled(_fonts[1], "(Available when bills are due)", rightX, buttonY + 32, 0.8f));
             return bounds;
@@ -669,26 +667,21 @@ namespace SpaceMercsVibed
         {
             bool cmdFocused = _focusArea == 1 && _customFocus == 0;
             bool shipFocused = _focusArea == 1 && _customFocus == 1;
-            bool saveFocused = _focusArea == 1 && _customFocus == 2;
-            bool revertFocused = _focusArea == 1 && _customFocus == 3;
             Rectangle bounds = MeasureText(_fonts[1], "Commander Name:", x, y);
             bounds = Rectangle.Union(bounds, MeasureText(_fonts[1], TextBoxLabel(_editCommanderName, cmdFocused), x + 220, y));
             y += 50;
             bounds = Rectangle.Union(bounds, MeasureText(_fonts[1], "Mothership Name:", x, y));
             bounds = Rectangle.Union(bounds, MeasureText(_fonts[1], TextBoxLabel(_editMothershipName, shipFocused), x + 220, y));
             y += 70;
-            string saveText = saveFocused ? "> Save <" : "  Save  ";
-            string revertText = revertFocused ? "> Revert <" : "  Revert  ";
-            bounds = Rectangle.Union(bounds, MeasureText(_fonts[1], saveText, x, y));
-            bounds = Rectangle.Union(bounds, MeasureText(_fonts[1], revertText, x + 160, y));
+            bounds = Rectangle.Union(bounds, UiChrome.Measure(_fonts[1], "Save", x, y));
+            bounds = Rectangle.Union(bounds, UiChrome.Measure(_fonts[1], "Revert", x + 200, y));
             return bounds;
         }
 
-        private static string PayButtonText(bool enabled, bool lit, bool focused, bool bankruptcyProjected)
+        private void ClaimKeys()
         {
-            if (enabled && lit && focused)
-                return bankruptcyProjected ? "> Bankrupt (end run) <" : "> Authorize Payment <";
-            return bankruptcyProjected ? "  Bankrupt (end run)  " : "  Authorize Payment  ";
+            _keysOwn = true;
+            _hasHover = false;
         }
 
         private static string TextBoxLabel(string text, bool focused)

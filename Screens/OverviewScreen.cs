@@ -12,6 +12,7 @@ namespace SpaceMercsVibed
 
         private int _selectedIndex = 2; // 0 = Game Menu, 1 = Advance Day, 2-9 = bottom buttons
         private int _hoveredIndex = -1;
+        private bool _keysOwn = true;
         private float _barScale = 1f;
         private KeyboardState _previousKeyboard;
         private MouseState _previousMouse;
@@ -20,12 +21,12 @@ namespace SpaceMercsVibed
 
         private readonly string[] _bottomButtons =
         {
-            "Office",
-            "Ready Room",
             "Bridge",
+            "Office",
+            "Personnel",
             "Hangar",
             "Missions",
-            "Operations",
+            "Command",
             "Fabricator",
             "Engineering"
         };
@@ -80,34 +81,49 @@ namespace SpaceMercsVibed
             var mouse = Mouse.GetState();
             LayoutButtons();
 
-            if (IsPressed(kb, Keys.Left) || IsPressed(kb, Keys.A))
-                _selectedIndex = Math.Max(0, _selectedIndex - 1);
-
-            if (IsPressed(kb, Keys.Right) || IsPressed(kb, Keys.D))
-                _selectedIndex = Math.Min(9, _selectedIndex + 1);
-
-            if (IsPressed(kb, Keys.Up) || IsPressed(kb, Keys.W))
+            if (UiInput.Moved(mouse, _previousMouse))
             {
-                if (_selectedIndex >= 2)
-                    _selectedIndex = 0;
-            }
-            if (IsPressed(kb, Keys.Down) || IsPressed(kb, Keys.S))
-            {
-                if (_selectedIndex < 2)
-                    _selectedIndex = 2;
+                int hover = HitTest(mouse.Position);
+                _hoveredIndex = hover >= 0 && CanActivate(hover) ? hover : -1;
+                if (_hoveredIndex >= 0)
+                    _keysOwn = false;
             }
 
-            _hoveredIndex = HitTest(mouse.Position);
+            if (UiInput.AllowArrows(mouse, _previousMouse, _hoveredIndex >= 0))
+            {
+                bool movedKeys = false;
+                if (IsPressed(kb, Keys.Left) || IsPressed(kb, Keys.A))
+                {
+                    _selectedIndex = Math.Max(0, _selectedIndex - 1);
+                    movedKeys = true;
+                }
+                if (IsPressed(kb, Keys.Right) || IsPressed(kb, Keys.D))
+                {
+                    _selectedIndex = Math.Min(9, _selectedIndex + 1);
+                    movedKeys = true;
+                }
+                if (IsPressed(kb, Keys.Up) || IsPressed(kb, Keys.W))
+                {
+                    if (_selectedIndex >= 2)
+                        _selectedIndex = 0;
+                    movedKeys = true;
+                }
+                if (IsPressed(kb, Keys.Down) || IsPressed(kb, Keys.S))
+                {
+                    if (_selectedIndex < 2)
+                        _selectedIndex = 2;
+                    movedKeys = true;
+                }
+                if (movedKeys)
+                    ClaimKeys();
+            }
 
             if (IsPressed(kb, Keys.Escape))
                 _game.ChangeScreen(new InGameMenuScreen(_game, _fonts));
-            else if (IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space))
+            else if ((IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space)) && _keysOwn)
                 SelectOption(_selectedIndex);
-            else if (IsLeftMouseButtonPressed(mouse) && _hoveredIndex >= 0 && CanActivate(_hoveredIndex))
-            {
-                _selectedIndex = _hoveredIndex;
+            else if (IsLeftMouseButtonPressed(mouse) && _hoveredIndex >= 0)
                 SelectOption(_hoveredIndex);
-            }
 
             _previousKeyboard = kb;
             _previousMouse = mouse;
@@ -119,10 +135,9 @@ namespace SpaceMercsVibed
             int width = viewport.Width;
             int height = viewport.Height;
 
-            _buttonAreas[0] = MeasureWrapped("[ Menu ]", 40, 25);
-            Rectangle advance = MeasureWrapped("Advance Day", 0, 25);
-            advance.X = width - 28 - advance.Width;
-            advance.Y = 25;
+            _buttonAreas[0] = UiChrome.Measure(_fonts[0], "Menu", 40, 18);
+            Rectangle advance = UiChrome.Measure(_fonts[0], "Advance Day", 0, 18);
+            advance.X = width - 16 - advance.Width;
             _buttonAreas[1] = advance;
 
             float gap = 18f;
@@ -132,11 +147,9 @@ namespace SpaceMercsVibed
             float[] widths = new float[count];
             for (int i = 0; i < count; i++)
             {
-                string label = _bottomButtons[i];
-                Vector2 marked = _fonts[0].MeasureString($"> {label} <");
-                Vector2 plain = _fonts[0].MeasureString($"  {label}  ");
-                widths[i] = Math.Max(marked.X, plain.X);
-                textHeight = Math.Max(textHeight, Math.Max(marked.Y, plain.Y));
+                Rectangle sample = UiChrome.Measure(_fonts[0], _bottomButtons[i], 0, 0, 1f);
+                widths[i] = sample.Width;
+                textHeight = sample.Height;
                 total += widths[i];
             }
             total += gap * (count - 1);
@@ -145,7 +158,7 @@ namespace SpaceMercsVibed
 
             float row = total * _barScale;
             float x = (width - row) / 2f;
-            float bottomY = height - 70;
+            float bottomY = height - 78;
             for (int i = 0; i < count; i++)
             {
                 float w = widths[i] * _barScale;
@@ -153,15 +166,6 @@ namespace SpaceMercsVibed
                 _buttonAreas[i + 2] = MakeRect(x, bottomY, w, h);
                 x += w + gap * _barScale;
             }
-        }
-
-        private Rectangle MeasureWrapped(string text, int x, int y)
-        {
-            Vector2 marked = _fonts[0].MeasureString($"[ {text} ]");
-            Vector2 plain = _fonts[0].MeasureString($"  {text}  ");
-            float w = Math.Max(marked.X, plain.X);
-            float h = Math.Max(marked.Y, plain.Y);
-            return MakeRect(x, y, w, h);
         }
 
         private int HitTest(Point pos)
@@ -225,14 +229,14 @@ namespace SpaceMercsVibed
                     if (!_game.Company.HasActiveCard && !_game.Company.HasActiveEvent)
                         _game.Company.AdvanceDay(_game, _fonts);
                     break;
-                case 2: // Office
+                case 2: // Bridge
+                    _game.ChangeScreen(new BridgeScreen(_game, _fonts));
+                    break;
+                case 3: // Office
                     _game.ChangeScreen(new OfficeScreen(_game, _fonts));
                     break;
-                case 3: // Ready Room
+                case 4: // Personnel
                     _game.ChangeScreen(new ReadyRoomScreen(_game, _fonts));
-                    break;
-                case 4: // Bridge
-                    _game.ChangeScreen(new BridgeScreen(_game, _fonts));
                     break;
                 case 5: // Hangar
                     _game.ChangeScreen(new HangarScreen(_game, _fonts));
@@ -240,7 +244,7 @@ namespace SpaceMercsVibed
                 case 6: // Missions
                     _game.ChangeScreen(new MissionsScreen(_game, _fonts));
                     break;
-                case 7: // Operations
+                case 7: // Command
                     if (_game.Company.ActiveMission != null)
                         _game.ChangeScreen(new OperationsScreen(_game, _fonts));
                     break;
@@ -290,12 +294,13 @@ namespace SpaceMercsVibed
             Rectangle plate = DrawStatusPlate(spriteBatch, width, dayText, dayX, dateY, billText, billX, billY, creditsText, creditsY, note, noteX, noteY);
             DrawBottomBar(spriteBatch, width, height);
 
-            DrawButton(spriteBatch, "[ Menu ]", _buttonAreas[0], _selectedIndex == 0, IsLit(0));
+            UiChrome.Draw(spriteBatch, _pixel, _fonts[0], "Menu", _buttonAreas[0], _hoveredIndex == 0, _keysOwn && _selectedIndex == 0);
 
             spriteBatch.DrawString(_fonts[0], dayText, new Vector2(dayX, dateY), Color.LightGray);
             spriteBatch.DrawString(_fonts[1], billText, new Vector2(billX, billY), Color.Gray);
 
-            DrawButton(spriteBatch, "Advance Day", _buttonAreas[1], _selectedIndex == 1, IsLit(1));
+            UiChrome.Draw(spriteBatch, _pixel, _fonts[0], "Advance Day", _buttonAreas[1],
+                _hoveredIndex == 1, _keysOwn && _selectedIndex == 1, CanActivate(1));
 
             int credits = _game.Company.Credits;
             float creditsWidth = _fonts[1].MeasureString(creditsText).X;
@@ -313,37 +318,15 @@ namespace SpaceMercsVibed
 
             for (int i = 0; i < _bottomButtons.Length; i++)
             {
-                bool isBridge = (i == 2);
                 bool isMissions = (i == 4);
                 bool isOperations = (i == 5);
 
                 bool enabled = true;
-                bool emphasized = false;
                 if (isMissions && _game.Company.IsOnMission) enabled = false;
                 if (isOperations && !_game.Company.IsOnMission) enabled = false;
-                if (isOperations && _game.Company.IsOnMission) emphasized = true;
-                if (isBridge && _game.Company.HasActiveEvent) emphasized = true;
-                bool selected = _selectedIndex == i + 2;
-                bool lit = IsLit(i + 2);
-
-                Color color;
-                if (!enabled)
-                    color = Color.DarkGray;
-                else if (lit)
-                    color = Color.Yellow;
-                else if (emphasized)
-                    color = Color.Green;
-                else
-                    color = Color.LightGray;
-
-                string text = _bottomButtons[i];
-                if (selected && enabled)
-                    text = $"> {text} <";
-
-                Vector2 size = _fonts[0].MeasureString(text) * _barScale;
-                Rectangle area = _buttonAreas[i + 2];
-                Vector2 pos = new Vector2(area.X + (area.Width - size.X) / 2f, area.Y);
-                spriteBatch.DrawString(_fonts[0], text, pos, color, 0f, Vector2.Zero, _barScale, SpriteEffects.None, 0f);
+                int index = i + 2;
+                UiChrome.Draw(spriteBatch, _pixel, _fonts[0], _bottomButtons[i], _buttonAreas[index],
+                    _hoveredIndex == index, _keysOwn && _selectedIndex == index, enabled, _barScale);
             }
 
             spriteBatch.DrawString(_fonts[1], "L/R Navigate   |   Enter Select   |   Esc = Game Menu",
@@ -440,15 +423,10 @@ namespace SpaceMercsVibed
             spriteBatch.Draw(_pixel, new Rectangle(rect.Right - 1, rect.Y, 1, rect.Height), color);
         }
 
-        private bool IsLit(int index)
+        private void ClaimKeys()
         {
-            return _hoveredIndex == index || _selectedIndex == index;
-        }
-
-        private void DrawButton(SpriteBatch sb, string text, Rectangle area, bool selected, bool lit)
-        {
-            string display = selected ? $"[ {text} ]" : $"  {text}  ";
-            sb.DrawString(_fonts[0], display, new Vector2(area.X, area.Y), lit ? Color.Yellow : Color.White);
+            _keysOwn = true;
+            _hoveredIndex = -1;
         }
     }
 }
