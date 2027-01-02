@@ -322,7 +322,7 @@ namespace SpaceMercsVibed
             }
 
             Rectangle menuArea = MenuBounds();
-            UiChrome.Draw(spriteBatch, _pixel, _fonts[1], "Game Menu", menuArea, _menuHot, false);
+            UiChrome.Draw(spriteBatch, _pixel, _fonts[1], "Menu", menuArea, _menuHot, false);
 
             string title = "COMBAT";
             Vector2 titleSize = _fonts[0].MeasureString(title);
@@ -1561,7 +1561,7 @@ namespace SpaceMercsVibed
         {
             ShipWeapon weapon = trace.Weapon;
             string kind = WeaponKind(weapon);
-            int damage = weapon != null && weapon.Damage > 0 ? weapon.Damage : 0;
+            int damage = weapon != null ? weapon.HitDamage() : 0;
             if (string.Equals(kind, "Beam", StringComparison.OrdinalIgnoreCase))
                 DrawLine(spriteBatch, trace.From, trace.To, LaserColor(damage));
             else if (string.Equals(kind, "Kinetic", StringComparison.OrdinalIgnoreCase))
@@ -1684,7 +1684,7 @@ namespace SpaceMercsVibed
 
         Rectangle MenuBounds()
         {
-            return UiChrome.Measure(_fonts[1], "Game Menu", 40, 25);
+            return UiChrome.Measure(_fonts[1], "Menu", 40, 25);
         }
 
         void SampleHud(MouseState mouse, Viewport viewport, bool results)

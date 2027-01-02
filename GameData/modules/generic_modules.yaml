@@ -1,4 +1,5 @@
 - Name: "Crew Ejection Pod"
+  Tier: 1
   CpuCost: 0
   EngCost: 0
   WepCost: 0
@@ -6,6 +7,7 @@
   Rarity: 15
   Removable: true
   Optional: true
+  Description: "The crew ejection pod system propels the strike ship's crew to safety in the event of a catastrophic explosion aboard. Each ejection pod has several days of atmospherics and survival food, plus an inflatable compartment to minimize claustrophobia while waiting to be rescued."
   Tags: 
     - EJECT
   OnInstall: []
@@ -13,6 +15,7 @@
   OnDestroy: []
 
 - Name: "Reinforced Armor Mk I"
+  Tier: 1
   CpuCost: 1
   EngCost: 1
   WepCost: 1
@@ -21,6 +24,7 @@
   Removable: true
   Optional: true
   Unique: false
+  Description: "As civilian-grade strike rigs and older military models do not have the durability of newer rigs, replacing obsolete mission modules with more armor has become a popular field refit."
   Tags: []
   OnInstall: 
     - Increase Armor
@@ -29,6 +33,7 @@
     - Decrease Armor
 
 - Name: "Reinforced Armor Mk II"
+  Tier: 1
   CpuCost: 3
   EngCost: 3
   WepCost: 3
@@ -37,6 +42,7 @@
   Removable: true
   Optional: true
   Unique: false
+  Desription: "As civilian-grade strike rigs and older military models do not have the durability of newer rigs, replacing obsolete mission modules with more armor has become a popular field refit."
   Tags: []
   OnInstall: 
     - Increase Armor
@@ -47,6 +53,7 @@
     - Decrease Armor
 
 - Name: "Light Shear-Screen"
+  Tier: 1
   CpuCost: 1
   EngCost: 1
   WepCost: 1
@@ -54,6 +61,7 @@
   Rarity: 20
   Removable: true
   Optional: true
+  Description: "The light gravitic shear-screen projector is a low-power system mainly intended to protect a ship against debris, space dust, and other hazards, without compromising maneurverability. It does provide some protection against weapons fire."
   Tags: []
   Satisfies: Shielding
   Exclusions:
@@ -65,6 +73,7 @@
   OnDestroy: []
 
 - Name: "Medium Shear-Screen"
+  Tier: 1
   CpuCost: 3
   EngCost: 3
   WepCost: 3
@@ -72,6 +81,7 @@
   Rarity: 10
   Removable: true
   Optional: true
+  Description: "The medium gravitic shear-screen projector is a respectable defense against light weapons fire, capable of repelling most light weapons and reducing the damage of larger ones with only a small impact to maneuverability. It is also seen on launch-scale ships that are built to operate in high hazard environments, such as salvage units working in unmapped debris fields."
   Tags: []
   Satisfies: Shielding
   Exclusions:
@@ -86,6 +96,7 @@
     - Increase Acceleration
 
 - Name: "Heavy Shear-Screen"
+  Tier: 1
   CpuCost: 5
   EngCost: 5
   WepCost: 5
@@ -93,6 +104,7 @@
   Rarity: 5
   Removable: true
   Optional: true
+  Description: "The heavy gravitic shear-screen projector is a military grade system capable of excellent protection against weapons fire. It has a noticeable impact on maneuverability, so even military craft which need to be agile generally don't field it."
   Tags: []
   Satisfies: Shielding
   Exclusions:

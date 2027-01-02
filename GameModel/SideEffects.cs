@@ -50,6 +50,14 @@ namespace SpaceMercsVibed
             CompanyLevelEffects.Add("Lose Credits High", LoseCreditsHigh);
             CompanyLevelEffects.Add("Reduce Morale", ReduceMorale);
             CompanyLevelEffects.Add("Increase Morale", IncreaseMorale);
+            CompanyLevelEffects.Add("Increase Hangar Efficiency", IncreaseHangarEfficiency);
+            CompanyLevelEffects.Add("Decrease Hangar Efficiency", DecreaseHangarEfficiency);
+            CompanyLevelEffects.Add("Reduce Hangar Efficiency", DecreaseHangarEfficiency);
+            CompanyLevelEffects.Add("Increase Maintenance Efficiency", IncreaseMaintenanceEfficiency);
+            CompanyLevelEffects.Add("Decrease Maintenance Efficiency", DecreaseMaintenanceEfficiency);
+            CompanyLevelEffects.Add("Reduce Maintenance Efficiency", DecreaseMaintenanceEfficiency);
+            CompanyLevelEffects.Add("Increase Fabricator Efficiency", IncreaseFabricatorEfficiency);
+            CompanyLevelEffects.Add("Decrease Fabricator Efficiency", DecreaseFabricatorEfficiency);
             CompanyLevelEffects.Add("Gain Module", GainModule);
             CompanyLevelEffects.Add("Gain Weapon", GainWeapon);
             CompanyLevelEffects.Add("Gain Pilot", GainPilot);
@@ -57,6 +65,43 @@ namespace SpaceMercsVibed
             CompanyLevelEffects.Add("Combat", Combat);
             CompanyLevelEffects.Add("Combat Defend", CombatDefend);
             CompanyLevelEffects.Add("Combat Intercept", CombatIntercept);
+            CompanyLevelEffects.Add(CompanyRecord.RemoveLocalTravelEffect, RemoveLocalTravel);
+            CompanyLevelEffects.Add(CompanyRecord.RestoreLocalTravelEffect, RestoreLocalTravel);
+            CompanyLevelEffects.Add(CompanyRecord.RemoveFtlTravelEffect, RemoveFtlTravel);
+            CompanyLevelEffects.Add(CompanyRecord.RestoreFtlTravelEffect, RestoreFtlTravel);
+            CompanyLevelEffects.Add(CompanyRecord.RemoveViewMissionsEffect, RemoveViewMissions);
+            CompanyLevelEffects.Add(CompanyRecord.RestoreViewMissionsEffect, RestoreViewMissions);
+            CompanyLevelEffects.Add(CompanyRecord.RemoveDeploySquadronEffect, RemoveDeploySquadron);
+            CompanyLevelEffects.Add(CompanyRecord.RestoreDeploySquadronEffect, RestoreDeploySquadron);
+            CompanyLevelEffects.Add(CompanyRecord.RemoveRefitShipEffect, RemoveRefitShip);
+            CompanyLevelEffects.Add(CompanyRecord.RestoreRefitShipEffect, RestoreRefitShip);
+            CompanyLevelEffects.Add(CompanyRecord.RemoveRepairShipEffect, RemoveRepairShip);
+            CompanyLevelEffects.Add(CompanyRecord.RestoreRepairShipEffect, RestoreRepairShip);
+            CompanyLevelEffects.Add(CompanyRecord.RemoveOpenCommsEffect, RemoveOpenComms);
+            CompanyLevelEffects.Add(CompanyRecord.RestoreOpenCommsEffect, RestoreOpenComms);
+            CompanyLevelEffects.Add(CompanyRecord.RemoveLifeSupportEffect, RemoveLifeSupport);
+            CompanyLevelEffects.Add(CompanyRecord.RestoreLifeSupportEffect, RestoreLifeSupport);
+            CompanyLevelEffects.Add(CompanyRecord.BreakRandomComponentEffect, BreakRandomComponent);
+            CompanyLevelEffects.Add("Remove Accept Mission", RemoveDeploySquadron);
+            CompanyLevelEffects.Add("Restore Accept Mission", RestoreDeploySquadron);
+            CompanyLevelEffects.Add(CompanyRecord.RemoveFabricationEffect, RemoveFabrication);
+            CompanyLevelEffects.Add(CompanyRecord.RestoreFabricationEffect, RestoreFabrication);
+            CompanyLevelEffects.Add(CompanyRecord.RemoveStandardWeaponsFabEffect, RemoveStandardWeaponsFab);
+            CompanyLevelEffects.Add(CompanyRecord.RestoreStandardWeaponsFabEffect, RestoreStandardWeaponsFab);
+            CompanyLevelEffects.Add(CompanyRecord.RemoveAdvancedWeaponsFabEffect, RemoveAdvancedWeaponsFab);
+            CompanyLevelEffects.Add(CompanyRecord.RestoreAdvancedWeaponsFabEffect, RestoreAdvancedWeaponsFab);
+            for (int tier = 1; tier <= 6; tier++)
+            {
+                int level = tier;
+                CompanyLevelEffects.Add(CompanyRecord.RemoveTierFabEffect(level), company => company?.RemoveModuleTierFab(level));
+                CompanyLevelEffects.Add(CompanyRecord.RestoreTierFabEffect(level), company => company?.RestoreModuleTierFab(level));
+                string techRemove = CompanyRecord.RemoveTechFabEffect(level);
+                string techRestore = CompanyRecord.RestoreTechFabEffect(level);
+                if (!string.IsNullOrEmpty(techRemove))
+                    CompanyLevelEffects.Add(techRemove, company => company?.RemoveModuleTierFab(level));
+                if (!string.IsNullOrEmpty(techRestore))
+                    CompanyLevelEffects.Add(techRestore, company => company?.RestoreModuleTierFab(level));
+            }
 
             CombatantLevelEffects.Add("Weak Ion", WeakIonPulse);
             CombatantLevelEffects.Add("Standard Ion", StandardIonPulse);
@@ -112,6 +157,23 @@ namespace SpaceMercsVibed
             return applied;
         }
 
+        public static string CompanyUndoName(string name)
+        {
+            if (string.IsNullOrEmpty(name))
+                return null;
+            string inverse = InverseEffectName(name);
+            if (!string.IsNullOrEmpty(inverse) && CompanyLevelEffects.ContainsKey(inverse))
+                return inverse;
+            const string remove = "Remove ";
+            if (name.StartsWith(remove, StringComparison.Ordinal))
+            {
+                string restore = "Restore " + name.Substring(remove.Length);
+                if (CompanyLevelEffects.ContainsKey(restore))
+                    return restore;
+            }
+            return null;
+        }
+
         public static string InverseEffectName(string name)
         {
             if (string.IsNullOrEmpty(name))
@@ -130,9 +192,23 @@ namespace SpaceMercsVibed
         // the roll, so OnDestroy during the same explosion cannot chain another.
         public static void CheckExplode(Ship ship, ShipModule module, Combatant combatant)
         {
-            if (module == null || Seed == null)
+            if (module == null)
                 return;
-            ShipComponent part = module.InstalledLocation;
+            CheckExplode(ship, module.InstalledLocation, combatant, module, null);
+        }
+
+        // Same roll and component result as a module. The caller decides when a weapon is eligible.
+        public static void CheckExplode(Ship ship, ShipWeapon weapon, Combatant combatant)
+        {
+            if (weapon == null)
+                return;
+            CheckExplode(ship, weapon.InstalledLocation, combatant, null, weapon);
+        }
+
+        static void CheckExplode(Ship ship, ShipComponent part, Combatant combatant, ShipModule module, ShipWeapon weapon)
+        {
+            if (Seed == null)
+                return;
             if (part == null || part.Destroyed)
                 return;
             if (ship != null && part.PartOf != null && !ReferenceEquals(part.PartOf, ship))
@@ -142,7 +218,10 @@ namespace SpaceMercsVibed
                 return;
             if (combatant != null)
             {
-                combatant.EquipmentExplosion(module, Seed);
+                if (weapon != null)
+                    combatant.EquipmentExplosion(weapon, Seed);
+                else
+                    combatant.EquipmentExplosion(module, Seed);
                 return;
             }
             part.Structure = 0;
@@ -511,6 +590,148 @@ namespace SpaceMercsVibed
                 }
             }
         }
+        private static void RemoveFabrication(CompanyRecord company)
+        {
+            company?.RemoveFabrication();
+        }
+
+        private static void RestoreFabrication(CompanyRecord company)
+        {
+            company?.RestoreFabrication();
+        }
+
+        private static void RemoveStandardWeaponsFab(CompanyRecord company)
+        {
+            company?.RemoveStandardWeaponsFab();
+        }
+
+        private static void RestoreStandardWeaponsFab(CompanyRecord company)
+        {
+            company?.RestoreStandardWeaponsFab();
+        }
+
+        private static void RemoveAdvancedWeaponsFab(CompanyRecord company)
+        {
+            company?.RemoveAdvancedWeaponsFab();
+        }
+
+        private static void RestoreAdvancedWeaponsFab(CompanyRecord company)
+        {
+            company?.RestoreAdvancedWeaponsFab();
+        }
+
+        private static void RemoveLocalTravel(CompanyRecord company)
+        {
+            company?.RemoveLocalTravel();
+        }
+
+        private static void RestoreLocalTravel(CompanyRecord company)
+        {
+            company?.RestoreLocalTravel();
+        }
+
+        private static void RemoveFtlTravel(CompanyRecord company)
+        {
+            company?.RemoveFtlTravel();
+        }
+
+        private static void RestoreFtlTravel(CompanyRecord company)
+        {
+            company?.RestoreFtlTravel();
+        }
+
+        private static void RemoveViewMissions(CompanyRecord company)
+        {
+            company?.RemoveViewMissions();
+        }
+
+        private static void RestoreViewMissions(CompanyRecord company)
+        {
+            company?.RestoreViewMissions();
+        }
+
+        private static void RemoveDeploySquadron(CompanyRecord company)
+        {
+            company?.RemoveDeploySquadron();
+        }
+
+        private static void RestoreDeploySquadron(CompanyRecord company)
+        {
+            company?.RestoreDeploySquadron();
+        }
+
+        private static void RemoveRefitShip(CompanyRecord company)
+        {
+            company?.RemoveRefitShip();
+        }
+
+        private static void RestoreRefitShip(CompanyRecord company)
+        {
+            company?.RestoreRefitShip();
+        }
+
+        private static void RemoveRepairShip(CompanyRecord company)
+        {
+            company?.RemoveRepairShip();
+        }
+
+        private static void RestoreRepairShip(CompanyRecord company)
+        {
+            company?.RestoreRepairShip();
+        }
+
+        private static void RemoveOpenComms(CompanyRecord company)
+        {
+            company?.RemoveOpenComms();
+        }
+
+        private static void RestoreOpenComms(CompanyRecord company)
+        {
+            company?.RestoreOpenComms();
+        }
+
+        private static void RemoveLifeSupport(CompanyRecord company)
+        {
+            if (company == null || !company.RemoveLifeSupport())
+                return;
+            RegisterEffect("Life support reduced to " + company.LifeSupportSystems + ".", NEGATIVE_RESULT);
+        }
+
+        private static void RestoreLifeSupport(CompanyRecord company)
+        {
+            if (company == null || !company.RestoreLifeSupport())
+                return;
+            RegisterEffect("Life support restored to " + company.LifeSupportSystems + ".", POSITIVE_RESULT);
+        }
+
+        // One working-order installation that has a broken effect. Parents are included.
+        // Already broken, in progress, not installed, and empty broken-effect lists are left alone.
+        // SetState changes only the chosen installation, so its children stay as they are.
+        private static void BreakRandomComponent(CompanyRecord company)
+        {
+            if (company == null)
+                return;
+            Random random = company.Generator != null ? company.Generator.seed : null;
+            if (random == null)
+                random = Seed;
+            if (random == null)
+                return;
+            var choices = new List<MothershipInstallation>();
+            MothershipInstallation.CollectBreakable(company.Installations, choices);
+            if (choices.Count == 0)
+                return;
+            MothershipInstallation pick = choices[random.Next() % choices.Count];
+            if (pick == null || pick.Condition != MothershipCondition.WorkingOrder || !pick.HasBreakageEffects())
+                return;
+            pick.SetState(company, MothershipCondition.Broken);
+            if (pick.Condition != MothershipCondition.Broken)
+                return;
+            string name = pick.Name ?? "";
+            if (name.Length == 0)
+                return;
+            RegisterEffect(name + " is broken.", NEGATIVE_RESULT);
+        }
+
         private static void NullEffect(CompanyRecord c)
         {
             RegisterEffect("No Consequences.", NEUTRAL_RESULT);
@@ -556,6 +777,42 @@ namespace SpaceMercsVibed
             int moraleValue = 1;
             c.ChangeCrewMorale(moraleValue);
             RegisterEffect("Company morale has increased by "+moraleValue, POSITIVE_RESULT);
+        }
+        private static void IncreaseHangarEfficiency(CompanyRecord company)
+        {
+            if (company == null || !company.IncreaseHangarEfficiency())
+                return;
+            RegisterEffect("Hangar efficiency has increased by 1", POSITIVE_RESULT);
+        }
+        private static void DecreaseHangarEfficiency(CompanyRecord company)
+        {
+            if (company == null || !company.DecreaseHangarEfficiency())
+                return;
+            RegisterEffect("Hangar efficiency has decreased by 1", NEGATIVE_RESULT);
+        }
+        private static void IncreaseMaintenanceEfficiency(CompanyRecord company)
+        {
+            if (company == null || !company.IncreaseMaintenanceEfficiency())
+                return;
+            RegisterEffect("Maintenance efficiency has increased by 1", POSITIVE_RESULT);
+        }
+        private static void DecreaseMaintenanceEfficiency(CompanyRecord company)
+        {
+            if (company == null || !company.DecreaseMaintenanceEfficiency())
+                return;
+            RegisterEffect("Maintenance efficiency has decreased by 1", NEGATIVE_RESULT);
+        }
+        private static void IncreaseFabricatorEfficiency(CompanyRecord company)
+        {
+            if (company == null || !company.IncreaseFabricatorEfficiency())
+                return;
+            RegisterEffect("Fabricator efficiency has increased by 1", POSITIVE_RESULT);
+        }
+        private static void DecreaseFabricatorEfficiency(CompanyRecord company)
+        {
+            if (company == null || !company.DecreaseFabricatorEfficiency())
+                return;
+            RegisterEffect("Fabricator efficiency has decreased by 1", NEGATIVE_RESULT);
         }
         private static void GainModule(CompanyRecord c)
         {

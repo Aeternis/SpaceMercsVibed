@@ -8,7 +8,7 @@ namespace SpaceMercsVibed
 {
     public class HangarScreen : IScreen
     {
-        private enum HitKind { Menu, Ship, Refit, Back, Repair, CancelRepair, QuoteAccept, QuoteCancel, Scrap, ScrapAccept, ScrapCancel }
+        private enum HitKind { Menu, Ship, Refit, Back, Repair, CancelRepair, QuoteAccept, QuoteCancel, Scrap, ScrapAccept, ScrapCancel, RepairNoticeClose }
 
         private const int FocusShips = 0;
         private const int FocusRefit = 1;
@@ -47,6 +47,7 @@ namespace SpaceMercsVibed
         private readonly List<HitButton> _buttons = new();
         private readonly List<HitButton> _quoteButtons = new();
         private readonly List<HitButton> _scrapButtons = new();
+        private readonly List<HitButton> _repairNoticeButtons = new();
         private int _selectedIndex = 0;
         private int _focusedControl = 0; // 0 = ship list, 1 = Refit, 2 = Back, 3 = Repair, 4 = Cancel repairs
         private bool _hasHover;
@@ -65,6 +66,9 @@ namespace SpaceMercsVibed
         private int _quoteFocus;
         private bool _scrapOpen;
         private int _scrapFocus;
+        private bool _repairNotice;
+        private bool _repairNoticeKeys = true;
+        private int _repairNoticeHover = -1;
 
         public HangarScreen(SpaceMercsGame game, SpriteFont[] fonts)
         {
@@ -100,6 +104,16 @@ namespace SpaceMercsVibed
         {
             var kb = Keyboard.GetState();
             var mouse = Mouse.GetState();
+
+            if (_repairNotice)
+            {
+                _hasHover = false;
+                _schematic.ClearTip();
+                UpdateRepairNotice(kb, mouse);
+                _prevKeyboard = kb;
+                _prevMouse = mouse;
+                return;
+            }
 
             if (_quoteOpen)
             {
@@ -310,6 +324,13 @@ namespace SpaceMercsVibed
 
         private void OpenQuote()
         {
+            if (!_game.Company.CanRepairShip)
+            {
+                _repairNotice = true;
+                _repairNoticeKeys = true;
+                _repairNoticeHover = -1;
+                return;
+            }
             Ship ship = SelectedShip();
             if (ship == null || _game.Company.ActiveRepair != null)
                 return;
@@ -544,7 +565,7 @@ namespace SpaceMercsVibed
             int shift = DividedLayout.LeftShift(_fonts[0]);
             _buttons.Add(new HitButton
             {
-                Area = UiChrome.Measure(_fonts[1], "Game Menu", 40, 18 + shift),
+                Area = UiChrome.Measure(_fonts[1], "Menu", 40, DividedLayout.TitleY),
                 Kind = HitKind.Menu
             });
 
@@ -685,14 +706,12 @@ namespace SpaceMercsVibed
 
             bool menuHot = _hasHover && _hover.Kind == HitKind.Menu;
             int shift = DividedLayout.LeftShift(_fonts[0]);
-            DividedLayout.DrawTitle(spriteBatch, _fonts[0], "HANGAR", width);
-            Rectangle menuArea = UiChrome.Measure(_fonts[1], "Game Menu", 40, 18 + shift);
-            UiChrome.Draw(spriteBatch, _pixel, _fonts[1], "Game Menu", menuArea, menuHot, false);
+            DividedLayout.DrawTitle(spriteBatch, _fonts[0], "HANGAR", width, 18 + shift);
+            Rectangle menuArea = UiChrome.Measure(_fonts[1], "Menu", 40, DividedLayout.TitleY);
+            UiChrome.Draw(spriteBatch, _pixel, _fonts[1], "Menu", menuArea, menuHot, false);
 
             int leftX = 50;
             int listStartY = 90 + shift;
-
-            spriteBatch.DrawString(_fonts[0], "Ships", new Vector2(leftX, listStartY - 35), Color.CornflowerBlue);
 
             var ships = _game.Company.Ships;
 
@@ -732,8 +751,6 @@ namespace SpaceMercsVibed
                 ? ships[_selectedIndex]
                 : null;
             DrawDetailBackdrop(spriteBatch, width, detailShip);
-
-            spriteBatch.DrawString(_fonts[0], "Ship Details", new Vector2(rightX, detailY - 35), Color.CornflowerBlue);
 
             if (ships.Count > 0 && _selectedIndex >= 0 && _selectedIndex < ships.Count)
             {
@@ -817,13 +834,68 @@ namespace SpaceMercsVibed
             spriteBatch.DrawString(_fonts[1], "U/D Select Ship   |   Tab = Switch controls   |   Enter = Activate   |   Esc = Overview   |   M = Game Menu",
                 new Vector2(50, height - 30), Color.DarkGray, 0f, Vector2.Zero, 0.75f, SpriteEffects.None, 0f);
 
-            if (!_quoteOpen && !_scrapOpen)
+            if (!_quoteOpen && !_scrapOpen && !_repairNotice)
                 _schematic.DrawTips(spriteBatch, viewport);
 
             if (_quoteOpen && _quote != null && _pixel != null)
                 DrawQuote(spriteBatch, viewport);
             if (_scrapOpen && _pixel != null)
                 DrawScrap(spriteBatch, viewport);
+            if (_repairNotice && _pixel != null)
+                DrawRepairNotice(spriteBatch, viewport);
+        }
+
+        private void UpdateRepairNotice(KeyboardState kb, MouseState mouse)
+        {
+            LayoutRepairNotice();
+            if (UiInput.Moved(mouse, _prevMouse))
+            {
+                _repairNoticeHover = UiPointer.HitTest(_repairNoticeButtons, button => button.Area, mouse.Position);
+                if (_repairNoticeHover >= 0)
+                    _repairNoticeKeys = false;
+            }
+            bool hover = _repairNoticeHover >= 0;
+            bool clicked = UiPointer.LeftPressed(mouse, _prevMouse) && hover
+                && _repairNoticeButtons[_repairNoticeHover].Kind == HitKind.RepairNoticeClose;
+            if (IsPressed(kb, Keys.Escape) || IsPressed(kb, Keys.Back) || IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space) || clicked)
+                _repairNotice = false;
+        }
+
+        private void LayoutRepairNotice()
+        {
+            _repairNoticeButtons.Clear();
+            Rectangle panel = RepairNoticePanel();
+            _repairNoticeButtons.Add(new HitButton
+            {
+                Area = UiChrome.Measure(_fonts[1], "Close", panel.X + 28, panel.Bottom - 52),
+                Kind = HitKind.RepairNoticeClose
+            });
+        }
+
+        private Rectangle RepairNoticePanel()
+        {
+            Viewport viewport = _game.GraphicsDevice.Viewport;
+            string message = "The repair systems need to be fixed first.";
+            Vector2 size = _fonts[1].MeasureString(message);
+            int w = (int)Math.Ceiling(size.X) + 80;
+            if (w < 520)
+                w = 520;
+            if (w > viewport.Width - 48)
+                w = Math.Max(320, viewport.Width - 48);
+            int h = 180;
+            return new Rectangle((viewport.Width - w) / 2, (viewport.Height - h) / 2, w, h);
+        }
+
+        private void DrawRepairNotice(SpriteBatch spriteBatch, Viewport viewport)
+        {
+            Rectangle panel = RepairNoticePanel();
+            spriteBatch.Draw(_pixel, viewport.Bounds, Color.Black * 0.55f);
+            spriteBatch.Draw(_pixel, panel, new Color(12, 16, 28) * 0.96f);
+            DrawRect(spriteBatch, panel, Color.LightGray);
+            spriteBatch.DrawString(_fonts[1], "The repair systems need to be fixed first.", new Vector2(panel.X + 28, panel.Y + 36), Color.LightGray);
+            LayoutRepairNotice();
+            bool hot = _repairNoticeHover >= 0;
+            UiChrome.Draw(spriteBatch, _pixel, _fonts[1], "Close", _repairNoticeButtons[0].Area, hot, _repairNoticeKeys && !hot);
         }
 
         private void DrawQuote(SpriteBatch spriteBatch, Viewport viewport)

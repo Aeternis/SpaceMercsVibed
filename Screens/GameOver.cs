@@ -13,11 +13,13 @@ namespace SpaceMercsVibed
         private Rectangle _menuArea;
         private bool _menuHot;
         private bool _keysOwn = true;
+        private readonly bool _abandoned;
 
-        public GameOverScreen(SpaceMercsGame game, SpriteFont[] fonts)
+        public GameOverScreen(SpaceMercsGame game, SpriteFont[] fonts, bool abandoned = false)
         {
             _game = game;
             _fonts = fonts;
+            _abandoned = abandoned;
         }
 
         public void Load()
@@ -75,13 +77,17 @@ namespace SpaceMercsVibed
             int width = viewport.Width;
             int height = viewport.Height;
 
-            string title = "COMPANY BANKRUPT";
+            string title = _abandoned ? "SHIP ABANDONED" : "COMPANY BANKRUPT";
             Vector2 titleSize = _fonts[0].MeasureString(title);
             spriteBatch.DrawString(_fonts[0], title,
                 new Vector2((width - titleSize.X) / 2, 120), Color.OrangeRed);
 
-            string line1 = "The bills came due and the accounts were empty.";
-            string line2 = "Creditors seized the mothership. The crew dispersed.";
+            string line1 = _abandoned
+                ? "Life support failed and the abandonment clock ran out."
+                : "The bills came due and the accounts were empty.";
+            string line2 = _abandoned
+                ? "The crew left the mothership."
+                : "Creditors seized the mothership. The crew dispersed.";
             string line3 = "Your company is finished.";
 
             spriteBatch.DrawString(_fonts[1], line1, new Vector2(120, 200), Color.LightGray);

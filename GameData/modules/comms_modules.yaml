@@ -1,4 +1,5 @@
 - Name: "Basic Communication Array"
+  Tier: 0
   CpuCost: 0
   EngCost: 0
   WepCost: 0
@@ -14,6 +15,7 @@
   Description: "A standard civilian-grade small craft communication system. Good communications is required for coordinating strike operations."
 
 - Name: "Hardened Communications Array"
+  Tier: 1
   CpuCost: 0
   EngCost: 0
   WepCost: 0

@@ -1,4 +1,5 @@
-- Name: "Extended Sensor Suite"
+- Name: "Survey Suite"
+  Tier: 1
   CpuCost: 2
   EngCost: 0
   WepCost: 0
@@ -6,8 +7,10 @@
   Rarity: 10
   Removable: true
   Optional: true
+  Description: "A secondary sensor system designed for prospecting, useful for both scanning planets from orbit, and for scanning nearby space for anomalies and valuable resources."
   Tags: 
-    - SENSORS
+    - SURVEY
+  Active: Survey Sweep
   OnInstall:
     - Increase Sensors
   OnCrit: 
@@ -17,6 +20,7 @@
 
 
 - Name: "Extended ECM Suite"
+  Tier: 1
   CpuCost: 3
   EngCost: 0
   WepCost: 0
@@ -24,6 +28,8 @@
   Rarity: 10
   Removable: true
   Optional: true
+  Description: "A simple, civilian-grade electronic warfare suite capable of degrading the sensors and accuracy of nearby enemies."
+  Passive: 
   Tags: 
     - ECM
   OnInstall:
@@ -33,7 +39,8 @@
   OnDestroy:
     - Decrease Stealth
 
-- Name: "IFF Jammer"
+- Name: "IFF Scrambler"
+  Tier: 1
   CpuCost: 1
   EngCost: 0
   WepCost: 0
@@ -41,8 +48,10 @@
   Rarity: 10
   Removable: true
   Optional: true
+  Description: "A simple electronic warfare system that attempts to trick hostile friend-foe identification systems into misidentifying the ship."
+  Passive: IFF Scramble
   Tags: 
-    - JAMMER
+    - SCRAMBLE
   OnInstall:
     - Increase Stealth
   OnCrit:

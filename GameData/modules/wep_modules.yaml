@@ -1,4 +1,5 @@
-- Name: "Centerline Cannon"
+- Name: "Axial Smart-Cannon"
+  Tier: 1
   CpuCost: 0
   EngCost: 0
   WepCost: 4
@@ -6,12 +7,15 @@
   Rarity: 10
   Removable: true
   Optional: true
+  Descripton: "A hull-mounted long-range 57mm smart-cannon capable of long-range fire, albeit with a very low rate of fire."
+  Active: Sniper Shot
   OnInstall: []
   OnCrit: []
   OnDestroy:
     - Check Explode
 
 - Name: "Flexible Weapon Mounts"
+  Tier: 1
   CpuCost: 0
   EngCost: 0
   WepCost: 3
@@ -19,6 +23,7 @@
   Rarity: 5
   Removable: true
   Optional: true
+  Description: "A simple system to increase the firing arc of a strike-rig's forward-firing weapons."
   OnInstall:
     - Increase Firing Arc
     - Increase Firing Arc
@@ -35,5 +40,6 @@
   Rarity: 10
   Removable: true
   Optional: true
+  Description: "Improved shock absorbers and power linkages allow a strike rig to mount heavier weapons than it normally can."
   OnInstall:
     - Increase Weapon Size

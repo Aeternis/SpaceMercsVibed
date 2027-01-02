@@ -218,7 +218,22 @@ namespace SpaceMercsVibed
                 HangarEfficiency = company.HangarEfficiency,
                 BillsDue = company.BillsDue,
                 MothershipUpkeep = company.MothershipUpkeep,
-                CanNavigate = company.CanNavigate,
+                MaintenancePoints = company.MaintenanceEfficiency,
+                FabricatorEfficiency = company.FabricatorEfficiency,
+                LocalTravelBlocks = company.LocalTravelBlocks,
+                FtlTravelBlocks = company.FtlTravelBlocks,
+                ViewMissionsBlocks = company.ViewMissionsBlocks,
+                DeploySquadronBlocks = company.DeploySquadronBlocks,
+                RefitShipBlocks = company.RefitShipBlocks,
+                RepairShipBlocks = company.RepairShipBlocks,
+                OpenCommsBlocks = company.OpenCommsBlocks,
+                FabricationBlocks = company.FabricationBlocks,
+                StandardWeaponsFabBlocks = company.StandardWeaponsFabBlocks,
+                AdvancedWeaponsFabBlocks = company.AdvancedWeaponsFabBlocks,
+                LifeSupportSystems = company.LifeSupportSystems,
+                AbandonmentDays = company.AbandonmentDays,
+                BreakageChanceTenths = company.BreakageChanceTenths,
+                BreakageDaysSinceTick = company.BreakageDaysSinceTick,
                 CanTrade = company.CanTrade,
                 CanTransmit = company.CanTransmit,
                 CommanderName = company.CommanderName ?? "",
@@ -240,6 +255,8 @@ namespace SpaceMercsVibed
                     MothershipType = company.Mothership.MothershipType ?? ""
                 };
             }
+
+            state.Installations = CaptureInstallations(company.Installations);
 
             if (company.Pilots != null)
             {
@@ -286,12 +303,55 @@ namespace SpaceMercsVibed
             if (company.Generator != null && company.Generator.EventsDeck != null)
                 state.EventsDeck = EventTitles(company.Generator.EventsDeck);
 
+            state.ModuleTierBlocks = new List<int>();
+            company.EnsureTierBlocks();
+            for (int tier = 1; tier <= 6; tier++)
+                state.ModuleTierBlocks.Add(company.ModuleTierBlocks[tier]);
+            if (company.ActiveFabrication != null && !string.IsNullOrEmpty(company.ActiveFabrication.Name))
+            {
+                state.ActiveFabrication = new FabricationDto
+                {
+                    Name = company.ActiveFabrication.Name,
+                    Weapon = company.ActiveFabrication.Weapon,
+                    DaysRemaining = company.ActiveFabrication.DaysRemaining
+                };
+            }
+
             return new SaveFileDto
             {
                 Version = Version,
                 Company = state.CommanderName,
                 Day = state.CurrentDay,
                 State = state
+            };
+        }
+
+        static int RestoredBlocks(int? saved, CompanyRecord company, string effect)
+        {
+            if (saved.HasValue)
+                return saved.Value < 0 ? 0 : saved.Value;
+            return company.CountEffectBlocks(effect);
+        }
+
+        // A missing older save uses the same starting lock as a new company.
+        static int RestoredBaseBlocks(int? saved, CompanyRecord company, string effect, string alias)
+        {
+            if (saved.HasValue)
+                return saved.Value < 0 ? 0 : saved.Value;
+            if (company == null)
+                return 1;
+            return company.StartingFabBlocks(effect, alias);
+        }
+
+        static FabricationJob RestoreFabrication(FabricationDto dto)
+        {
+            if (dto == null || string.IsNullOrWhiteSpace(dto.Name) || dto.DaysRemaining <= 0)
+                return null;
+            return new FabricationJob
+            {
+                Name = dto.Name,
+                Weapon = dto.Weapon,
+                DaysRemaining = dto.DaysRemaining
             };
         }
 
@@ -306,7 +366,8 @@ namespace SpaceMercsVibed
                 HangarEfficiency = state.HangarEfficiency,
                 BillsDue = state.BillsDue,
                 MothershipUpkeep = state.MothershipUpkeep,
-                CanNavigate = state.CanNavigate,
+                MaintenanceEfficiency = state.MaintenancePoints,
+                FabricatorEfficiency = state.FabricatorEfficiency,
                 CanTrade = state.CanTrade,
                 CanTransmit = state.CanTransmit,
                 CommanderName = state.CommanderName ?? "Commander",
@@ -325,6 +386,47 @@ namespace SpaceMercsVibed
                 hull.MothershipType = state.Mothership.MothershipType ?? "";
                 company.Mothership = hull;
             }
+
+            if (state.Installations == null)
+                company.Installations = MothershipInstallation.CloneCatalog();
+            else
+                company.Installations = RestoreInstallations(state.Installations);
+
+            company.LocalTravelBlocks = RestoredBlocks(state.LocalTravelBlocks, company, CompanyRecord.RemoveLocalTravelEffect);
+            company.FtlTravelBlocks = RestoredBlocks(state.FtlTravelBlocks, company, CompanyRecord.RemoveFtlTravelEffect);
+            company.ViewMissionsBlocks = RestoredBlocks(state.ViewMissionsBlocks, company, CompanyRecord.RemoveViewMissionsEffect);
+            company.DeploySquadronBlocks = RestoredBlocks(state.DeploySquadronBlocks, company, CompanyRecord.RemoveDeploySquadronEffect);
+            company.RefitShipBlocks = RestoredBlocks(state.RefitShipBlocks, company, CompanyRecord.RemoveRefitShipEffect);
+            company.RepairShipBlocks = RestoredBlocks(state.RepairShipBlocks, company, CompanyRecord.RemoveRepairShipEffect);
+            company.OpenCommsBlocks = RestoredBlocks(state.OpenCommsBlocks, company, CompanyRecord.RemoveOpenCommsEffect);
+            company.FabricationBlocks = RestoredBlocks(state.FabricationBlocks, company, CompanyRecord.RemoveFabricationEffect);
+            company.StandardWeaponsFabBlocks = RestoredBaseBlocks(state.StandardWeaponsFabBlocks, company, CompanyRecord.RemoveStandardWeaponsFabEffect, null);
+            company.AdvancedWeaponsFabBlocks = RestoredBaseBlocks(state.AdvancedWeaponsFabBlocks, company, CompanyRecord.RemoveAdvancedWeaponsFabEffect, null);
+            company.EnsureTierBlocks();
+            for (int tier = 1; tier <= 6; tier++)
+            {
+                int? savedTier = null;
+                if (state.ModuleTierBlocks != null && state.ModuleTierBlocks.Count >= tier)
+                    savedTier = state.ModuleTierBlocks[tier - 1];
+                company.ModuleTierBlocks[tier] = RestoredBaseBlocks(savedTier, company, CompanyRecord.RemoveTierFabEffect(tier), CompanyRecord.RemoveTechFabEffect(tier));
+            }
+            company.ActiveFabrication = RestoreFabrication(state.ActiveFabrication);
+            if (state.LifeSupportSystems.HasValue)
+            {
+                company.LifeSupportSystems = state.LifeSupportSystems.Value < 0 ? 0 : state.LifeSupportSystems.Value;
+                company.AbandonmentDays = state.AbandonmentDays ?? -1;
+            }
+            else
+                company.SyncLifeSupportFromInstallations();
+            if (company.LifeSupportSystems > 0)
+                company.AbandonmentDays = -1;
+            else if (company.AbandonmentDays < 0)
+                company.AbandonmentDays = CompanyRecord.AbandonmentStart;
+            company.BreakageChanceTenths = state.BreakageChanceTenths < 0 ? 0 : state.BreakageChanceTenths;
+            if (state.BreakageDaysSinceTick.HasValue)
+                company.BreakageDaysSinceTick = state.BreakageDaysSinceTick.Value < 0 ? 0 : state.BreakageDaysSinceTick.Value;
+            else
+                company.BreakageDaysSinceTick = int.MaxValue;
 
             company.Pilots = new List<Pilot>();
             if (state.Pilots != null)
@@ -1239,7 +1341,24 @@ namespace SpaceMercsVibed
             public int HangarEfficiency { get; set; }
             public bool BillsDue { get; set; }
             public int MothershipUpkeep { get; set; }
-            public bool CanNavigate { get; set; }
+            public int MaintenancePoints { get; set; } = 10;
+            public int FabricatorEfficiency { get; set; } = 10;
+            public int? LocalTravelBlocks { get; set; }
+            public int? FtlTravelBlocks { get; set; }
+            public int? ViewMissionsBlocks { get; set; }
+            public int? DeploySquadronBlocks { get; set; }
+            public int? RefitShipBlocks { get; set; }
+            public int? RepairShipBlocks { get; set; }
+            public int? OpenCommsBlocks { get; set; }
+            public int? FabricationBlocks { get; set; }
+            public int? StandardWeaponsFabBlocks { get; set; }
+            public int? AdvancedWeaponsFabBlocks { get; set; }
+            public List<int> ModuleTierBlocks { get; set; }
+            public FabricationDto ActiveFabrication { get; set; }
+            public int? LifeSupportSystems { get; set; }
+            public int? AbandonmentDays { get; set; }
+            public int BreakageChanceTenths { get; set; }
+            public int? BreakageDaysSinceTick { get; set; }
             public bool CanTrade { get; set; }
             public bool CanTransmit { get; set; }
             public string CommanderName { get; set; }
@@ -1251,6 +1370,7 @@ namespace SpaceMercsVibed
             public string ActiveEvent { get; set; }
             public int ActiveEventChoice { get; set; } = -1;
             public MothershipDto Mothership { get; set; }
+            public List<InstallationDto> Installations { get; set; }
             public List<PilotDto> Pilots { get; set; } = new();
             public List<string> HiredHeroes { get; set; } = new();
             public List<ShipDto> Ships { get; set; } = new();
@@ -1272,6 +1392,167 @@ namespace SpaceMercsVibed
             public string Name { get; set; }
             public int Upkeep { get; set; }
             public string MothershipType { get; set; }
+        }
+
+        public sealed class InstallationDto
+        {
+            public string Name { get; set; }
+            public string Description { get; set; }
+            public string State { get; set; }
+            public int InstallCost { get; set; }
+            public int RepairCost { get; set; }
+            public int InstallCredits { get; set; }
+            public int RepairCredits { get; set; }
+            public int ChargedCredits { get; set; }
+            public int PointsRemaining { get; set; }
+            public List<string> BrokenEffects { get; set; }
+            public List<string> FixedEffects { get; set; }
+            public List<string> InstallEffects { get; set; }
+            public bool Installing { get; set; }
+            public List<InstallationDto> Children { get; set; }
+        }
+
+        static List<InstallationDto> CaptureInstallations(List<MothershipInstallation> nodes)
+        {
+            var list = new List<InstallationDto>();
+            if (nodes == null)
+                return list;
+            for (int i = 0; i < nodes.Count; i++)
+            {
+                if (nodes[i] != null)
+                    list.Add(CaptureInstallation(nodes[i]));
+            }
+            return list;
+        }
+
+        static InstallationDto CaptureInstallation(MothershipInstallation item)
+        {
+            var dto = new InstallationDto
+            {
+                Name = item.Name ?? "",
+                Description = item.Description ?? "",
+                State = item.Label,
+                InstallCost = item.InstallCost,
+                RepairCost = item.RepairCost,
+                InstallCredits = item.InstallCredits,
+                RepairCredits = item.RepairCredits,
+                ChargedCredits = item.ChargedCredits,
+                PointsRemaining = item.Condition == MothershipCondition.WorkInProgress ? item.PointsRemaining : 0,
+                BrokenEffects = new List<string>(),
+                FixedEffects = new List<string>(),
+                InstallEffects = new List<string>(),
+                Installing = item.Installing,
+                Children = new List<InstallationDto>()
+            };
+            if (item.BrokenEffects != null)
+            {
+                for (int i = 0; i < item.BrokenEffects.Count; i++)
+                {
+                    if (!string.IsNullOrWhiteSpace(item.BrokenEffects[i]))
+                        dto.BrokenEffects.Add(item.BrokenEffects[i]);
+                }
+            }
+            if (item.FixedEffects != null)
+            {
+                for (int i = 0; i < item.FixedEffects.Count; i++)
+                {
+                    if (!string.IsNullOrWhiteSpace(item.FixedEffects[i]))
+                        dto.FixedEffects.Add(item.FixedEffects[i]);
+                }
+            }
+            if (item.InstallEffects != null)
+            {
+                for (int i = 0; i < item.InstallEffects.Count; i++)
+                {
+                    if (!string.IsNullOrWhiteSpace(item.InstallEffects[i]))
+                        dto.InstallEffects.Add(item.InstallEffects[i]);
+                }
+            }
+            if (item.Children != null)
+            {
+                for (int i = 0; i < item.Children.Count; i++)
+                {
+                    if (item.Children[i] != null)
+                        dto.Children.Add(CaptureInstallation(item.Children[i]));
+                }
+            }
+            return dto;
+        }
+
+        static List<MothershipInstallation> RestoreInstallations(List<InstallationDto> nodes)
+        {
+            var list = new List<MothershipInstallation>();
+            if (nodes == null)
+                return list;
+            for (int i = 0; i < nodes.Count; i++)
+            {
+                MothershipInstallation item = RestoreInstallation(nodes[i]);
+                if (item != null)
+                    list.Add(item);
+            }
+            return list;
+        }
+
+        static MothershipInstallation RestoreInstallation(InstallationDto dto)
+        {
+            if (dto == null)
+                return null;
+            if (!MothershipInstallation.TryParseState(dto.State, out MothershipCondition condition))
+                throw new InvalidDataException("Installation '" + (dto.Name ?? "") + "' has state '" + (dto.State ?? "") + "'.");
+            var item = new MothershipInstallation
+            {
+                Name = dto.Name ?? "",
+                Description = dto.Description ?? "",
+                InstallCost = dto.InstallCost,
+                RepairCost = dto.RepairCost,
+                InstallCredits = dto.InstallCredits < 0 ? 0 : dto.InstallCredits,
+                RepairCredits = dto.RepairCredits < 0 ? 0 : dto.RepairCredits,
+                ChargedCredits = dto.ChargedCredits < 0 ? 0 : dto.ChargedCredits,
+                Condition = condition,
+                State = MothershipInstallation.LabelOf(condition),
+                PointsRemaining = condition == MothershipCondition.WorkInProgress ? dto.PointsRemaining : 0,
+                BrokenEffects = new List<string>(),
+                FixedEffects = new List<string>(),
+                InstallEffects = new List<string>(),
+                Installing = condition == MothershipCondition.WorkInProgress && dto.Installing,
+                Children = new List<MothershipInstallation>()
+            };
+            if (item.PointsRemaining < 0)
+                item.PointsRemaining = 0;
+            if (dto.BrokenEffects != null)
+            {
+                for (int i = 0; i < dto.BrokenEffects.Count; i++)
+                {
+                    if (!string.IsNullOrWhiteSpace(dto.BrokenEffects[i]))
+                        item.BrokenEffects.Add(dto.BrokenEffects[i]);
+                }
+            }
+            if (dto.FixedEffects != null)
+            {
+                for (int i = 0; i < dto.FixedEffects.Count; i++)
+                {
+                    if (!string.IsNullOrWhiteSpace(dto.FixedEffects[i]))
+                        item.FixedEffects.Add(dto.FixedEffects[i]);
+                }
+            }
+            if (dto.InstallEffects != null)
+            {
+                for (int i = 0; i < dto.InstallEffects.Count; i++)
+                {
+                    if (!string.IsNullOrWhiteSpace(dto.InstallEffects[i]))
+                        item.InstallEffects.Add(dto.InstallEffects[i]);
+                }
+            }
+            if (dto.Children != null)
+            {
+                for (int i = 0; i < dto.Children.Count; i++)
+                {
+                    MothershipInstallation child = RestoreInstallation(dto.Children[i]);
+                    if (child != null)
+                        item.Children.Add(child);
+                }
+            }
+            return item;
         }
 
         public sealed class PilotDto
@@ -1389,6 +1670,13 @@ namespace SpaceMercsVibed
             public string Text { get; set; }
             public bool AdvancesDay { get; set; }
             public int ResolvedIndex { get; set; } = -1;
+        }
+
+        public sealed class FabricationDto
+        {
+            public string Name { get; set; }
+            public bool Weapon { get; set; }
+            public int DaysRemaining { get; set; }
         }
 
         public sealed class RepairDto

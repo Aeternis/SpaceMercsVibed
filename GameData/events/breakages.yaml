@@ -1,0 +1,15 @@
+Title: Shipboard Mishap
+Description: A deep, reverberating clang reverberates through the ship, and the overhead lighting flickers.\n\nA few minutes later, your maintenance chief calls up to explain what happened.
+Choices:
+  - Text: Listen to the Report
+    ResolutionText: "\"We should have caught it earlier, Commander, but we're just spread too thin. Damned thing will take days to fix.\"\n\nYou sigh and pinch your forhead. \"Was anyone hurt?\"\n\n\"No, Commander, thank God. I'll send up the requisition for the fix as soon as I've got it written up.\""
+    SideEffects:
+      - Break Random Component
+
+Title: System Outage
+Description: The maintenance chief calls up to report another system outage aboard the mothership.
+Choices:
+  - Text: Listen to the Report
+    ResolutionText: "\"Looks like parts fatigue, or some other random failure. Nothing unexpected on a ship like this.\"\n\nYou shake your head. \"How much is it going to cost us?\"\n\n\"I'll get you the write up in an hour or so.\""
+    SideEffects:
+      - Break Random Component

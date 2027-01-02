@@ -1,5 +1,5 @@
 Title: False Alarm
-Description: An alert klaxon blares throughout the ship. It cuts off just before you reach the bridge, where a sheepish duty officer mutters that it was only a false alarm.
+Description: An alert klaxon blares throughout the ship.\n\nIt cuts off just before you reach the bridge, where a sheepish duty officer mutters that it was only a false alarm.
 Choices:
   - Text: Continue
     ResolutionText: "You hear the crew grumbling about needless alerts all day."

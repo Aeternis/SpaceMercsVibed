@@ -233,7 +233,7 @@ namespace SpaceMercsVibed
             int shift = DividedLayout.LeftShift(_fonts[0]);
             _buttons.Add(new HitButton
             {
-                Area = UiChrome.Measure(_fonts[1], "Game Menu", 40, 25 + shift),
+                Area = UiChrome.Measure(_fonts[1], "Menu", 40, DividedLayout.TitleY),
                 Kind = HitKind.Menu
             });
 
@@ -289,14 +289,12 @@ namespace SpaceMercsVibed
             bool menuHot = _hasHover && _hover.Kind == HitKind.Menu;
             bool backHot = _hasHover && _hover.Kind == HitKind.Back;
             int shift = DividedLayout.LeftShift(_fonts[0]);
-            DividedLayout.DrawTitle(spriteBatch, _fonts[0], "READY ROOM", width);
-            Rectangle menuArea = UiChrome.Measure(_fonts[1], "Game Menu", 40, 25 + shift);
-            UiChrome.Draw(spriteBatch, _pixel, _fonts[1], "Game Menu", menuArea, menuHot, false);
+            DividedLayout.DrawTitle(spriteBatch, _fonts[0], "READY ROOM", width, 25 + shift);
+            Rectangle menuArea = UiChrome.Measure(_fonts[1], "Menu", 40, DividedLayout.TitleY);
+            UiChrome.Draw(spriteBatch, _pixel, _fonts[1], "Menu", menuArea, menuHot, false);
 
             int leftX = 50;
             int listStartY = 90 + shift;
-
-            spriteBatch.DrawString(_fonts[0], "Pilots", new Vector2(leftX, listStartY - 35), Color.CornflowerBlue);
 
             var pilots = _game.Company.Pilots;
 
@@ -337,8 +335,6 @@ namespace SpaceMercsVibed
             int rightX = DividedLayout.RightContentX(width, 40);
             int detailY = 90;
             DrawPilotPlate(spriteBatch, width);
-
-            spriteBatch.DrawString(_fonts[0], "Pilot Details", new Vector2(rightX, detailY - 35), Color.CornflowerBlue);
 
             if (pilots.Count > 0 && _selectedIndex >= 0 && _selectedIndex < pilots.Count)
             {

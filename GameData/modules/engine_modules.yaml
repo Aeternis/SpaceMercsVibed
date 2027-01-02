@@ -1,4 +1,5 @@
 - Name: "Compact Gravitic Drive"
+  Tier: 0
   CpuCost: 0
   EngCost: 0
   WepCost: 0
@@ -16,6 +17,7 @@
   Description: "The standard strike-scale gravitic drive powers most small spacecraft in the Reach, both military and civilian."
 
 - Name: "Compact Ion Stream Drive"
+  Tier: 1
   CpuCost: 0
   EngCost: 2
   WepCost: 0
@@ -36,6 +38,7 @@
   Description: "License-built copy of a Cold Refuge drive system. While performance is lower compared to the gravitic drive, it is significantly stealthier."
 
 - Name: "Compact Reaction Drive"
+  Tier: 1
   CpuCost: 0
   EngCost: 2 
   WepCost: 0

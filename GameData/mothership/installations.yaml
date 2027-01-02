@@ -1,0 +1,331 @@
+- Name: Drive System
+  State: Broken
+  InstallCost: 0
+  RepairCost: 100
+  RepairCredits: 2000
+  Description: "The mothership's drive system moves it from place to place."
+  BrokenEffects:
+    - Remove Local Travel
+    - Remove FTL Travel
+  FixedEffects:
+    - Restore Local Travel
+    - Restore FTL Travel
+  Children:
+    - Name: Heavy Gravitic Drive
+      State: Broken
+      InstallCost: 0
+      RepairCost: 200
+      RepairCredits: 2000
+      Description: "The gravitic drive can push even a large vessel to several gees of acceleration by folding space to pull the ship in the desired direction. Without it, the ship is immobile."
+      BrokenEffects: 
+        - Remove Local Travel
+      FixedEffects:
+        - Restore Local Travel
+    - Name: Himura Drive
+      State: Broken
+      InstallCost: 0
+      RepairCost: 200
+      RepairCredits: 2000
+      Description: "The Himura Transitor is a second-generation space-folding FTL drive capable of moving the vessel across several light-years of space in a few seconds using a calculated series of space-folding jump transitions. It has been the most popular star drive technology in the Reach for more than 200 years, replacing the older, shorter-ranged, but less complex Xiou-Edwards Projector drive."
+      BrokenEffects:
+        - Remove FTL Travel
+      FixedEffects:
+        - Restore FTL Travel
+    - Name: Navigation Computer
+      State: Working Order
+      RepairCredits: 2000
+      Description: "Most spacers are incapable of computing a local space course, let alone an FTL course, by hand; a specialized computer aboard most large vessels handles this complex and highly error-prone task."  
+      BrokenEffects:
+        - Remove Local Travel
+        - Remove FTL Travel
+      FixedEffects:
+       - Restore Local Travel
+       - Restore FTL Travel
+    - Name: Helm Control
+      State: Broken
+      InstallCost: 0
+      RepairCost: 100
+      RepairCredits: 2000
+      Description: "The ship's helmsman controls the drive systems and maneuvering thrusters from a station on the bridge or from a secondary station using the onboard helm control software and control system."  
+      BrokenEffects:
+        - Remove Local Travel
+        - Remove FTL Travel
+      FixedEffects:
+       - Restore Local Travel
+       - Restore FTL Travel
+- Name: Hangar
+  State: Working Order
+  InstallCost: 0
+  RepairCost: 200
+  RepairCredits: 2000
+  BrokenEffects: []
+  FixedEffects: []
+  Description: "The mothership's hangar, cavernous and always echoing with the clamor of activity, is the centerpiece of mercenary operations."
+  Children:
+    - Name: Workshop
+      State: Working Order
+      InstallCost: 0
+      RepairCost: 100
+      RepairCredits: 2000
+      Description: "The workshop on the deck below the hangar, complete with a lift capable of moving a strike-ship in and out, contains all the tooling required to refit strike-rigws in the field."
+      BrokenEffects: 
+        - Remove Refit Ship 
+        - Decrease Hangar Efficiency
+      FixedEffects: 
+        - Restore Refit Ship
+        - Increase Hangar Efficiency
+      Children:
+        - Name: System Test Station
+          State: Not Installed
+          InstallCost: 100
+          RepairCost: 50
+          RepairCredits: 2000
+          Description: "A dedicated system testing bench in the workshop, complete with adaptive testing equipment, reduces the need to test modules once they're installed in the rig, often in hard-to-reach interior bays."
+          InstallEffects: 
+            - Increase Hangar Efficiency
+          BrokenEffects:
+            - Decrease Hangar Efficiency
+            - Decrease Hangar Efficiency
+          FixedEffects: 
+            - Increase Hangar Efficiency
+            - Increase Hangar Efficiency
+        - Name: Robotic Hoists
+          State: Not Installed
+          InstallCost: 200
+          RepairCost: 100
+          RepairCredits: 2000
+          Description: "Robotic hoists in the workshop help maneuver heavy parts into and out of the strike rig and hold them in place while the fasteners are tightened, minimizing the need to wrestle them into place by hand."
+          InstallEffects:
+            - Increase Hangar Efficiency
+          BrokenEffects:
+            - Decrease Hangar Efficiency
+            - Decrease Hangar Efficiency
+          FixedEffects: 
+            - Increase Hangar Efficiency
+            - Increase Hangar Efficiency
+    - Name: Repair Cradle
+      State: Working Order
+      InstallCost: 0
+      RepairCost: 100
+      RepairCredits: 2000
+      Description: "Damaged strike rigs are hoisted into the repair cradle to allow technicians easier access from all directions, and to support its weight even when structural support frames are removed and replaced."
+      BrokenEffects: 
+        - Remove Repair Ship
+      FixedEffects: 
+        - Restore Repair Ship
+    - Name: Launch Rails
+      State: Working Order
+      InstallCost: 0
+      RepairCost: 100
+      RepairCredits: 2000
+      Description: "While strike-scale ships can fly into and out of the hangar under their own power, getting on-station for immediate-term contracts usually requires them being fired toward the mission area on the launch rails, propelling them in seconds to velocities they would take hours to reach under their own power."
+      BrokenEffects: 
+        - Remove Accept Mission
+      FixedEffects: 
+        - Restore Accept Mission
+
+        
+- Name: Habitation Complex
+  State: Working Order
+  InstallCost: 0
+  RepairCost: 150
+  RepairCredits: 2000
+  BrokenEffects: []
+  FixedEffects: []
+  Description: "The home of everyone in the company, the hab complex is the only part of the ship's interior volume besides the hangar which is pressure-sealed and served by the atmospherics."
+  Children:
+    - Name: Food-Fab Processor 
+      State: Working Order
+      InstallCost: 0
+      RepairCost: 20
+      RepairCredits: 2000
+      Description: "By adding texture proteins and flavor additives, a food-fab processor turns evil-tasting nutrient slurry into something resembling real food, loosely comparable to the contents of a 21st century budget-brand microwave dinner tray."
+      BrokenEffects: 
+        - Reduce Morale
+      FixedEffects: 
+        - Increase Morale
+      Children: 
+      - Name: Additional Food-Fab Bank
+        State: Not Installed
+        InstallCredits: 10000
+        InstallCost: 50
+        RepairCost: 20
+        RepairCredits: 2000
+        Description: "Adding a second bank of food-fab stations to the mess hall reduces wait time and minimizes the downtime incurred by maintenance to the machinery."
+        InstallEffects: 
+          - Increase Morale
+        BrokenEffects: 
+          - Reduce Morale
+        FixedEffects: 
+          - Increase Morale
+    - Name: Synthetic Coffee Dispensers
+      State: Working Order
+      InstallCost: 0
+      RepairCost: 30
+      RepairCredits: 2000
+      Description: "Though the food-fab machinery can produce spacers' synthetic coffee, several dedicated coffee-dispensation machines are spread throughout the habitation complex, providing easy access to the bitter-tasting caffeine drink."
+      BrokenEffects: 
+        - Reduce Morale
+        - Reduce Maintenance Efficiency
+      FixedEffects: 
+        - Increase Morale
+        - Increase Maintenance Efficiency
+      Children:
+        - Name: Deluxe Coffee Station
+          State: Not Installed
+          InstallCredits: 30000
+          InstallCost: 90
+          RepairCost: 30
+          RepairCredits: 2000
+          Description: "While it is still only capable of synthetic coffee, a specialty coffee-drink station uses high-pressure mixing vessels and water treatment to make the resulting drink far more pleasant, and also disguise it with various additives and flavoring agents."
+          InstallEffects: 
+            - Increase Morale
+            - Increase Morale
+            - Increase Hangar Efficiency
+          BrokenEffects: 
+            - Reduce Morale    
+            - Reduce Hangar Efficiency
+          FixedEffects: 
+            - Increase Morale
+            - Increase Hangar Efficiency
+    - Name: Primary Atmospherics
+      State: Working Order
+      InstallCost: 0
+      RepairCost: 20
+      RepairCredits: 2000
+      Description: "The atmospherics systems use bioengineered algae mats and electric lights to convert airborne carbon dioxide to oxygen. Carbon blocks can also be oxidized and fed into the system to replace oxygen lost to space. The atmospherics also manage the air's inert nitrogen content, and fight fires by flooding fire areas with high-nitrogen mix."
+      BrokenEffects: 
+        - Remove Life Support
+      FixedEffects: 
+        - Restore Life Support
+    - Name: Backup Atmospherics
+      State: Working Order
+      InstallCost: 0
+      RepairCost: 20
+      RepairCredits: 2000
+      Description: "A backup set of atmospherics machinery automatically switches on when the primary is down for maintenance or broken."
+      BrokenEffects: 
+        - Remove Life Support
+      FixedEffects: 
+        - Restore Life Support
+    - Name: Tertiary Atmospherics
+      State: Not Installed
+      InstallCost: 200
+      RepairCost: 20
+      RepairCredits: 2000
+      Description: "Most large starships have provision for installing additional atmospherics systems, which increases the reliability of this life-sustaining machinery on long-haul operations."
+      InstallEffects:
+        - Restore Life Support
+      BrokenEffects: 
+        - Remove Life Support
+      FixedEffects: 
+        - Restore Life Support
+
+
+- Name: Communication System
+  State: Working Order
+  InstallCost: 0
+  RepairCost: 100
+  RepairCredits: 2000
+  Description: "The main communications array is used both for transfer of business-related information and the crew's private communication. For long-distance communication, it transmits to and from a local HyperCast relay station, which is capable of faster-than-light transmissions to other relays in other star systems."
+  BrokenEffects: 
+    - Remove Open Comms
+    - Remove View Missions
+  FixedEffects: 
+    - Restore Open Comms
+    - Restore View Missions
+  Children:
+    - Name: Mission Board Interface    
+      State: Working Order
+      InstallCost: 0
+      RepairCost: 100
+      RepairCredits: 2000
+      Description: "Officially sanctioned mercenary contracts are advertised on a secure datasphere board hosted by the local Hypercast relay. A special encryption module is required to interact with this board, to minimize its invasion by civilian adventurers and hostile actors."
+      BrokenEffects: 
+        - Remove View Missions
+      FixedEffects: 
+        - Restore View Missions
+    - Name: Pirate Signal Scanner
+      State: Not Installed
+      InstallCost: 50
+      InstallCredits: 15000
+      RepairCost: 25
+      RepairCredits: 3000
+      Description: "Strand outlaws use a form of algorithmically band-wandering radio transmitter to minimize the chance that their communication is usefully intercepted by the authorities. This does cause bursts of apparently random interference intermittently on multiple comms bands, which is a sure sign of local pirate activity."
+      InstallEffects: []
+      BrokenEffects: []
+      FixedEffects: []
+
+
+- Name: Fabricator
+  State: Broken
+  InstallCost: 0
+  RepairCost: 50
+  RepairCredits: 1000
+  Description: "The fabricator uses base metals to construct replacement strike ship parts. While it has a small store of installed schematics, the data systems of any strike rigs contains the schematics for the systems its manufacturer considers essential to keep the unit flying."
+  BrokenEffects: 
+    - Remove Fabrication
+  FixedEffects:
+    - Restore Fabrication
+  Children:
+    - Name: Standard Astroframe Jig
+      State: Broken
+      InstallCost: 0
+      RepairCost: 50
+      RepairCredits: 5000
+      BrokenEffects: 
+        - Remove Tier 1 Fab
+      FixedEffects:
+        - Restore Tier 1 Fab
+    - Name: Sub-Assembly Optimizer
+      State: Not Installed
+      InstallCredits: 20000
+      InstallCost: 100
+      RepairCost: 80
+      RepairCredits: 2500
+      InstallEffects:
+        - Increase Fabricator Efficiency
+        - Increase Fabricator Efficiency
+      BrokenEffects: 
+        - Decrease Fabricator Efficiency
+      FixedEffects:
+        - Increase Fabricator Efficiency
+    - Name: Microcircuit Printer
+      State: Not Installed
+      InstallCredits: 25000
+      InstallCost: 100
+      RepairCost: 80
+      RepairCredits: 2500
+      InstallEffects:
+        - Restore Tier 2 Fab
+        - Increase Fabricator Efficiency
+      BrokenEffects: 
+        - Remove Tier 2 Fab
+      FixedEffects:
+        - Restore Tier 2 Fab
+    - Name: Nanoscale Actuators
+      State: Not Installed
+      InstallCredits: 100000
+      InstallCost: 250
+      RepairCost: 200
+      RepairCredits: 2500
+      InstallEffects:
+        - Restore Tier 3 Fab
+        - Increase Fabricator Efficiency
+      BrokenEffects: 
+        - Remove Tier 3 Fab
+      FixedEffects:
+        - Restore Tier 3 Fab
+    - Name: High-Precision Extruder
+      State: Not Installed
+      InstallCredits: 25000
+      InstallCost: 100
+      RepairCost: 80
+      RepairCredits: 2500
+      InstallEffects:
+        - Restore Standard Weapons Fab
+        - Increase Fabricator Efficiency
+      BrokenEffects: 
+        - Remove Standard Weapons Fab
+      FixedEffects:
+        - Restore Standard Weapons Fab

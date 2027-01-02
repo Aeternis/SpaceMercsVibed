@@ -24,6 +24,7 @@ namespace SpaceMercsVibed
             ShipType.AllShipTypes.Clear();
             PilotNames.Clear();
             HeroPilots.Clear();
+            MothershipInstallation.ClearCatalog();
         }
 
         // The codex screen needs names and completion totals. A live run already has them.
@@ -64,6 +65,7 @@ namespace SpaceMercsVibed
             string shipsPath = Path.Combine(baseDir, "GameData", "ships");
             string pilotsPath = Path.Combine(baseDir, "GameData", "pilots", "generated_pilots.yaml");
             string heroesPath = Path.Combine(baseDir, "GameData", "pilots", "hero_pilots.yaml");
+            string mothershipPath = Path.Combine(baseDir, "GameData", "mothership");
 
             // PopulateSideEffects already cleared the effect map. Register hero gains
             // before events and cards, so "Gain Hero {callsign}" resolves.
@@ -79,7 +81,12 @@ namespace SpaceMercsVibed
             List<ShipModule> modules    = YamlGameLoader.LoadShipModules(modulesPath);
             List<ShipType> ships    = YamlGameLoader.LoadShipTypes(shipsPath);
             PilotNames.Load(pilotsPath);
-            
+            MothershipInstallation.TakeCatalog(YamlGameLoader.LoadAllFromDirectory<MothershipInstallation>(mothershipPath));
+            company.Installations = MothershipInstallation.CloneCatalog();
+            company.SyncTravelBlocksFromInstallations();
+            company.SyncFabricatorFromInstallations();
+            company.SyncLifeSupportFromInstallations();
+
             company.Generator = new Generator(seed, missions, events, cards, ships, weapon_types, weapons, modules);
 
             return company;

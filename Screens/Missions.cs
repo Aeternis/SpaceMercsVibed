@@ -9,7 +9,7 @@ namespace SpaceMercsVibed
 {
     public class MissionsScreen : IScreen
     {
-        private enum HitKind { Menu, Mission, Accept, Back }
+        private enum HitKind { Menu, Mission, Accept, Back, DialogBack, NoticeClose }
 
         private struct HitButton
         {
@@ -31,6 +31,8 @@ namespace SpaceMercsVibed
         private MouseState _prevMouse;
         private Texture2D _pixel;
         private Texture2D _missions;
+        private bool _deployNotice;
+        private bool _dialogKeysOwn = true;
 
         public MissionsScreen(SpaceMercsGame game, SpriteFont[] fonts)
         {
@@ -53,7 +55,7 @@ namespace SpaceMercsVibed
             }
             _prevKeyboard = Keyboard.GetState();
             _prevMouse = Mouse.GetState();
-            var missions = AvailableMissions();
+            var missions = ShownMissions();
             if (missions.Count == 0) _selectedIndex = -1;
             else _selectedIndex = Math.Clamp(_selectedIndex, 0, missions.Count - 1);
         }
@@ -71,10 +73,31 @@ namespace SpaceMercsVibed
                 .ToList();
         }
 
+        private List<Mission> ShownMissions()
+        {
+            if (!_game.Company.CanViewMissions)
+                return new List<Mission>();
+            return AvailableMissions();
+        }
+
         public void Update(GameTime gameTime)
         {
             var kb = Keyboard.GetState();
             var mouse = Mouse.GetState();
+            if (!_game.Company.CanViewMissions)
+            {
+                UpdateAuthorityDialog(kb, mouse);
+                _prevKeyboard = kb;
+                _prevMouse = mouse;
+                return;
+            }
+            if (_deployNotice)
+            {
+                UpdateDeployNotice(kb, mouse);
+                _prevKeyboard = kb;
+                _prevMouse = mouse;
+                return;
+            }
             var missions = AvailableMissions();
 
             LayoutButtons(missions);
@@ -181,6 +204,13 @@ namespace SpaceMercsVibed
 
         private void AcceptSelected(List<Mission> missions)
         {
+            if (!_game.Company.CanDeploySquadron)
+            {
+                _deployNotice = true;
+                _dialogKeysOwn = true;
+                _hasHover = false;
+                return;
+            }
             if (missions.Count > 0 && _selectedIndex >= 0 && _selectedIndex < missions.Count)
                 _game.ChangeScreen(new MissionDeployScreen(_game, _fonts, missions[_selectedIndex]));
         }
@@ -192,7 +222,7 @@ namespace SpaceMercsVibed
             int shift = DividedLayout.LeftShift(_fonts[0]);
             _buttons.Add(new HitButton
             {
-                Area = UiChrome.Measure(_fonts[0], "Game Menu", 40, 18 + shift),
+                Area = UiChrome.Measure(_fonts[1], "Menu", 40, DividedLayout.TitleY),
                 Kind = HitKind.Menu
             });
 
@@ -237,16 +267,14 @@ namespace SpaceMercsVibed
 
             bool menuHot = _hasHover && _hover.Kind == HitKind.Menu;
             int shift = DividedLayout.LeftShift(_fonts[0]);
-            DividedLayout.DrawTitle(spriteBatch, _fonts[0], "MISSIONS", width);
-            Rectangle menuArea = UiChrome.Measure(_fonts[0], "Game Menu", 40, 18 + shift);
-            UiChrome.Draw(spriteBatch, _pixel, _fonts[0], "Game Menu", menuArea, menuHot, false);
+            DividedLayout.DrawTitle(spriteBatch, _fonts[0], "MISSIONS", width, 18 + shift);
+            Rectangle menuArea = UiChrome.Measure(_fonts[1], "Menu", 40, DividedLayout.TitleY);
+            UiChrome.Draw(spriteBatch, _pixel, _fonts[1], "Menu", menuArea, menuHot, false);
 
             int leftX = 50;
             int listY = 90 + shift;
 
-            spriteBatch.DrawString(_fonts[0], "Available Missions", new Vector2(leftX, listY - 35), Color.CornflowerBlue);
-
-            var missions = AvailableMissions();
+            var missions = ShownMissions();
             float textWidth = SubtitleWidth(width);
             MissionRows(missions, listY, textWidth, out float[] tops, out _);
 
@@ -288,8 +316,6 @@ namespace SpaceMercsVibed
                 : null;
             DrawDetailPlate(spriteBatch, width, detail);
 
-            spriteBatch.DrawString(_fonts[0], "Mission Details", new Vector2(rightX, detailY - 35), Color.CornflowerBlue);
-
             if (detail != null)
             {
                 var m = detail;
@@ -318,6 +344,17 @@ namespace SpaceMercsVibed
 
             spriteBatch.DrawString(_fonts[1], "U/D Select   |   Tab = Switch   |   Enter = Accept   |   Esc = Overview   |   M = Game Menu",
                 new Vector2(50, height - 30), Color.DarkGray, 0f, Vector2.Zero, 0.75f, SpriteEffects.None, 0f);
+
+            if (!_game.Company.CanViewMissions)
+                DrawBlockDialog(spriteBatch, viewport, "No Connection with Mission Authority",
+                    "The mission board cannot be reached until the following breakages are restored:",
+                    _game.Company.BlockingInstallationNames(CompanyRecord.RemoveViewMissionsEffect),
+                    "Back", HitKind.DialogBack);
+            else if (_deployNotice)
+                DrawBlockDialog(spriteBatch, viewport, null,
+                    "Until the following breakages are repaired, the hangar crew cannot launch strike operations.",
+                    _game.Company.BlockingInstallationNames(CompanyRecord.RemoveDeploySquadronEffect),
+                    "Close", HitKind.NoticeClose);
         }
 
         private static string MissionSubtitle(Mission mission)
@@ -495,6 +532,123 @@ namespace SpaceMercsVibed
         {
             Vector2 size = font.MeasureString(string.IsNullOrEmpty(text) ? " " : text) * scale;
             return new Rectangle((int)x, (int)y, Math.Max(1, (int)Math.Ceiling(size.X)), Math.Max(1, (int)Math.Ceiling(size.Y)));
+        }
+
+        private void UpdateAuthorityDialog(KeyboardState kb, MouseState mouse)
+        {
+            List<string> names = _game.Company.BlockingInstallationNames(CompanyRecord.RemoveViewMissionsEffect);
+            Rectangle panel = BlockPanel(_game.GraphicsDevice.Viewport,
+                "The mission board cannot be reached until the following breakages are restored:", names.Count, true);
+            LayoutDialogButton(panel, "Back", HitKind.DialogBack);
+            TrackDialogHover(mouse);
+            bool clicked = UiPointer.LeftPressed(mouse, _prevMouse) && _hasHover && _hover.Kind == HitKind.DialogBack;
+            if (IsPressed(kb, Keys.Escape) || IsPressed(kb, Keys.Back) || IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space) || clicked)
+                _game.ChangeScreen(new OverviewScreen(_game, _fonts));
+            else if (IsPressed(kb, Keys.M))
+                _game.ChangeScreen(new InGameMenuScreen(_game, _fonts, this));
+        }
+
+        private void UpdateDeployNotice(KeyboardState kb, MouseState mouse)
+        {
+            List<string> names = _game.Company.BlockingInstallationNames(CompanyRecord.RemoveDeploySquadronEffect);
+            Rectangle panel = BlockPanel(_game.GraphicsDevice.Viewport,
+                "Until the following breakages are repaired, the hangar crew cannot launch strike operations.", names.Count, false);
+            LayoutDialogButton(panel, "Close", HitKind.NoticeClose);
+            TrackDialogHover(mouse);
+            bool clicked = UiPointer.LeftPressed(mouse, _prevMouse) && _hasHover && _hover.Kind == HitKind.NoticeClose;
+            if (IsPressed(kb, Keys.Escape) || IsPressed(kb, Keys.Back) || IsPressed(kb, Keys.Enter) || IsPressed(kb, Keys.Space) || clicked)
+            {
+                _deployNotice = false;
+                _dialogKeysOwn = true;
+                _hasHover = false;
+                return;
+            }
+            if (IsPressed(kb, Keys.M))
+                _game.ChangeScreen(new InGameMenuScreen(_game, _fonts, this));
+        }
+
+        private void TrackDialogHover(MouseState mouse)
+        {
+            if (!UiInput.Moved(mouse, _prevMouse))
+                return;
+            int hit = UiPointer.HitTest(_buttons, button => button.Area, mouse.Position);
+            _hasHover = hit >= 0;
+            if (_hasHover)
+            {
+                _hover = _buttons[hit];
+                _dialogKeysOwn = false;
+            }
+        }
+
+        private void LayoutDialogButton(Rectangle panel, string label, HitKind kind)
+        {
+            _buttons.Clear();
+            _buttons.Add(new HitButton
+            {
+                Area = UiChrome.Measure(_fonts[1], label, panel.X + 28, panel.Bottom - 52),
+                Kind = kind
+            });
+        }
+
+        private Rectangle BlockPanel(Viewport viewport, string body, int nameCount, bool titled)
+        {
+            int w = 860;
+            if (w > viewport.Width - 48)
+                w = Math.Max(420, viewport.Width - 48);
+            int bodyLines = 1;
+            if (_fonts[1] != null)
+                bodyLines = WrapLine(_fonts[1], body, w - 56, 1f).Count;
+            if (bodyLines < 1)
+                bodyLines = 1;
+            float lineH = _fonts[1] != null ? _fonts[1].MeasureString("Ay").Y : 22f;
+            int h = (titled ? 92 : 44) + (int)Math.Ceiling(bodyLines * lineH) + 24 + nameCount * 28 + 72;
+            int maxH = viewport.Height - 48;
+            if (h > maxH)
+                h = Math.Max(180, maxH);
+            if (h < 200)
+                h = 200;
+            return new Rectangle((viewport.Width - w) / 2, (viewport.Height - h) / 2, w, h);
+        }
+
+        private void DrawBlockDialog(SpriteBatch spriteBatch, Viewport viewport, string title, string body, List<string> names, string buttonLabel, HitKind kind)
+        {
+            if (_pixel == null || _fonts[0] == null || _fonts[1] == null)
+                return;
+            int nameCount = names != null ? names.Count : 0;
+            bool titled = !string.IsNullOrEmpty(title);
+            Rectangle panel = BlockPanel(viewport, body, nameCount, titled);
+            spriteBatch.Draw(_pixel, viewport.Bounds, Color.Black * 0.55f);
+            spriteBatch.Draw(_pixel, panel, new Color(12, 16, 28) * 0.96f);
+            DrawRect(spriteBatch, panel, Color.LightGray);
+
+            int x = panel.X + 28;
+            int y = panel.Y + 24;
+            if (titled)
+            {
+                spriteBatch.DrawString(_fonts[0], title, new Vector2(x, y), Color.White);
+                y += 48;
+            }
+            List<string> lines = WrapLine(_fonts[1], body, panel.Width - 56, 1f);
+            float lineH = _fonts[1].MeasureString("Ay").Y;
+            for (int i = 0; i < lines.Count; i++)
+            {
+                spriteBatch.DrawString(_fonts[1], lines[i], new Vector2(x, y), Color.LightGray);
+                y += (int)Math.Ceiling(lineH);
+            }
+            y += 16;
+            int limit = panel.Bottom - 72;
+            if (names != null)
+            {
+                for (int i = 0; i < names.Count && y <= limit; i++)
+                {
+                    spriteBatch.DrawString(_fonts[1], names[i], new Vector2(x, y), Color.White);
+                    y += 28;
+                }
+            }
+
+            LayoutDialogButton(panel, buttonLabel, kind);
+            bool hot = _hasHover && _hover.Kind == kind;
+            UiChrome.Draw(spriteBatch, _pixel, _fonts[1], buttonLabel, _buttons[0].Area, hot, _dialogKeysOwn && !hot);
         }
 
         private void DrawRect(SpriteBatch spriteBatch, Rectangle rect, Color color)

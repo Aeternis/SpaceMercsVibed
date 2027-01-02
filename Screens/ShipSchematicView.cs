@@ -821,7 +821,7 @@ namespace SpaceMercsVibed
                 AddWrapped(weapon.DisplayName(), Color.White, wrap);
                 if (!expanded)
                     return;
-                AddWrapped("Damage: " + weapon.Damage, Color.LightGray, wrap);
+                AddWrapped("Damage: " + weapon.HitDamage(), Color.LightGray, wrap);
                 AddWrapped("Range: " + weapon.Range, Color.LightGray, wrap);
                 AddWrapped("Cooldown: " + FormatSeconds(weapon.Cooldown), Color.LightGray, wrap);
                 AddWrapped("Power: WEP " + weapon.WepPowerCost(), Color.LightGray, wrap);

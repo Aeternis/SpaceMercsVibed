@@ -8,7 +8,7 @@ namespace SpaceMercsVibed
 {
     public class RefitScreen : IScreen
     {
-        enum HitKind { Repair, Stock, Reset, Cancel, Start, QuoteAccept, QuoteCancel, Discard, Keep, ResetYes }
+        enum HitKind { Menu, Repair, Stock, Reset, Cancel, Start, QuoteAccept, QuoteCancel, Discard, Keep, ResetYes }
         enum Popup { None, Cancel, Reset, Work }
 
         const int FocusRepair = 0;
@@ -62,6 +62,7 @@ namespace SpaceMercsVibed
         const float NoteFade = 3f;
         const float NoteBlink = 0.3f;
         const int NotesTop = 400;
+        int _leftDrop;
         int _scroll;
         int _contentHeight;
         Rectangle _inventoryPanel;
@@ -152,7 +153,8 @@ namespace SpaceMercsVibed
 
             bool pressed = UiPointer.LeftPressed(mouse, _prevMouse);
             int tab = _tabHover;
-            if (_session != null && !_dragArmed && pressed && _buttonHover >= 0)
+            if (!_dragArmed && pressed && _buttonHover >= 0
+                && (_buttons[_buttonHover].Kind == HitKind.Menu || _session != null))
                 Activate(_buttons[_buttonHover].Kind);
             else if (_session != null && !_dragArmed && pressed && tab >= 0)
             {
@@ -170,7 +172,9 @@ namespace SpaceMercsVibed
             if (!_dragArmed)
             {
                 bool allow = UiInput.AllowArrows(mouse, _prevMouse, _buttonHover >= 0 || _rowHover >= 0 || _tabHover >= 0);
-                if (IsPressed(kb, Keys.Escape))
+                if (IsPressed(kb, Keys.M))
+                    Activate(HitKind.Menu);
+                else if (IsPressed(kb, Keys.Escape))
                     BeginPopup(Popup.Cancel, 1);
                 else if (IsPressed(kb, Keys.Tab))
                 {
@@ -311,15 +315,30 @@ namespace SpaceMercsVibed
 
         void Activate(HitKind kind)
         {
+            if (kind == HitKind.Menu)
+            {
+                _game.ChangeScreen(new InGameMenuScreen(_game, _fonts, this));
+                return;
+            }
             if (_session == null)
                 return;
             if (kind == HitKind.Repair)
             {
+                if (!_game.Company.CanRepairShip)
+                {
+                    SetNotes(new List<string> { "The repair systems need to be fixed first." }, true);
+                    return;
+                }
                 _session.RepairWorking();
                 SetNotes(new List<string> { "Hull, armor, structure, and critical hits repaired. Destroyed systems were left in place." }, false);
             }
             else if (kind == HitKind.Stock)
             {
+                if (!_game.Company.CanRefitShip)
+                {
+                    SetNotes(new List<string> { "The workshop cannot refit ships until it is fixed." }, true);
+                    return;
+                }
                 List<string> warnings = new();
                 _session.StockWorking(warnings);
                 if (warnings.Count == 0)
@@ -333,6 +352,11 @@ namespace SpaceMercsVibed
                 BeginPopup(Popup.Cancel, 1);
             else if (kind == HitKind.Start)
             {
+                if (!_game.Company.CanRefitShip)
+                {
+                    SetNotes(new List<string> { "The workshop cannot refit ships until it is fixed." }, true);
+                    return;
+                }
                 _quote = _session.Quote(_game.Company);
                 if (_quote == null)
                 {
@@ -545,8 +569,11 @@ namespace SpaceMercsVibed
         {
             Viewport viewport = _game.GraphicsDevice.Viewport;
             _buttons.Clear();
+            Rectangle menu = UiChrome.Measure(_fonts[1], "Menu", 40, DividedLayout.TitleY);
+            _buttons.Add(new HitButton { Area = menu, Kind = HitKind.Menu });
+            _leftDrop = menu.Bottom + 8 - DividedLayout.TitleY;
             int x = 40;
-            int y = 200;
+            int y = 200 + _leftDrop;
             y = AddButton("Repair", HitKind.Repair, x, y);
             y = AddButton("Stock Config", HitKind.Stock, x, y);
             y = AddButton("Reset", HitKind.Reset, x, y);
@@ -887,7 +914,7 @@ namespace SpaceMercsVibed
             Ship ship = _session != null ? _session.Working : _ship;
             string identifier = ship != null ? ship.Identifier : "";
             string title = string.IsNullOrEmpty(identifier) ? "Refit" : "Refit " + identifier;
-            spriteBatch.DrawString(_fonts[0], title, new Vector2(40, DividedLayout.TitleY), MainMenuScreen.RoguesColor,
+            spriteBatch.DrawString(_fonts[0], title, new Vector2(40, DividedLayout.TitleY + _leftDrop), MainMenuScreen.RoguesColor,
                 0f, Vector2.Zero, DividedLayout.TitleScale, SpriteEffects.None, 0f);
             if (ship != null)
             {
@@ -896,20 +923,20 @@ namespace SpaceMercsVibed
                 float width = _fonts[1].MeasureString(name).X;
                 if (width > 250f && width > 1f)
                     scale = 250f / width;
-                spriteBatch.DrawString(_fonts[1], name, new Vector2(40, 96), Color.White, 0f, Vector2.Zero, scale, SpriteEffects.None, 0f);
+                spriteBatch.DrawString(_fonts[1], name, new Vector2(40, 96 + _leftDrop), Color.White, 0f, Vector2.Zero, scale, SpriteEffects.None, 0f);
                 string pools = "WEP " + ship.WeaponPower + "/" + ship.MaxWeaponPower
                     + "   ENG " + ship.EnginePower + "/" + ship.MaxEnginePower
                     + "   CPU " + ship.ComputerPower + "/" + ship.MaxComputerPower;
-                spriteBatch.DrawString(_fonts[1], pools, new Vector2(40, 124), Color.LightGray, 0f, Vector2.Zero, 0.85f, SpriteEffects.None, 0f);
-                spriteBatch.DrawString(_fonts[1], OptionalLine(ship), new Vector2(40, 148), Color.LightGray, 0f, Vector2.Zero, 0.85f, SpriteEffects.None, 0f);
-                spriteBatch.DrawString(_fonts[1], "Maximum weapon size: " + ship.WeaponSize, new Vector2(40, 172), Color.LightGray, 0f, Vector2.Zero, 0.85f, SpriteEffects.None, 0f);
+                spriteBatch.DrawString(_fonts[1], pools, new Vector2(40, 124 + _leftDrop), Color.LightGray, 0f, Vector2.Zero, 0.85f, SpriteEffects.None, 0f);
+                spriteBatch.DrawString(_fonts[1], OptionalLine(ship), new Vector2(40, 148 + _leftDrop), Color.LightGray, 0f, Vector2.Zero, 0.85f, SpriteEffects.None, 0f);
+                spriteBatch.DrawString(_fonts[1], "Maximum weapon size: " + ship.WeaponSize, new Vector2(40, 172 + _leftDrop), Color.LightGray, 0f, Vector2.Zero, 0.85f, SpriteEffects.None, 0f);
             }
 
             Point mouse = Mouse.GetState().Position;
             for (int i = 0; i < _buttons.Count; i++)
             {
                 HitButton button = _buttons[i];
-                bool selected = _keysOwn && FocusOf(button.Kind) == _focus;
+                bool selected = button.Kind != HitKind.Menu && _keysOwn && FocusOf(button.Kind) == _focus;
                 bool hovered = _popup == Popup.None && i == _buttonHover;
                 UiChrome.Draw(spriteBatch, _pixel, _fonts[1], LabelOf(button.Kind), button.Area, hovered, selected);
             }
@@ -919,7 +946,7 @@ namespace SpaceMercsVibed
                 _schematic.DrawRefit(spriteBatch, _session.Working, _schematicCenter.X, _schematicCenter.Y, _schematicSide);
 
             DrawInventory(spriteBatch, mouse);
-            spriteBatch.DrawString(_fonts[1], "Drag systems   |   Arrows move   |   Enter activates   |   Esc cancels",
+            spriteBatch.DrawString(_fonts[1], "Drag systems   |   Arrows move   |   Enter activates   |   Esc cancels   |   M = Menu",
                 new Vector2(40, viewport.Height - 30), Color.DarkGray, 0f, Vector2.Zero, 0.75f, SpriteEffects.None, 0f);
 
             if (_popup == Popup.None && !_dragLifted)
@@ -1002,7 +1029,7 @@ namespace SpaceMercsVibed
             int textBlock = lines.Count * 22;
             int panelW = inner + pad * 2;
             int panelH = pad + markH + gap + textBlock + pad;
-            var panel = new Rectangle(40, NotesTop, panelW, panelH);
+            var panel = new Rectangle(40, NotesTop + _leftDrop, panelW, panelH);
             _notePanel = panel;
 
             float alpha = NoteAlpha();
@@ -1128,12 +1155,19 @@ namespace SpaceMercsVibed
         // Left column only. NotesTop is reserved for the error panel, and the schematic starts at x = 300.
         void DrawControlsPlate(SpriteBatch spriteBatch)
         {
-            if (_pixel == null || _fonts[1] == null)
+            if (_pixel == null || _fonts[0] == null || _fonts[1] == null)
                 return;
             const int columnRight = 292;
-            Rectangle bounds = new Rectangle(40, 96, 1, 1);
-            bool any = false;
             Ship ship = _session != null ? _session.Working : _ship;
+            string identifier = ship != null ? ship.Identifier : "";
+            string title = string.IsNullOrEmpty(identifier) ? "Refit" : "Refit " + identifier;
+            Vector2 titleSize = _fonts[0].MeasureString(title) * DividedLayout.TitleScale;
+            Rectangle bounds = new Rectangle(
+                40,
+                DividedLayout.TitleY + _leftDrop,
+                Math.Max(1, (int)Math.Ceiling(titleSize.X)),
+                Math.Max(1, (int)Math.Ceiling(titleSize.Y)));
+            bool any = true;
             if (ship != null)
             {
                 string name = ship.DisplayName();
@@ -1141,14 +1175,13 @@ namespace SpaceMercsVibed
                 float nameWidth = _fonts[1].MeasureString(name).X;
                 if (nameWidth > 250f && nameWidth > 1f)
                     scale = 250f / nameWidth;
-                bounds = TextRect(40, 96, name, scale);
-                any = true;
+                bounds = Rectangle.Union(bounds, TextRect(40, 96 + _leftDrop, name, scale));
                 string pools = "WEP " + ship.WeaponPower + "/" + ship.MaxWeaponPower
                     + "   ENG " + ship.EnginePower + "/" + ship.MaxEnginePower
                     + "   CPU " + ship.ComputerPower + "/" + ship.MaxComputerPower;
-                bounds = Rectangle.Union(bounds, TextRect(40, 124, pools, 0.85f));
-                bounds = Rectangle.Union(bounds, TextRect(40, 148, OptionalLine(ship), 0.85f));
-                bounds = Rectangle.Union(bounds, TextRect(40, 172, "Maximum weapon size: " + ship.WeaponSize, 0.85f));
+                bounds = Rectangle.Union(bounds, TextRect(40, 124 + _leftDrop, pools, 0.85f));
+                bounds = Rectangle.Union(bounds, TextRect(40, 148 + _leftDrop, OptionalLine(ship), 0.85f));
+                bounds = Rectangle.Union(bounds, TextRect(40, 172 + _leftDrop, "Maximum weapon size: " + ship.WeaponSize, 0.85f));
             }
             for (int i = 0; i < _buttons.Count; i++)
             {
@@ -1165,8 +1198,9 @@ namespace SpaceMercsVibed
             }
             if (bounds.Right > columnRight)
                 bounds.Width = columnRight - bounds.X;
-            if (bounds.Bottom > NotesTop)
-                bounds.Height = NotesTop - bounds.Y;
+            int notesTop = NotesTop + _leftDrop;
+            if (bounds.Bottom > notesTop)
+                bounds.Height = notesTop - bounds.Y;
             if (bounds.Width < 1 || bounds.Height < 1)
                 return;
             spriteBatch.Draw(_pixel, bounds, Color.Black * 0.75f);
@@ -1303,6 +1337,8 @@ namespace SpaceMercsVibed
 
         static string LabelOf(HitKind kind)
         {
+            if (kind == HitKind.Menu)
+                return "Menu";
             if (kind == HitKind.Stock)
                 return "Stock Config";
             if (kind == HitKind.Reset)

@@ -665,6 +665,13 @@ public class Combatant
         LogCrit("module", module.Name, ModuleFill(module), module.InstalledLocation, module.CriticalHits + "/" + module.CritPips);
     }
 
+    public void LogWeaponCrit(ShipWeapon weapon)
+    {
+        if (weapon == null)
+            return;
+        LogCrit("weapon", weapon.Name, WeaponFill(weapon), weapon.InstalledLocation, weapon.CriticalHits + "/" + weapon.SizeClass);
+    }
+
     void LogCrit(string kind, string name, Color nameColor, ShipComponent part, string hits)
     {
         if (Log == null)
@@ -1412,13 +1419,13 @@ public class Combatant
                 }
                 if (wantRange)
                 {
-                    if (weapon.Range > best.Range || (weapon.Range == best.Range && weapon.Damage > best.Damage))
+                    if (weapon.Range > best.Range || (weapon.Range == best.Range && weapon.HitDamage() > best.HitDamage()))
                     {
                         best = weapon;
                         bestDebuff = debuff;
                     }
                 }
-                else if (weapon.Damage > best.Damage)
+                else if (weapon.HitDamage() > best.HitDamage())
                 {
                     best = weapon;
                     bestDebuff = debuff;
@@ -1564,7 +1571,7 @@ public class Combatant
         bool hit = roll <= chance;
         Vector2 end = AttackTarget.Position;
         ShipComponent struck = null;
-        int damage = weapon.Damage < 0 ? 0 : weapon.Damage;
+        int damage = weapon.HitDamage();
         int armorDealt = 0;
         int structureDealt = 0;
         if (hit)
@@ -1919,9 +1926,8 @@ public class Combatant
                     continue;
                 if (pick == 0)
                 {
-                    weapon.Crit();
-                    LogCrit("weapon", weapon.Name, WeaponFill(weapon), part, weapon.CriticalHits + "/" + weapon.SizeClass);
-                    if (weapon.Destroyed)
+                    weapon.Crit(this);
+                    if (weapon.Destroyed && !part.Destroyed)
                         LogDestroyed("weapon", weapon.Name, WeaponFill(weapon));
                     return;
                 }
@@ -1957,7 +1963,18 @@ public class Combatant
     {
         if (module == null)
             return;
-        ShipComponent part = module.InstalledLocation;
+        ExplodeMountedPart(module.InstalledLocation, random, module.Name, "Module", "module", ModuleFill(module), module.Broken);
+    }
+
+    public void EquipmentExplosion(ShipWeapon weapon, Random random)
+    {
+        if (weapon == null)
+            return;
+        ExplodeMountedPart(weapon.InstalledLocation, random, weapon.Name, "Weapon", "weapon", WeaponFill(weapon), weapon.Destroyed);
+    }
+
+    void ExplodeMountedPart(ShipComponent part, Random random, string itemName, string labelKind, string logKind, Color itemColor, bool alreadyGone)
+    {
         if (part == null || part.Destroyed)
             return;
 
@@ -1979,7 +1996,7 @@ public class Combatant
         {
             Log.Write(line =>
             {
-                line.Add(LabelOf(module.Name, "Module"), ModuleFill(module));
+                line.Add(LabelOf(itemName, labelKind), itemColor);
                 line.Yellow(" exploded, destroying " + LabelOf(part.Name, "component") + " on ");
                 AppendName(line, this);
                 line.Yellow(".");
@@ -1987,8 +2004,8 @@ public class Combatant
         }
         // Destroy marks the triggering module before OnDestroy runs, so the
         // component pass would otherwise skip its destroyed line.
-        if (module.Broken)
-            LogDestroyed("module", module.Name, ModuleFill(module));
+        if (alreadyGone)
+            LogDestroyed(logKind, itemName, itemColor);
 
         if (essential)
         {

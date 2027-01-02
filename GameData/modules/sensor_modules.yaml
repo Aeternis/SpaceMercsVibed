@@ -1,4 +1,5 @@
 - Name: "Basic Sensors"
+  Tier: 0
   CpuCost: 0
   EngCost: 0
   WepCost: 0
@@ -7,12 +8,14 @@
   Removable: false
   Optional: false
   EssentialType: Sensors
+  Description: "This basic, reliable, compact sensor suite helps a strike craft detect and track other ships as well as navigational hazards, and helps the pilot keep track of them."
   Tags: []
   OnInstall: []
   OnCrit: []
   OnDestroy: []
 
 - Name: "Advanced Sensors"
+  Tier: 1
   CpuCost: 1
   EngCost: 0
   WepCost: 0
@@ -21,6 +24,7 @@
   Removable: false
   Optional: false
   EssentialType: Sensors
+  Description: "An upgraded sensor suite which improves sensor performance at the cost of taking up more space, the advanced sensor suite is commonly factory-installed on surveyors and scout ships."
   Tags: 
     - SENSORS
   OnInstall: 

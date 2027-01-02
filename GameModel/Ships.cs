@@ -516,6 +516,8 @@ namespace SpaceMercsVibed
         public float Cooldown = 10;
         public int Rarity;
         public int Ammunition;
+        // Omitted weapons stay in the basic and standard fabrication lists.
+        public bool Advanced = false;
         public ShipWeaponType WeaponType;
 
         public string TypeStr = "";
@@ -541,6 +543,7 @@ namespace SpaceMercsVibed
         {
             ShipWeapon cl = new();
             cl.Name = this.Name;
+            cl.Advanced = this.Advanced;
             cl.WeaponType = this.WeaponType;
             cl.Ammunition = this.Ammunition;
             cl.Damage = this.Damage;
@@ -615,7 +618,7 @@ namespace SpaceMercsVibed
             {
                 ammoStr = "["+this.Ammunition+"/"+this.Ammunition+"]";
             }
-            string damageStr = " - Damage " + this.Damage;
+            string damageStr = " - Damage " + HitDamage();
             if(this.Destroyed)
             {
                 return "[!] "+ this.Name + ammoStr + damageStr + "[DESTROYED]";
@@ -628,13 +631,35 @@ namespace SpaceMercsVibed
             }
         }
 
-        public void Crit()
+        // Damage dealt after critical hits that left the weapon intact. A full bar destroys it instead.
+        public int HitDamage()
+        {
+            int damage = Damage;
+            if (!Destroyed && CriticalHits > 0)
+                damage -= CriticalHits;
+            if (damage < 0)
+                damage = 0;
+            return damage;
+        }
+
+        // A crit that fills the bar destroys the weapon. One that does not cuts its damage by 1.
+        // Ammunition above 0 then rolls Check Explode. Infinite (-1) and empty (0) magazines do not.
+        public void Crit(Combatant combatant = null)
         {
             if (Destroyed)
                 return;
             CriticalHits += 1;
-            if (CriticalHits >= SizeClass)
+            bool filled = CriticalHits >= SizeClass;
+            if (filled)
                 Destroy();
+            combatant?.LogWeaponCrit(this);
+            if (filled)
+                return;
+            if (Ammunition > 0)
+            {
+                Ship ship = InstalledLocation != null ? InstalledLocation.PartOf : null;
+                EffectRegistry.CheckExplode(ship, this, combatant);
+            }
         }
 
         public void Destroy()

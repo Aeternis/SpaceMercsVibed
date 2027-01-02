@@ -13,7 +13,8 @@ namespace SpaceMercsVibed
         private const int TabStep = 36;
         private const int ContentY = 90;
 
-        private int MenuTop => 25 + DividedLayout.LeftShift(_fonts[0]);
+        private int MenuTop => DividedLayout.TitleY;
+        private int TitleTop => 25 + DividedLayout.LeftShift(_fonts[0]);
         private int TabTop => 90 + DividedLayout.LeftShift(_fonts[0]);
         private int ContentLeft => DividedLayout.RightContentX(_game.GraphicsDevice.Viewport.Width);
 
@@ -280,7 +281,7 @@ namespace SpaceMercsVibed
                 }
             }
 
-            if (_selectedTab == TAB_COMMUNICATIONS)
+            if (_selectedTab == TAB_COMMUNICATIONS && _game.Company.CanOpenComms)
             {
                 if (_selectedMessage >= 0 &&
                     _selectedMessage < _currentMessages.Count &&
@@ -295,6 +296,8 @@ namespace SpaceMercsVibed
 
         private void OpenChannel()
         {
+            if (!_game.Company.CanOpenComms)
+                return;
             _game.ChangeScreen(new PlaceholderScreen(_game, _fonts, "Comms Event", this));
         }
 
@@ -365,7 +368,7 @@ namespace SpaceMercsVibed
             _contentOrder.Clear();
             _buttons.Add(new ScreenButton
             {
-                Area = UiChrome.Measure(_fonts[0], "Game Menu", MenuX, MenuTop),
+                Area = UiChrome.Measure(_fonts[1], "Menu", MenuX, MenuTop),
                 Kind = ButtonKind.Menu
             });
 
@@ -385,7 +388,10 @@ namespace SpaceMercsVibed
                 return;
 
             if (_selectedTab == TAB_COMMUNICATIONS)
-                LayoutCommunications(ContentLeft, ContentY);
+            {
+                if (_game.Company.CanOpenComms)
+                    LayoutCommunications(ContentLeft, ContentY);
+            }
             else if (_selectedTab == TAB_EVENT)
                 LayoutEventChoices(ContentLeft, ContentY);
         }
@@ -521,10 +527,10 @@ namespace SpaceMercsVibed
             return index switch
             {
                 0 => true,
-                1 => _game.Company.CanNavigate,
-                2 => _game.Company.CanTransmit,
+                1 => _game.Company.CanLocalTravel,
+                2 => _game.Company.CanOpenComms ? _game.Company.CanTransmit : true,
                 3 => _game.Company.HasActiveEvent,
-                4 => _game.Company.CanNavigate,
+                4 => _game.Company.CanLocalTravel,
                 _ => false
             };
         }
@@ -591,11 +597,9 @@ namespace SpaceMercsVibed
             DrawBridge(spriteBatch, width, height);
 
             bool menuHot = _hasHover && _hover.Kind == ButtonKind.Menu;
-            DividedLayout.DrawTitle(spriteBatch, _fonts[0], "BRIDGE", width);
-            Rectangle menuArea = UiChrome.Measure(_fonts[0], "Game Menu", MenuX, MenuTop);
-            UiChrome.Draw(spriteBatch, _pixel, _fonts[0], "Game Menu", menuArea, menuHot, false);
-
-            spriteBatch.DrawString(_fonts[0], "Bridge Stations", new Vector2(TabX, TabTop - 35), Color.CornflowerBlue);
+            DividedLayout.DrawTitle(spriteBatch, _fonts[0], "BRIDGE", width, TitleTop);
+            Rectangle menuArea = UiChrome.Measure(_fonts[1], "Menu", MenuX, MenuTop);
+            UiChrome.Draw(spriteBatch, _pixel, _fonts[1], "Menu", menuArea, menuHot, false);
 
             for (int i = 0; i < _tabs.Length; i++)
             {
@@ -618,8 +622,6 @@ namespace SpaceMercsVibed
                 spriteBatch.DrawString(_fonts[1], prefix + TabLabel(i), new Vector2(TabX, TabTop + i * TabStep), color);
             }
 
-            spriteBatch.DrawString(_fonts[0], _tabs[_selectedTab], new Vector2(ContentLeft, ContentY - 35), Color.CornflowerBlue);
-
             if (!IsTabUnlocked(_selectedTab))
             {
                 spriteBatch.DrawString(_fonts[1], "This station is currently offline.", new Vector2(ContentLeft, ContentY), Color.Gray);
@@ -634,7 +636,10 @@ namespace SpaceMercsVibed
                         break;
 
                     case 2: // Communications
-                        DrawCommunications(spriteBatch, ContentLeft, ContentY);
+                        if (_game.Company.CanOpenComms)
+                            DrawCommunications(spriteBatch, ContentLeft, ContentY);
+                        else
+                            spriteBatch.DrawString(_fonts[1], "Communications systems are not functioning.", new Vector2(ContentLeft, ContentY), Color.LightGray);
                         break;
 
                     case 3: // Events
@@ -647,11 +652,13 @@ namespace SpaceMercsVibed
                 }
             }
 
-            string hint = "U/D Navigate | Tab = Switch panel | Enter = Open Channel | Esc = Overview | M = Game Menu";
+            string hint = "U/D Navigate | Tab = Switch panel | Enter = Open Channel | Esc = Overview | M = Menu";
+            if (_selectedTab == TAB_COMMUNICATIONS && !_game.Company.CanOpenComms)
+                hint = "U/D Navigate | Tab = Switch panel | Esc = Overview | M = Menu";
             if (_selectedTab == TAB_EVENT && EventResolutionPending(out _))
-                hint = "Enter = Continue | Esc = Overview | M = Game Menu";
+                hint = "Enter = Continue | Esc = Overview | M = Menu";
             else if (_selectedTab == TAB_EVENT && _game.Company.HasActiveEvent)
-                hint = "U/D Select Choice | Enter = Confirm | Esc = Overview | M = Game Menu";
+                hint = "U/D Select Choice | Enter = Confirm | Esc = Overview | M = Menu";
             spriteBatch.DrawString(_fonts[1], hint,
                 new Vector2(50, height - 30), Color.DarkGray, 0f, Vector2.Zero, 0.75f, SpriteEffects.None, 0f);
         }
@@ -899,7 +906,6 @@ namespace SpaceMercsVibed
         {
             if (_pixel == null || _fonts[0] == null || bounds.Width < 1 || bounds.Height < 1)
                 return;
-            int contentTop = bounds.Y;
             bounds.Inflate(14, 10);
             int minX = DividedLayout.Split(width) + 8;
             if (bounds.X < minX)
@@ -910,14 +916,6 @@ namespace SpaceMercsVibed
             int maxRight = width - 8;
             if (bounds.Right > maxRight)
                 bounds.Width = maxRight - bounds.X;
-            float titleBottom = (ContentY - 35) + _fonts[0].MeasureString("Ay").Y;
-            int belowTitle = (int)Math.Ceiling(titleBottom) + 2;
-            int topLimit = Math.Min(contentTop, belowTitle);
-            if (bounds.Y < topLimit)
-            {
-                bounds.Height -= topLimit - bounds.Y;
-                bounds.Y = topLimit;
-            }
             if (bounds.Bottom > height)
                 bounds.Height = height - bounds.Y;
             if (bounds.Width < 1 || bounds.Height < 1)

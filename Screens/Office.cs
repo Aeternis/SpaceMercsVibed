@@ -272,7 +272,7 @@ namespace SpaceMercsVibed
             {
                 _buttons.Add(new HitButton
                 {
-                    Area = UiChrome.Measure(_fonts[1], "Game Menu", 40, 18 + shift),
+                    Area = UiChrome.Measure(_fonts[1], "Menu", 40, DividedLayout.TitleY),
                     Kind = HitKind.Menu
                 });
             }
@@ -416,24 +416,23 @@ namespace SpaceMercsVibed
 
             // ===== Top Bar =====
             int shift = DividedLayout.LeftShift(_fonts[0]);
-            DividedLayout.DrawTitle(spriteBatch, _fonts[0], "OFFICE", width);
+            DividedLayout.DrawTitle(spriteBatch, _fonts[0], "OFFICE", width, 18 + shift);
             if (!_game.Company.BillsDue)
             {
                 bool menuHot = _hasHover && _hover.Kind == HitKind.Menu;
-                Rectangle menuArea = UiChrome.Measure(_fonts[1], "Game Menu", 40, 18 + shift);
-                UiChrome.Draw(spriteBatch, _pixel, _fonts[1], "Game Menu", menuArea, menuHot, false);
+                Rectangle menuArea = UiChrome.Measure(_fonts[1], "Menu", 40, DividedLayout.TitleY);
+                UiChrome.Draw(spriteBatch, _pixel, _fonts[1], "Menu", menuArea, menuHot, false);
             }
 
             if (_game.Company.BillsDue)
             {
+                float titleBottom = 18 + shift + _fonts[0].MeasureString("Ay").Y * DividedLayout.TitleScale;
                 spriteBatch.DrawString(_fonts[1], "MONTHLY BILLS ARE DUE!",
-                    new Vector2(80, 55 + shift), Color.OrangeRed, 0f, Vector2.Zero, 0.9f, SpriteEffects.None, 0f);
+                    new Vector2(80, titleBottom + 8f), Color.OrangeRed, 0f, Vector2.Zero, 0.9f, SpriteEffects.None, 0f);
             }
             // ===== Left side – Tabs =====
             int leftX = 50;
             int tabStartY = 90 + shift;
-
-            spriteBatch.DrawString(_fonts[0], "Office Sections", new Vector2(leftX, tabStartY - 35), Color.CornflowerBlue);
 
             for (int i = 0; i < _tabs.Length; i++)
             {
@@ -452,8 +451,6 @@ namespace SpaceMercsVibed
             // ===== Right side – Content =====
             int rightX = DividedLayout.RightContentX(width);
             int contentY = 90;
-
-            spriteBatch.DrawString(_fonts[1], _tabs[_selectedTab], new Vector2(rightX, contentY - 35), Color.CornflowerBlue);
 
             switch (_selectedTab)
             {
@@ -696,7 +693,6 @@ namespace SpaceMercsVibed
         {
             if (_pixel == null || _fonts[1] == null || bounds.Width < 1 || bounds.Height < 1)
                 return;
-            int contentTop = bounds.Y;
             bounds.Inflate(14, 10);
             int minX = DividedLayout.Split(width) + 8;
             if (bounds.X < minX)
@@ -707,14 +703,6 @@ namespace SpaceMercsVibed
             int maxRight = width - 8;
             if (bounds.Right > maxRight)
                 bounds.Width = maxRight - bounds.X;
-            float titleBottom = (ContentY - 35) + _fonts[1].MeasureString("Ay").Y;
-            int belowTitle = (int)Math.Ceiling(titleBottom) + 2;
-            int topLimit = Math.Min(contentTop, belowTitle);
-            if (bounds.Y < topLimit)
-            {
-                bounds.Height -= topLimit - bounds.Y;
-                bounds.Y = topLimit;
-            }
             if (bounds.Bottom > height)
                 bounds.Height = height - bounds.Y;
             if (bounds.Width < 1 || bounds.Height < 1)

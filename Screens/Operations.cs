@@ -312,8 +312,11 @@ namespace SpaceMercsVibed
                 bool billsWereDue = company.BillsDue;
                 bool hadEvent = company.HasActiveEvent;
                 company.AdvanceDay(_game, _fonts);
+                if (company.RunAbandoned)
+                    return true;
                 leftForDay = (company.BillsDue && !billsWereDue)
-                    || (company.HasActiveEvent && !hadEvent);
+                    || (company.HasActiveEvent && !hadEvent)
+                    || company.FinishedRepair != null;
             }
 
             if (!leftForDay && company.ActiveEncounter != null)

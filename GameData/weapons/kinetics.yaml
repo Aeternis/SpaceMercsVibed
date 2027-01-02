@@ -20,7 +20,7 @@
   Ammunition: -1
   EffectStrings: []
   Tags: []
-  Description: "A slow-firing projectile cannon throwing 20mm projectiles, capable of decent damage at close range."
+  Description: "A slow-firing projectile cannon throwing 20mm semi-guided smart projectiles, capable of decent damage at close range."
 
 - Name: Autocannon-40
   SizeClass: 3
@@ -32,7 +32,7 @@
   Ammunition: -1
   EffectStrings: []
   Tags: []
-  Description: "A slow-firing projectile cannon throwing 40mm projectiles, capable of heavy damage at close range."
+  Description: "A slow-firing projectile cannon throwing 40mm semi-guided smart projectiles, capable of heavy damage at close range."
 
 
 - Name: Railgun-5
@@ -45,4 +45,17 @@
   Ammunition: -1
   EffectStrings: []
   Tags: []
-  Description: "The railgun is a standoff weapon capable of doing damage at such a long range that most strike ships can't return fire."
+  Description: "The railgun is a standoff weapon that propels a burst of slugs at relativistic velocity. It is capable of doing damage at such a long range that most strike ships can't return fire."
+
+  
+- Name: Railgun-10
+  SizeClass: 1
+  Damage: 2
+  Range: 192
+  Cooldown: 5
+  TypeStr: Kinetic
+  Rarity: 5
+  Ammunition: -1
+  EffectStrings: []
+  Tags: []
+  Description: "The railgun is a standoff weapon that propels a burst of slugs at relativistic velocity. It is capable of doing damage at such a long range that most strike ships can't return fire."

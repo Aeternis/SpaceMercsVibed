@@ -33,7 +33,7 @@ namespace SpaceMercsVibed
             return shift > 0 ? shift : 0;
         }
 
-        public static void DrawTitle(SpriteBatch spriteBatch, SpriteFont font, string title, int screenWidth)
+        public static void DrawTitle(SpriteBatch spriteBatch, SpriteFont font, string title, int screenWidth, float y = TitleY)
         {
             if (spriteBatch == null || font == null || string.IsNullOrEmpty(title))
                 return;
@@ -44,7 +44,7 @@ namespace SpaceMercsVibed
                 maxW = 40f;
             if (textW > maxW && textW > 1f)
                 scale *= maxW / textW;
-            spriteBatch.DrawString(font, title, new Vector2(40, TitleY), MainMenuScreen.RoguesColor,
+            spriteBatch.DrawString(font, title, new Vector2(40, y), MainMenuScreen.RoguesColor,
                 0f, Vector2.Zero, scale, SpriteEffects.None, 0f);
         }
     }

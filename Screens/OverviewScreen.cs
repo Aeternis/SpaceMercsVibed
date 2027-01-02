@@ -28,7 +28,7 @@ namespace SpaceMercsVibed
             "Missions",
             "Command",
             "Fabricator",
-            "Engineering"
+            "Mothership"
         };
         private Rectangle[] _buttonAreas =
         {
@@ -135,7 +135,7 @@ namespace SpaceMercsVibed
             int width = viewport.Width;
             int height = viewport.Height;
 
-            _buttonAreas[0] = UiChrome.Measure(_fonts[0], "Menu", 40, 18);
+            _buttonAreas[0] = UiChrome.Measure(_fonts[1], "Menu", 40, DividedLayout.TitleY);
             Rectangle advance = UiChrome.Measure(_fonts[0], "Advance Day", 0, 18);
             advance.X = width - 16 - advance.Width;
             _buttonAreas[1] = advance;
@@ -249,10 +249,10 @@ namespace SpaceMercsVibed
                         _game.ChangeScreen(new OperationsScreen(_game, _fonts));
                     break;
                 case 8: // Fabricator
-                    _game.ChangeScreen(new PlaceholderScreen(_game, _fonts, "Fabricator", this));
+                    _game.ChangeScreen(new FabricatorScreen(_game, _fonts));
                     break;
-                case 9: // Engineering
-                    _game.ChangeScreen(new PlaceholderScreen(_game, _fonts, "Engineering", this));
+                case 9: // Mothership
+                    _game.ChangeScreen(new MothershipScreen(_game, _fonts));
                     break;
             }
         }
@@ -283,7 +283,20 @@ namespace SpaceMercsVibed
                 creditsY = underBills;
             float clusterLeft = dayX < billX ? dayX : billX;
             string creditsText = "Credits: " + _game.Company.Credits.ToString("N0");
+            string abandon = _game.Company.AbandonmentLabel();
+            const float markW = 26f;
+            const float markH = 24f;
+            float abandonY = creditsY + _fonts[1].LineSpacing + 8;
+            float abandonX = 0f;
+            float markX = 0f;
             float noteY = creditsY + _fonts[1].LineSpacing + 4;
+            if (!string.IsNullOrEmpty(abandon))
+            {
+                Vector2 abandonSize = _fonts[0].MeasureString(abandon);
+                abandonX = right - abandonSize.X;
+                markX = abandonX - 8f - markW;
+                noteY = abandonY + abandonSize.Y + 4;
+            }
             float noteX = clusterLeft;
             string note = null;
             if (_game.Company.HasActiveEvent)
@@ -291,10 +304,11 @@ namespace SpaceMercsVibed
             else if (_game.Company.HasActiveCard)
                 note = "MISSION ACTIVE";
 
-            Rectangle plate = DrawStatusPlate(spriteBatch, width, dayText, dayX, dateY, billText, billX, billY, creditsText, creditsY, note, noteX, noteY);
+            Rectangle plate = DrawStatusPlate(spriteBatch, width, dayText, dayX, dateY, billText, billX, billY, creditsText, creditsY, note, noteX, noteY, abandon, abandonX, abandonY, markX, markW, markH);
+            DrawWorkIndicators(spriteBatch, width, plate);
             DrawBottomBar(spriteBatch, width, height);
 
-            UiChrome.Draw(spriteBatch, _pixel, _fonts[0], "Menu", _buttonAreas[0], _hoveredIndex == 0, _keysOwn && _selectedIndex == 0);
+            UiChrome.Draw(spriteBatch, _pixel, _fonts[1], "Menu", _buttonAreas[0], _hoveredIndex == 0, _keysOwn && _selectedIndex == 0);
 
             spriteBatch.DrawString(_fonts[0], dayText, new Vector2(dayX, dateY), Color.LightGray);
             spriteBatch.DrawString(_fonts[1], billText, new Vector2(billX, billY), Color.Gray);
@@ -309,6 +323,12 @@ namespace SpaceMercsVibed
                 : clusterLeft;
             spriteBatch.DrawString(_fonts[1], creditsText,
                 new Vector2(creditsX, creditsY), CreditsColor(credits, _game.Company.GetTotalMonthlyCost()));
+
+            if (!string.IsNullOrEmpty(abandon))
+            {
+                DrawWarningTriangle(spriteBatch, markX, abandonY + 4f, markW, markH);
+                spriteBatch.DrawString(_fonts[0], abandon, new Vector2(abandonX, abandonY), Color.Red);
+            }
 
             if (note != null)
             {
@@ -356,7 +376,30 @@ namespace SpaceMercsVibed
             return Color.LightGreen;
         }
 
-        private Rectangle DrawStatusPlate(SpriteBatch spriteBatch, int width, string dayText, float dayX, float dateY, string billText, float billX, float billY, string creditsText, float creditsY, string note, float noteX, float noteY)
+        private void DrawWarningTriangle(SpriteBatch spriteBatch, float x, float y, float width, float height)
+        {
+            if (_pixel == null || width < 2f || height < 2f)
+                return;
+            int rows = (int)Math.Round(height);
+            if (rows < 2)
+                rows = 2;
+            for (int i = 0; i < rows; i++)
+            {
+                float t = rows == 1 ? 1f : i / (float)(rows - 1);
+                int lineW = Math.Max(1, (int)Math.Round(width * t));
+                int lineX = (int)Math.Round(x + (width - lineW) / 2f);
+                spriteBatch.Draw(_pixel, new Rectangle(lineX, (int)Math.Round(y) + i, lineW, 1), Color.Orange);
+            }
+            if (_fonts[1] == null)
+                return;
+            Vector2 glyph = _fonts[1].MeasureString("!");
+            float scale = 0.85f;
+            float gx = x + (width - glyph.X * scale) / 2f;
+            float gy = y + height * 0.58f - glyph.Y * scale * 0.5f;
+            spriteBatch.DrawString(_fonts[1], "!", new Vector2(gx, gy), Color.Black, 0f, Vector2.Zero, scale, SpriteEffects.None, 0f);
+        }
+
+        private Rectangle DrawStatusPlate(SpriteBatch spriteBatch, int width, string dayText, float dayX, float dateY, string billText, float billX, float billY, string creditsText, float creditsY, string note, float noteX, float noteY, string abandon, float abandonX, float abandonY, float markX, float markW, float markH)
         {
             if (_pixel == null || _fonts[0] == null || _fonts[1] == null)
                 return Rectangle.Empty;
@@ -365,6 +408,11 @@ namespace SpaceMercsVibed
             bounds = Rectangle.Union(bounds, MeasureText(_fonts[1], billText, billX, billY, 1f));
             if (!string.IsNullOrEmpty(note))
                 bounds = Rectangle.Union(bounds, MeasureText(_fonts[1], note, noteX, noteY, 0.8f));
+            if (!string.IsNullOrEmpty(abandon))
+            {
+                bounds = Rectangle.Union(bounds, MeasureText(_fonts[0], abandon, abandonX, abandonY, 1f));
+                bounds = Rectangle.Union(bounds, new Rectangle((int)Math.Floor(markX), (int)Math.Floor(abandonY), (int)Math.Ceiling(markW), (int)Math.Ceiling(markH)));
+            }
             Rectangle creditsMeasure = MeasureText(_fonts[1], creditsText, 0, creditsY, 1f);
             if (creditsMeasure.Width > bounds.Width)
             {
@@ -393,6 +441,85 @@ namespace SpaceMercsVibed
             spriteBatch.Draw(_pixel, bounds, Color.Black * 0.75f);
             DrawRect(spriteBatch, bounds, new Color(64, 68, 76));
             return bounds;
+        }
+
+        private void DrawWorkIndicators(SpriteBatch spriteBatch, int width, Rectangle plate)
+        {
+            if (_pixel == null || _fonts[1] == null)
+                return;
+            CompanyRecord company = _game.Company;
+            if (company == null)
+                return;
+            var lines = new (string Label, string Status, Color Color)[]
+            {
+                WorkLine("Hangar", HangarWorkStatus(company)),
+                WorkLine("Fabricator", FabricatorWorkStatus(company)),
+                WorkLine("Maintenance", MaintenanceWorkStatus(company))
+            };
+            float lineH = _fonts[1].LineSpacing;
+            float textW = 0f;
+            for (int i = 0; i < lines.Length; i++)
+            {
+                float w = _fonts[1].MeasureString(lines[i].Label + lines[i].Status).X;
+                if (w > textW)
+                    textW = w;
+            }
+            const int padX = 14;
+            const int padY = 10;
+            int boxW = (int)Math.Ceiling(textW) + padX * 2;
+            int boxH = (int)Math.Ceiling(lineH * lines.Length) + padY * 2;
+            int right = plate.Width > 0 ? plate.Right : width - 8;
+            int top = plate.Width > 0 ? plate.Bottom + 5 : 8;
+            var box = new Rectangle(right - boxW, top, boxW, boxH);
+            if (box.X < 8)
+                box.X = 8;
+            spriteBatch.Draw(_pixel, box, Color.Black * 0.75f);
+            DrawRect(spriteBatch, box, new Color(64, 68, 76));
+            float y = box.Y + padY;
+            float x = box.X + padX;
+            for (int i = 0; i < lines.Length; i++)
+            {
+                spriteBatch.DrawString(_fonts[1], lines[i].Label, new Vector2(x, y), Color.White);
+                float statusX = x + _fonts[1].MeasureString(lines[i].Label).X;
+                spriteBatch.DrawString(_fonts[1], lines[i].Status, new Vector2(statusX, y), lines[i].Color);
+                y += lineH;
+            }
+        }
+
+        private static (string Label, string Status, Color Color) WorkLine(string name, (string Status, Color Color) status)
+        {
+            return (name + ": ", status.Status, status.Color);
+        }
+
+        private static (string Status, Color Color) HangarWorkStatus(CompanyRecord company)
+        {
+            RepairOrder order = company.ActiveRepair;
+            if (order != null)
+                return (RepairWork.DayLabel(order.DaysRemaining < 0 ? 0 : order.DaysRemaining), Color.White);
+            if (!company.CanRepairShip)
+                return ("[BROKEN]", Color.Yellow);
+            return ("[IDLE]", Color.Orange);
+        }
+
+        private static (string Status, Color Color) FabricatorWorkStatus(CompanyRecord company)
+        {
+            FabricationJob job = company.ActiveFabrication;
+            if (job != null)
+                return (RepairWork.DayLabel(job.DaysRemaining < 0 ? 0 : job.DaysRemaining), Color.White);
+            if (!company.CanFabricate)
+                return ("[BROKEN]", Color.Yellow);
+            return ("[IDLE]", Color.Orange);
+        }
+
+        private static (string Status, Color Color) MaintenanceWorkStatus(CompanyRecord company)
+        {
+            MothershipInstallation work = MothershipInstallation.FindWork(company.Installations);
+            if (work == null)
+                return ("[IDLE]", Color.Orange);
+            int days = work.EstimatedDays(company.MaintenanceEfficiency);
+            if (days < 0)
+                return ("--", Color.White);
+            return (RepairWork.DayLabel(days), Color.White);
         }
 
         private void DrawBottomBar(SpriteBatch spriteBatch, int width, int height)
